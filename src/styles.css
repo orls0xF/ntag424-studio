@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+/* Class-based dark mode: <html class="dark">. Dark is the default. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic colour tokens, switched by the theme class. */
+:root {
+  --c-bg: #f5f6f8;
+  --c-surface: #ffffff;
+  --c-surface-2: #f1f3f6;
+  --c-surface-3: #e7eaef;
+  --c-border: #dde1e7;
+  --c-border-strong: #c5cbd4;
+  --c-fg: #11151b;
+  --c-muted: #556070;
+  --c-subtle: #7b8594;
+  --c-accent: #4c5bd4;
+  --c-accent-fg: #ffffff;
+  --c-accent-soft: #e8ebfc;
+  --c-ok: #0f8a5f;
+  --c-ok-soft: #e2f5ec;
+  --c-warn: #a76200;
+  --c-warn-soft: #fdf1dc;
+  --c-danger: #c72c3b;
+  --c-danger-soft: #fde7e9;
+  --c-info: #0a78b4;
+  --c-info-soft: #e1f1fa;
+  --c-violet: #7a4fd0;
+  --c-violet-soft: #efe8fc;
+  --c-ring: #4c5bd480;
+  --shadow-pop: 0 12px 32px -8px rgb(15 20 30 / 0.18), 0 2px 6px rgb(15 20 30 / 0.06);
+}
+
+.dark {
+  --c-bg: #0a0c10;
+  --c-surface: #11141a;
+  --c-surface-2: #171b22;
+  --c-surface-3: #1f242d;
+  --c-border: #232934;
+  --c-border-strong: #333b48;
+  --c-fg: #e5e8ee;
+  --c-muted: #9aa3b2;
+  --c-subtle: #6b7484;
+  --c-accent: #8193ff;
+  --c-accent-fg: #0a0c10;
+  --c-accent-soft: #1c2240;
+  --c-ok: #3fcf8e;
+  --c-ok-soft: #10261d;
+  --c-warn: #f0b443;
+  --c-warn-soft: #2a2010;
+  --c-danger: #ff6b76;
+  --c-danger-soft: #2c1417;
+  --c-info: #4fb6f0;
+  --c-info-soft: #0f2230;
+  --c-violet: #b08cff;
+  --c-violet-soft: #221a36;
+  --c-ring: #8193ff80;
+  --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.6), 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-surface-3: var(--c-surface-3);
+  --color-line: var(--c-border);
+  --color-line-strong: var(--c-border-strong);
+  --color-fg: var(--c-fg);
+  --color-muted: var(--c-muted);
+  --color-subtle: var(--c-subtle);
+  --color-accent: var(--c-accent);
+  --color-accent-fg: var(--c-accent-fg);
+  --color-accent-soft: var(--c-accent-soft);
+  --color-ok: var(--c-ok);
+  --color-ok-soft: var(--c-ok-soft);
+  --color-warn: var(--c-warn);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-danger: var(--c-danger);
+  --color-danger-soft: var(--c-danger-soft);
+  --color-info: var(--c-info);
+  --color-info-soft: var(--c-info-soft);
+  --color-violet: var(--c-violet);
+  --color-violet-soft: var(--c-violet-soft);
+  --font-sans: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --shadow-pop: var(--shadow-pop);
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-bg text-fg font-sans text-[13px] leading-5 antialiased;
+    font-feature-settings: "cv11", "ss01";
+    min-width: 1024px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--c-accent-soft);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--c-border-strong) transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-line bg-surface;
+  }
+  .card-header {
+    @apply flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2;
+  }
+  .card-title {
+    @apply flex items-center gap-2 text-[13px] font-semibold text-fg;
+  }
+  .card-body {
+    @apply p-4;
+  }
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-subtle;
+  }
+
+  .btn {
+    @apply inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 text-[13px] font-medium text-fg transition-colors select-none;
+  }
+  .btn:hover:not(:disabled) {
+    @apply border-line-strong bg-surface-3;
+  }
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .btn-primary {
+    @apply border-transparent bg-accent text-accent-fg;
+  }
+  .btn-primary:hover:not(:disabled) {
+    @apply border-transparent bg-accent brightness-110;
+  }
+  .btn-danger {
+    @apply border-transparent bg-danger text-white;
+  }
+  .dark .btn-danger {
+    @apply text-bg;
+  }
+  .btn-danger:hover:not(:disabled) {
+    @apply border-transparent bg-danger brightness-110;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    @apply border-transparent bg-surface-3 text-fg;
+  }
+  .btn-sm {
+    @apply h-7 gap-1 rounded-md px-2 text-xs;
+  }
+  .btn-icon {
+    @apply w-8 px-0;
+  }
+  .btn-sm.btn-icon {
+    @apply w-7 px-0;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    @apply w-full rounded-lg border border-line bg-surface-2 px-2.5 text-[13px] text-fg placeholder:text-subtle transition-colors;
+  }
+  .input,
+  .select {
+    @apply h-8;
+  }
+  .textarea {
+    @apply py-2 leading-5;
+  }
+  .input:hover,
+  .select:hover,
+  .textarea:hover {
+    @apply border-line-strong;
+  }
+  .input:focus,
+  .select:focus,
+  .textarea:focus {
+    @apply border-accent outline-none;
+    box-shadow: 0 0 0 3px var(--c-ring);
+  }
+  .input.invalid,
+  .textarea.invalid {
+    @apply border-danger;
+  }
+  .input:disabled,
+  .select:disabled,
+  .textarea:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+  .select {
+    @apply cursor-pointer pr-7;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.55rem center;
+  }
+  .label {
+    @apply mb-1 block text-xs font-medium text-muted;
+  }
+  .help {
+    @apply mt-1 text-xs text-subtle;
+  }
+  .field-error {
+    @apply mt-1 text-xs text-danger;
+  }
+  .checkbox {
+    @apply size-4 cursor-pointer rounded border-line accent-(--c-accent);
+  }
+
+  .chip {
+    @apply inline-flex h-6 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap;
+  }
+  .chip-neutral {
+    @apply border-line bg-surface-2 text-muted;
+  }
+  .chip-accent {
+    @apply border-transparent bg-accent-soft text-accent;
+  }
+  .chip-ok {
+    @apply border-transparent bg-ok-soft text-ok;
+  }
+  .chip-warn {
+    @apply border-transparent bg-warn-soft text-warn;
+  }
+  .chip-danger {
+    @apply border-transparent bg-danger-soft text-danger;
+  }
+  .chip-info {
+    @apply border-transparent bg-info-soft text-info;
+  }
+  .chip-violet {
+    @apply border-transparent bg-violet-soft text-violet;
+  }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-line bg-surface-2 px-1 font-mono text-[10px] text-muted;
+  }
+  .mono {
+    @apply font-mono text-[12px] tracking-tight;
+  }
+  .hex {
+    @apply font-mono text-[12px] tracking-tight break-all;
+  }
+
+  .tbl {
+    @apply w-full border-collapse text-left text-[13px];
+  }
+  .tbl th {
+    @apply border-b border-line px-3 py-2 text-[11px] font-semibold tracking-wider text-subtle uppercase;
+  }
+  .tbl td {
+    @apply border-b border-line px-3 py-2 align-middle;
+  }
+  .tbl tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .banner {
+    @apply flex items-start gap-3 rounded-xl border px-4 py-3 text-[13px];
+  }
+  .banner-warn {
+    @apply border-warn/30 bg-warn-soft text-fg;
+  }
+  .banner-danger {
+    @apply border-danger/30 bg-danger-soft text-fg;
+  }
+  .banner-info {
+    @apply border-info/30 bg-info-soft text-fg;
+  }
+  .banner-ok {
+    @apply border-ok/30 bg-ok-soft text-fg;
+  }
+
+  .seg {
+    @apply inline-flex rounded-lg border border-line bg-surface-2 p-0.5;
+  }
+  .seg > button {
+    @apply h-7 cursor-pointer rounded-md px-2.5 text-xs font-medium text-muted transition-colors;
+  }
+  .seg > button:hover {
+    @apply text-fg;
+  }
+  .seg > button[aria-pressed="true"] {
+    @apply bg-surface text-fg shadow-sm;
+  }
+  .dark .seg > button[aria-pressed="true"] {
+    @apply bg-surface-3;
+  }
+
+  .danger-card {
+    @apply rounded-xl border border-danger/40 bg-surface;
+    background-image: linear-gradient(180deg, var(--c-danger-soft), transparent 120px);
+  }
+
+  .dl {
+    @apply grid grid-cols-[minmax(110px,max-content)_1fr] gap-x-4 gap-y-2 text-[13px];
+  }
+  .dl dt {
+    @apply text-muted;
+  }
+  .dl dd {
+    @apply min-w-0 text-fg;
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin {
+  animation: spin-slow 0.9s linear infinite;
+}

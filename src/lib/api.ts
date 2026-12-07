@@ -1,7 +1,6 @@
 // Typed wrappers over Tauri commands. One function per command in
 // docs/ARCHITECTURE.md. Arguments are camelCase (Tauri maps them to snake_case).
-import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { invoke, listen, type UnlistenFn } from './bridge';
 import type {
   AccessCond, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData,
   FileSettings, FileSettingsInput, Hex, KeyRef, KeyStatus, NdefInfo, NdefRecordInput,
