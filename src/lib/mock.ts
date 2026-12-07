@@ -160,6 +160,11 @@ const state = {
 
 let currentPreset: DemoPreset = 'secure-link';
 
+/** When the demo should lift the tag during a key change (see demoControls.liftTagDuringKeyChange). */
+export type DemoLiftMoment = 'before-write' | 'after-write';
+/** A one-shot simulated failure armed for the next key change of one key. */
+let liftTag: { keyNo: number; moment: DemoLiftMoment } | null = null;
+
 /** Password of the pre-made demo vault, shown in the UI in demo mode only. */
 export const DEMO_VAULT_PASSWORD = 'demo-password';
 
@@ -646,9 +651,17 @@ const handlers: Record<string, Handler> = {
     } else if (confirm !== CONFIRM.noBackup) {
       fail('confirmation_required', `The vault is locked, so the new key cannot be backed up. Unlock the vault or type "${CONFIRM.noBackup}".`);
     }
+    // Demo failure: the tag leaves the reader after the new key was saved, before or after ChangeKey.
+    const lift = liftTag?.keyNo === n ? liftTag.moment : null;
+    if (lift) liftTag = null;
+    if (lift === 'before-write') {
+      demoControls.setCardPresent(false);
+      fail('reader', `The tag was removed from the reader.${saved ? ' The new key stays in the vault as pending.' : ''}`);
+    }
     exchange(wrap(0xc4, n.toString(16).padStart(2, '0') + bytesToHex(randomBytes(40))), n === 0 ? '' : bytesToHex(randomBytes(8)), 0x9100, 'ChangeKey');
     state.keys[n] = { key: newKey, version: req.newKeyVersion };
     state.session = null;
+    if (lift === 'after-write') demoControls.setCardPresent(false);
     let verified = false;
     try {
       handlers.auth({ keyNo: n, key: { kind: 'hex', hex: bytesToHex(newKey) } });
@@ -862,6 +875,16 @@ export const demoControls = {
   async tap(): Promise<string | null> {
     const info = ndefInfoFrom(await mirroredImage(2));
     return info.records.find((r) => r.uri)?.uri ?? null;
+  },
+  /**
+   * Arms a one-shot simulated failure: during the next key change of `keyNo`
+   * the tag leaves the reader, either before ChangeKey ('before-write': the tag
+   * keeps the old key) or right after it ('after-write': the tag holds the new
+   * key but it cannot be verified). The new key is saved as pending first, as
+   * the backend does. `null` disarms it. Put the tag back with setCardPresent(true).
+   */
+  liftTagDuringKeyChange(keyNo: number | null, moment: DemoLiftMoment = 'before-write') {
+    liftTag = keyNo === null ? null : { keyNo, moment };
   },
   /** Current simulated SDM read counter (the tap counter). */
   counter: () => state.sdmCounter,

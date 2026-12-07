@@ -45,7 +45,6 @@ async function lockVault() {
 }
 
 // Demo-only: simulate removing or placing the tag, or swapping it for a tag in another state.
-const demoCard = ref(true);
 const demoPresets = ref<{ id: DemoPreset; label: string }[]>([]);
 const demoPreset = ref<DemoPreset>('secure-link');
 if (isDemo) {
@@ -56,13 +55,11 @@ if (isDemo) {
 }
 async function toggleDemoCard() {
   const m = await loadMock();
-  demoCard.value = !m.demoControls.cardPresent();
-  m.demoControls.setCardPresent(demoCard.value);
+  m.demoControls.setCardPresent(!m.demoControls.cardPresent());
 }
 async function loadDemoPreset() {
   const m = await loadMock();
   m.demoControls.loadPreset(demoPreset.value);
-  demoCard.value = true;
 }
 </script>
 
@@ -154,7 +151,7 @@ async function loadDemoPreset() {
         <option v-for="p in demoPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
       <button class="btn btn-ghost btn-sm text-violet" :disabled="!app.reader?.connected" @click="toggleDemoCard">
-        {{ demoCard ? 'Remove tag' : 'Place tag' }}
+        {{ app.reader?.cardPresent ? 'Remove tag' : 'Place tag' }}
       </button>
     </div>
   </header>
