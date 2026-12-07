@@ -46,7 +46,7 @@ const readerState = computed<'none' | 'disconnected' | 'no-tag' | 'ready'>(() =>
 /** Short window (the visible chip area, not the board, which grows with its content): tighter layout. */
 const compact = computed(() => size.viewH > 0 && size.viewH < 760);
 /** Room for the antenna around the die (less in a short window). */
-const INSET = computed(() => (compact.value ? 32 : 44));
+const INSET = computed(() => (compact.value ? 24 : 30));
 </script>
 
 <template>
@@ -117,10 +117,7 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   flex-direction: column;
   border-radius: 14px;
   border: 1px solid var(--die-border);
-  background:
-    linear-gradient(var(--die-grid) 1px, transparent 1px) 0 0 / 12px 12px,
-    linear-gradient(90deg, var(--die-grid) 1px, transparent 1px) 0 0 / 12px 12px,
-    var(--die-bg);
+  background: var(--die-bg);
   transition: opacity 0.3s ease;
 }
 .die.off {

@@ -24,15 +24,12 @@
   --perm-tint: 8%;
 
   --board-bg: #e8ecf1;
-  --board-grid: rgb(30 50 80 / 0.055);
-  --board-dot: rgb(30 50 80 / 0.12);
   --coil: #a4622a;
   --coil-hi: #c98446;
   --coil-shadow: rgb(120 70 20 / 0.25);
   --die-bg: #f7f9fb;
   --die-border: #bcc5d1;
   --die-shadow: 0 18px 40px -24px rgb(20 30 50 / 0.35);
-  --die-grid: rgb(20 40 70 / 0.045);
   --gold-1: #f0cf7e;
   --gold-2: #b8862b;
   /* Decoration only (contacts, coil pads, key rail, logo): never a key colour. */
@@ -76,14 +73,11 @@
   --access-never-ink: #ff7070;
 
   --board-bg: #07090d;
-  --board-grid: rgb(120 160 210 / 0.045);
-  --board-dot: rgb(140 180 230 / 0.09);
   --coil: #b97a44;
   --coil-hi: #f0b273;
   --coil-shadow: rgb(240 160 80 / 0.28);
   --die-bg: #0e1218;
   --die-border: #29313e;
-  --die-grid: rgb(150 180 220 / 0.035);
   --gold-1: #f3d184;
   --gold-2: #9c7020;
   --brass: #b49a63;
@@ -116,14 +110,9 @@
   --dim: 0.22;
 }
 
-/* Board: the PCB the chip sits on (grid of fine lines plus a dot at each crossing). */
+/* Board: the plain surface the tag's antenna and chip sit on. */
 .cx-board {
   background-color: var(--board-bg);
-  background-image:
-    radial-gradient(circle at 1px 1px, var(--board-dot) 1px, transparent 1.2px),
-    linear-gradient(var(--board-grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
-  background-size: 24px 24px, 24px 24px, 24px 24px;
 }
 
 /* Etched (laser-engraved) text. */

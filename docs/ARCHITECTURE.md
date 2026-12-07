@@ -252,7 +252,7 @@ chip drawing (`ChipCanvas.vue`) and an inspector panel at the right
 (`DrawerHost.vue`). Keyboard: Escape closes the drawer, else the dialog (not
 while it talks to the tag), else the selection; `L` command log; `V` Your keys.
 
-- **Drawing**: the board (faint grid), the NFC antenna (`AntennaCoil.vue`:
+- **Drawing**: the board (plain surface), the NFC antenna (three thin copper turns) (`AntennaCoil.vue`:
   brighter while a tag is present, the turns flash once on every `apdu-log`
   command, leads into the antenna pins LA / LB) and the chip with its regions:
   Identity (UID, product and production week, originality signature check

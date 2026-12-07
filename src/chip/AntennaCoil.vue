@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The NFC antenna: copper turns around the chip, with a bridge and two leads
+// The NFC antenna: three thin copper turns around the chip, with a bridge and two leads
 // into the chip's antenna pins LA and LB. While a tag is on the reader the coil is brighter, with a
 // static faint glow (a wider stroke, no filter); each time a command is sent
 // (`wave` changes) the turns flash once (a short opacity pulse on its own
@@ -14,14 +14,14 @@ import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<{ width: number; height: number; active: boolean; wave: number; inset?: number }>(), { inset: 30 });
 
-const TURNS = 4;
+const TURNS = 3;
 /** First turn's distance from the board edge, and the spacing (tighter when the die sits closer). */
-const START = computed(() => (props.inset >= 40 ? 10 : 5));
-const STEP = computed(() => (props.inset >= 40 ? 6 : 5));
+const START = computed(() => (props.inset >= 28 ? 6 : 4));
+const STEP = computed(() => (props.inset >= 28 ? 5 : 4));
 const turns = computed(() =>
   Array.from({ length: TURNS }, (_, i) => {
     const d = START.value + i * STEP.value;
-    return { i, x: d, y: d, w: Math.max(0, props.width - 2 * d), h: Math.max(0, props.height - 2 * d), r: 28 - i * 6 };
+    return { i, x: d, y: d, w: Math.max(0, props.width - 2 * d), h: Math.max(0, props.height - 2 * d), r: 20 - i * 4 };
   }),
 );
 /** The pulse on each command: a separate svg, only mounted while it runs (opacity animation, composited). */
@@ -103,12 +103,12 @@ const leads = computed(() => {
 .leads path {
   fill: none;
   stroke: url(#coil-grad);
-  stroke-width: 2.4;
+  stroke-width: 1.5;
   opacity: var(--coil-idle, 0.3);
 }
 .leads .bridge-under {
   stroke: var(--board-bg);
-  stroke-width: 7;
+  stroke-width: 5;
   opacity: 1;
 }
 .leads .pad {
@@ -127,8 +127,8 @@ const leads = computed(() => {
 .glow rect {
   fill: none;
   stroke: var(--coil-hi);
-  stroke-width: 7;
-  opacity: 0.1;
+  stroke-width: 4;
+  opacity: 0.08;
 }
 .pulse {
   opacity: 0;
@@ -138,7 +138,7 @@ const leads = computed(() => {
 .pulse rect {
   fill: none;
   stroke: var(--coil-hi);
-  stroke-width: 3;
+  stroke-width: 2;
 }
 @keyframes pulse {
   30% {
