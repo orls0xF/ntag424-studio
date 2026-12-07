@@ -11,10 +11,8 @@ import type { SdmSettings } from '../../lib/types';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
-import Explain from '../../components/Explain.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
-import Disclosure from './read-write-check/Disclosure.vue';
 import KeySource from './read-write-check/KeySource.vue';
 import { checkLink, findCodes, fitsSettings, isWebLink, type CheckOutcome } from './read-write-check/checkLink';
 import { takeLinkToCheck } from './read-write-check/handoff';
@@ -25,8 +23,8 @@ const task = taskById('check-link');
 const { summary } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'link', title: 'Link' },
-  { id: 'keys', title: 'Keys', description: 'Nothing is sent to the tag.' },
+  { id: 'link', title: 'URI' },
+  { id: 'keys', title: 'Keys' },
   { id: 'result', title: 'Result' },
 ];
 
@@ -145,13 +143,13 @@ async function onContinue(s: number) {
 }
 
 const VERDICT = {
-  genuine: { title: 'Genuine, new tap', icon: CircleCheck, box: 'border-ok/40 bg-ok-soft', color: 'text-ok' },
-  reused: { title: 'Reused link', icon: History, box: 'border-warn/40 bg-warn-soft', color: 'text-warn' },
-  invalid: { title: 'Not valid', icon: CircleX, box: 'border-danger/40 bg-danger-soft', color: 'text-danger' },
-  cant: { title: 'Can’t check', icon: CircleHelp, box: 'border-line bg-surface-2', color: 'text-muted' },
+  genuine: { title: 'Valid', icon: CircleCheck, color: 'text-ok' },
+  reused: { title: 'Replayed', icon: History, color: 'text-warn' },
+  invalid: { title: 'Invalid', icon: CircleX, color: 'text-danger' },
+  cant: { title: 'Not checked', icon: CircleHelp, color: 'text-muted' },
 } as const;
 const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : null));
-const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
+const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as const;
 </script>
 
 <template>
@@ -171,7 +169,7 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
       <template #link>
         <div class="max-w-3xl space-y-3">
           <div>
-            <label class="label" for="cl-url">Link</label>
+            <label class="label" for="cl-url">URI</label>
             <textarea
               id="cl-url"
               v-model="url"
@@ -190,21 +188,21 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
               Read from tag
             </button>
             <button v-if="isDemo" type="button" class="btn btn-sm" title="Demo only" @click="simulateTap">
-              <Hand :size="13" /> Demo: phone tap
+              <Hand :size="13" /> Demo: external read
             </button>
-            <span v-if="summary.present" class="text-xs text-subtle"><Explain term="tap counter">Tap counter</Explain> +1.</span>
+            <span v-if="summary.present" class="text-xs text-subtle">read ctr +1</span>
           </div>
           <p v-if="readNote" class="text-warn">{{ readNote }}</p>
 
           <p v-if="linkState === 'not-link'" class="flex items-start gap-2 text-danger">
-            <CircleX :size="16" class="mt-0.5 shrink-0" /> Not a web link (needs https://)
+            <CircleX :size="16" class="mt-0.5 shrink-0" /> Not an https:// URI
           </p>
           <p v-else-if="linkState === 'secure'" class="flex items-start gap-2 text-ok">
-            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> Secure code found
+            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> p= / c= found
           </p>
           <p v-else-if="linkState === 'plain'" class="flex items-start gap-2 text-warn">
             <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
-            No secure code: nothing to check
+            No p= / c=
           </p>
         </div>
       </template>
@@ -212,7 +210,7 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
       <!-- Step 2 -->
       <template #keys>
         <div class="max-w-3xl">
-          <p class="mb-3 font-semibold">Keys of the tag</p>
+
           <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key initial="vault" />
         </div>
       </template>
@@ -220,21 +218,20 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
       <!-- Step 3 -->
       <template #result>
         <div v-if="outcome && verdict" class="max-w-3xl space-y-4">
-          <div class="flex items-start gap-4 rounded-xl border px-5 py-4" :class="verdict.box" role="status">
-            <component :is="verdict.icon" :size="34" class="shrink-0" :class="verdict.color" />
+          <div class="flex items-start gap-3" role="status">
+            <component :is="verdict.icon" :size="28" class="shrink-0" :class="verdict.color" />
             <div class="min-w-0">
               <p class="text-xl font-semibold" :class="verdict.color">{{ verdict.title }}</p>
               <div class="mt-1 space-y-1 text-fg/90">
                 <template v-if="outcome.kind === 'genuine'">
                   <p>
-                    <span class="font-semibold">{{ outcome.tagName ?? outcome.uid ?? 'Unknown tag' }}</span>
-                    <template v-if="outcome.counter !== null"> · tap {{ outcome.counter }}<template v-if="outcome.firstSeen"> (first checked)</template></template>
+                    <span class="font-semibold">{{ outcome.tagName ?? outcome.uid ?? 'unknown UID' }}</span>
+                    <template v-if="outcome.counter !== null"> · read ctr {{ outcome.counter }}<template v-if="outcome.firstSeen"> · first check</template></template>
                   </p>
-                  <p v-if="outcome.counter === null">No tap number: reuse cannot be detected.</p>
+                  <p v-if="outcome.counter === null">No read ctr: replay not detectable</p>
                 </template>
                 <template v-else-if="outcome.kind === 'reused'">
-                  <p v-if="outcome.counter === outcome.last">Tap {{ outcome.counter }} already checked.</p>
-                  <p v-else>Tap {{ outcome.counter }}; tap {{ outcome.last }} already checked.</p>
+                  <p>read ctr {{ outcome.counter }} · last accepted {{ outcome.last }}</p>
                 </template>
                 <p v-else>{{ outcome.reason }}</p>
               </div>
@@ -242,10 +239,11 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
           </div>
 
 
-          <Disclosure v-if="outcome.result || outcome.source" v-model:open="detailsOpen">
-            <div class="card card-body space-y-3">
-              <dl class="dl">
-                <dt>Settings used</dt>
+          <template v-if="outcome.result || outcome.source">
+            <div class="space-y-3">
+              <p class="info-title">Details</p>
+              <dl class="info-dl">
+                <dt>SDM layout</dt>
                 <dd>{{ outcome.source ? SOURCE[outcome.source] : '—' }}</dd>
                 <template v-if="outcome.result">
                   <dt>UID</dt>
@@ -264,11 +262,11 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
                   <dd class="mono">{{ outcome.result.verdict }}</dd>
                 </template>
               </dl>
-              <ul v-if="outcome.result?.notes.length" class="space-y-1 border-t border-line pt-3">
+              <ul v-if="outcome.result?.notes.length" class="space-y-1">
                 <li v-for="n in outcome.result.notes" :key="n" class="text-xs text-muted">• {{ n }}</li>
               </ul>
             </div>
-          </Disclosure>
+          </template>
         </div>
       </template>
     </WizardShell>
