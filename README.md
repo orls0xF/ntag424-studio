@@ -47,13 +47,14 @@ use it on tags you own or are authorised to manage.
 
 ## Features
 
-- **One screen that shows the chip**: the antenna, the serial number, the tap
-  counter, the three files as drawers with their rules (who may read, write and
-  change them, in the colour of the key they need), the five keys on a ring.
-  Click any part for details and actions; point at a key to see everything it
-  opens. Unlock one key at a time to see what only it can read. Guided tasks
-  (write a simple link, set up a secure link, protect with keys, lock forever,
-  check a link) open as dialogs over the chip.
+- **One screen that shows the chip**: the antenna, the UID, the tap counter,
+  the three files (File 01 · CC, File 02 · NDEF, File 03 · Data) with their
+  access rights as contact pads in the colour of the key they need, the five
+  keys, and copper traces from each key to every right it grants. Click any
+  part for details and actions; point at a key to light its traces. Unlock one
+  key at a time to see what only it can read. Guided tasks (write a simple
+  link, set up a secure link, protect with keys, lock forever, check a link)
+  open as dialogs over the chip.
 - **Identity**: UID, GetVersion decoding, NXP originality signature check.
 - **File expert tools**: decoded settings of files 01/02/03 (access rights, communication
   mode, SDM offsets), hex + ASCII viewer, data editor, ChangeFileSettings editor

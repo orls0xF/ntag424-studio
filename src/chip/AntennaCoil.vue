@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The NFC antenna: copper turns around the chip die, with a bridge and two
-// leads into the die. While a tag is on the reader the coil is brighter, with a
+// The NFC antenna: copper turns around the chip, with a bridge and two leads
+// into the chip's antenna pins LA and LB. While a tag is on the reader the coil is brighter, with a
 // static faint glow (a wider stroke, no filter); each time a command is sent
 // (`wave` changes) the turns flash once (a short opacity pulse on its own
 // layer). Reduced motion: no pulse.
@@ -73,6 +73,9 @@ const leads = computed(() => {
       <path :d="leads.b" />
       <rect :x="leads.padA.x" :y="leads.padA.y" width="8" height="5" rx="1" class="pad" />
       <rect :x="leads.padB.x" :y="leads.padB.y" width="8" height="5" rx="1" class="pad" />
+      <!-- The chip's antenna pins -->
+      <text :x="leads.padA.x - 3" :y="leads.padA.y + 5" class="pin" text-anchor="end">LA</text>
+      <text :x="leads.padB.x + 11" :y="leads.padB.y + 5" class="pin" text-anchor="start">LB</text>
     </g>
   </svg>
   <!-- Command pulse: one short flash of the turns -->
@@ -111,6 +114,11 @@ const leads = computed(() => {
 .leads .pad {
   fill: var(--brass);
   opacity: 0.7;
+}
+.leads .pin {
+  font: 700 8px/1 var(--font-mono);
+  letter-spacing: 0.05em;
+  fill: var(--caption);
 }
 .active .turns rect,
 .active .leads path:not(.bridge-under) {

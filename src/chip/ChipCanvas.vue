@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// The chip drawing: a PCB board, the NFC antenna around the chip, and the die
-// with brass contacts and its regions (Identity, Tap counter, Memory with the
-// three files, Keys, Chip settings). Without a tag the die is greyed out with
-// "Place a tag on the reader"; without a reader, "Connect a reader".
+// The chip drawing: the board, the NFC antenna around the chip (the tag is an
+// antenna and a chip), and the chip with its regions: Identity, Tap counter,
+// Files (three files with their access-right pads), Keys, Chip settings. The
+// copper traces between keys and pads (BoardTraces.vue) run in the gutter
+// between the files and the keys column. Without a tag the chip is greyed out
+// with "No tag"; without a reader, "No reader".
 // Responsive from 1100 to 1800 px window width (the inspector takes the right side).
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { LoaderCircle, Plug, Usb } from '@lucide/vue';
@@ -14,6 +16,7 @@ import MemoryRegion from './MemoryRegion.vue';
 import KeyRing from './KeyRing.vue';
 import ChipSettingsRegion from './ChipSettingsRegion.vue';
 import Region from './Region.vue';
+import BoardTraces from './BoardTraces.vue';
 import { chip, present, select, summary } from './chipState';
 
 const board = ref<HTMLElement | null>(null);
@@ -51,25 +54,25 @@ const INSET = computed(() => (compact.value ? 32 : 44));
     <AntennaCoil v-if="size.w" :width="size.w" :height="size.h" :active="present" :wave="chip.wave" :inset="INSET" />
 
     <div class="die" :class="{ off: readerState !== 'ready', compact }" @click.self="select(null)">
-      <span class="pads top" /><span class="pads bottom" /><span class="pads left" /><span class="pads right" />
-      <span class="pin1" aria-hidden="true" />
       <div class="die-grid" @click.self="select(null)">
         <div class="row-top" @click.self="select(null)">
           <IdentityRegion :compact="compact" />
           <CounterRegion />
         </div>
         <div class="row-main" @click.self="select(null)">
-          <MemoryRegion :compact="compact" />
-          <div class="side" @click.self="select(null)">
+          <MemoryRegion :compact="compact" data-col="files" />
+          <div class="side" data-col="side" @click.self="select(null)">
             <Region caption="Keys" class="keys-region">
               <KeyRing />
             </Region>
-            <ChipSettingsRegion class="flex-1" />
+            <ChipSettingsRegion />
           </div>
         </div>
       </div>
       <p class="die-mark cx-etched">NTAG 424 DNA</p>
     </div>
+
+    <BoardTraces :board="board" :width="size.w" :height="size.h" />
 
     <Transition name="fade">
       <div v-if="readerState === 'ready' && (summary.loading || app.swapping)" class="reading"><LoaderCircle :size="13" class="spin" /> Reading…</div>
@@ -80,18 +83,16 @@ const INSET = computed(() => (compact.value ? 32 : 44));
       <div class="veil-card">
         <template v-if="readerState === 'no-tag'">
           <div class="field" aria-hidden="true"><span /><span /><span /></div>
-          <p class="text-[17px] font-semibold">Place a tag on the reader</p>
+          <p class="text-[17px] font-semibold">No tag</p>
         </template>
         <template v-else-if="readerState === 'disconnected'">
           <div class="icon"><Usb :size="22" /></div>
-          <p class="text-[17px] font-semibold">Connect a reader</p>
-          <p class="mt-1 text-muted">Reader found, not connected.</p>
+          <p class="text-[17px] font-semibold">Reader not connected</p>
           <button type="button" class="btn btn-primary mt-4" @click="connectReader(null)"><Plug :size="14" /> Connect</button>
         </template>
         <template v-else>
           <div class="icon"><Usb :size="22" /></div>
-          <p class="text-[17px] font-semibold">Connect a reader</p>
-          <p class="mt-1 text-muted">No reader found.</p>
+          <p class="text-[17px] font-semibold">No reader</p>
           <button type="button" class="btn mt-4" @click="refreshReader">Refresh</button>
         </template>
       </div>
@@ -115,64 +116,20 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   margin-inline: auto;
   display: flex;
   flex-direction: column;
-  border-radius: 22px;
+  border-radius: 14px;
   border: 1px solid var(--die-border);
   background:
-    linear-gradient(var(--die-grid) 1px, transparent 1px) 0 0 / 18px 18px,
-    linear-gradient(90deg, var(--die-grid) 1px, transparent 1px) 0 0 / 18px 18px,
-    linear-gradient(160deg, var(--die-top), var(--die-bottom));
-  box-shadow: var(--die-shadow, 0 30px 60px -30px rgb(0 0 0 / 0.55)), 0 0 0 1px rgb(255 255 255 / 0.02) inset, 0 1px 0 rgb(255 255 255 / 0.05) inset;
+    linear-gradient(var(--die-grid) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, var(--die-grid) 1px, transparent 1px) 0 0 / 12px 12px,
+    var(--die-bg);
   transition: opacity 0.3s ease;
 }
 .die.off {
   opacity: 0.35;
   pointer-events: none;
 }
-.pads {
-  position: absolute;
-  background: var(--brass);
-  opacity: var(--pads-opacity);
-  pointer-events: none;
-}
-.pads.top,
-.pads.bottom {
-  left: 40px;
-  right: 40px;
-  height: 3px;
-  -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 22px);
-  mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 22px);
-}
-.pads.top {
-  top: 7px;
-}
-.pads.bottom {
-  bottom: 7px;
-}
-.pads.left,
-.pads.right {
-  top: 40px;
-  bottom: 40px;
-  width: 3px;
-  -webkit-mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 22px);
-  mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 22px);
-}
-.pads.left {
-  left: 7px;
-}
-.pads.right {
-  right: 7px;
-}
-.pin1 {
-  position: absolute;
-  top: 18px;
-  left: 18px;
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  background: var(--brass);
-  opacity: 0.55;
-}
 .die-grid {
+  --gutter: 50px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -184,20 +141,23 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   padding: 14px 16px 18px;
 }
 .die.compact .row-top,
-.die.compact .row-main,
+.die.compact .row-main {
+  row-gap: 10px;
+}
 .die.compact .side {
   gap: 10px;
 }
 .row-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 204px;
-  gap: 14px;
+  gap: 14px var(--gutter);
 }
+/* The gutter between the files and the keys column carries one copper lane per key. */
 .row-main {
-  flex: 1;
   display: grid;
+  align-items: start;
   grid-template-columns: minmax(0, 1fr) 204px;
-  gap: 14px;
+  gap: 14px var(--gutter);
 }
 .side {
   display: flex;
@@ -297,11 +257,11 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   }
   .row-main {
     grid-template-columns: minmax(0, 1fr) 236px;
-    gap: 18px;
+    row-gap: 18px;
   }
   .row-top {
     grid-template-columns: minmax(0, 1fr) 236px;
-    gap: 18px;
+    row-gap: 18px;
   }
 }
 </style>
