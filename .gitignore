@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Key vaults and backups: never commit them
+*.vault
+*.vault.bak
+*.vault.tmp*
+*.bak

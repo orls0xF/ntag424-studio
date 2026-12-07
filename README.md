@@ -1,7 +1,116 @@
-# Tauri + Vue + TypeScript
+# NTAG 424 Studio
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+A desktop developer tool to inspect and configure **NXP NTAG 424 DNA** NFC tags
+through a PC/SC reader: files and access rights, AES keys, SUN/SDM (Secure
+Unique NFC) links, tag configuration and raw APDUs, with an encrypted key vault.
 
-## Recommended IDE Setup
+> **Unofficial tool.** Not affiliated with, sponsored or endorsed by NXP
+> Semiconductors. NTAG is a trademark of NXP B.V.
 
-- [VS Code](https://code.visualstudio.com/) + [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+![Overview](docs/screenshots/overview.png)
+
+## Status
+
+**Alpha.** The protocol code is checked against the worked examples in NXP
+application note AN12196 (EV2 authentication, secure messaging, ChangeKey,
+ChangeFileSettings, SUN) using scripted APDUs, but the app has **not yet been
+validated end to end on real hardware**. Use spare tags.
+
+## ⚠️ Read this before touching a real tag
+
+Some NTAG 424 DNA operations **cannot be undone**:
+
+- setting an access right to `F` (never), especially **Change**: the file
+  settings are frozen forever;
+- enabling **Random ID** or **LRP mode**;
+- losing a key: if key 0 is lost, no key can ever be changed again.
+
+The app protects these operations in its Rust core, not only in the UI: each one
+is refused unless you type an exact confirmation phrase.
+
+| Operation | Phrase |
+|---|---|
+| Set Change access to `F` | `LOCK FOREVER` |
+| Set Change access to `E` (anyone can change the settings) | `FREE CHANGE` |
+| Failed-authentication counter with a very low limit or no decrement | `KEY LOCKOUT RISK` |
+| Enable Random ID | `RANDOM UID FOREVER` |
+| Enable LRP mode | `LRP FOREVER` |
+| Change a key without saving it to an unlocked vault | `NO BACKUP` |
+| Send ChangeKey / ChangeFileSettings / SetConfiguration from the raw console | `RAW RISK` |
+
+Key changes are **save-first**: the new key is written to the vault as
+*pending* before the tag is touched, then verified by authenticating with it.
+
+This software is provided "as is", without warranty of any kind (see
+[LICENSE](LICENSE)). You are responsible for what you write to your tags. Only
+use it on tags you own or are authorised to manage.
+
+## Features
+
+- **Overview**: reader and tag status, UID, GetVersion decoding, NXP
+  originality signature check, NDEF message.
+- **Files**: decoded settings of files 01/02/03 (access rights, communication
+  mode, SDM offsets), hex + ASCII viewer, data editor, ChangeFileSettings editor
+  with a byte-level preview and diff.
+- **SUN / SDM**: build a URL template with placeholders such as `{PICC}` and
+  `{MAC}`; the app computes every offset and the matching file settings.
+  Offline verifier for scanned links (decrypts PICCData, checks the CMAC and the
+  counter).
+- **Keys**: authentication test and key version for the five AES keys, guided
+  change-key flow tied to the vault.
+- **Configuration**: Random ID, LRP, failed-authentication counter (danger zone).
+- **Vault**: keys stored per tag UID in a file encrypted with your password
+  (Argon2id + AES-256-GCM), history of every key, backup, auto-lock.
+- **APDU Console** and a live **APDU log** of everything sent to the tag.
+- **Browser demo**: run the UI in a normal browser against a simulated tag.
+
+## Requirements
+
+- A PC/SC NFC reader (developed with an ACS ACR1252) and NTAG 424 DNA tags.
+- [Rust](https://www.rust-lang.org/tools/install) (stable), Node.js and
+  [pnpm](https://pnpm.io/).
+- The [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for
+  your OS.
+- PC/SC: built into macOS and Windows. On Linux install `pcscd` and the
+  `libpcsclite` development package (for example
+  `sudo apt install pcscd libpcsclite-dev`).
+
+## Getting started
+
+```sh
+pnpm install
+pnpm tauri dev        # run the desktop app
+pnpm tauri build      # build an installable app
+```
+
+UI only, with a simulated tag (no reader needed):
+
+```sh
+pnpm dev              # then open http://localhost:1420
+```
+
+Tests:
+
+```sh
+cd src-tauri && cargo test --lib
+```
+
+## How it works
+
+The Rust core (`src-tauri/src`) implements the NTAG 424 DNA protocol on top of
+PC/SC: AES-CMAC and secure messaging (`ntag/session.rs`), tag commands
+(`ntag/commands.rs`), settings and NDEF encoding (`ntag/model.rs`,
+`ntag/ndef.rs`), SUN templates and verification (`ntag/sun.rs`), the reader
+(`reader.rs`) and the vault (`vault.rs`). The Vue 3 UI (`src`) calls it through
+Tauri commands. Key material is handled in Rust; it only appears in the UI
+when you type, generate or reveal a key.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full contract,
+protocol notes and the vault file format.
+
+References: NXP NT4H2421Gx data sheet (NTAG 424 DNA) and application note
+AN12196 *NTAG 424 DNA and NTAG 424 DNA TagTamper features and hints*.
+
+## License
+
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
