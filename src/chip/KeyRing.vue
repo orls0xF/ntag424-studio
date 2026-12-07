@@ -8,8 +8,10 @@
 // faint outline. Pointing at a key draws the traces to everything it opens
 // (chip.hoveredKey); clicking it selects it for the inspector.
 // Each key on the ring carries data-key-anchor="N" (where its traces start).
-import { computed } from 'vue';
-import { activeKey, chip, hoverKey, keyStates, present, select, KEY_NUMBERS, type KeyNo } from './chipState';
+// Keyboard: Tab reaches the ring, the arrow keys (and Home / End) move between
+// the keys, Enter or Space selects one; a focused key shows its traces too.
+import { computed, ref } from 'vue';
+import { activeKey, chip, hoverKey, keyOpens, keyStates, present, select, KEY_NUMBERS, type KeyNo } from './chipState';
 import { keyInk, keyShort } from './keys';
 import KeyGlyph from './KeyGlyph.vue';
 
@@ -21,12 +23,40 @@ function stateText(n: KeyNo): string {
   const s = states.value[n];
   return s === 'factory' ? 'factory' : s === 'custom' ? 'yours' : s === 'checking' ? 'checking…' : 'not checked';
 }
+
+/** Full name for screen readers: "Key 2: your own key, unlocked, opens 3 things on this tag". */
+function ariaLabel(n: KeyNo): string {
+  const s = states.value[n];
+  const what = s === 'factory' ? 'factory key' : s === 'custom' ? 'your own key' : s === 'checking' ? 'being checked' : 'not checked';
+  const uses = keyOpens.value[n].length;
+  const parts = [`${n === 0 ? 'Master key (key 0)' : keyShort(n)}: ${what}`];
+  if (activeKey.value === n) parts.push('unlocked');
+  if (present.value) parts.push(uses ? `opens ${uses} ${uses === 1 ? 'thing' : 'things'} on this tag` : 'opens nothing on this tag');
+  return parts.join(', ');
+}
+
+// Roving focus: one key is in the Tab order (the selected one, else the unlocked one, else key 0).
+const keyEls = ref<HTMLButtonElement[]>([]);
+const tabKey = computed<KeyNo>(() => {
+  const sel = chip.selected?.startsWith('key:') ? (Number(chip.selected.slice(4)) as KeyNo) : null;
+  return sel ?? activeKey.value ?? 0;
+});
+function onKeydown(e: KeyboardEvent, n: KeyNo) {
+  let next: number | null = null;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = (n + 1) % 5;
+  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = (n + 4) % 5;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = 4;
+  if (next === null) return;
+  e.preventDefault();
+  keyEls.value[next]?.focus();
+}
 </script>
 
 <template>
   <div>
     <!-- Keyhole -->
-    <div class="hole-row" :class="{ on: activeKey !== null }" :style="activeKey !== null ? { '--kc': `var(--key-${activeKey})` } : undefined">
+    <div class="hole-row" :class="{ on: activeKey !== null }" role="status" aria-live="polite" :style="activeKey !== null ? { '--kc': `var(--key-${activeKey})` } : undefined">
       <div class="slot">
         <Transition name="insert">
           <div v-if="activeKey !== null" :key="activeKey" class="inserted">
@@ -48,22 +78,25 @@ function stateText(n: KeyNo): string {
     </div>
 
     <!-- Ring -->
-    <div class="rack" :class="{ off: !present }">
+    <div class="rack" :class="{ off: !present }" role="group" aria-label="The tag's five keys. Use the arrow keys to move between them.">
       <svg class="wire" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true">
         <ellipse cx="10" cy="50" rx="8" ry="49" vector-effect="non-scaling-stroke" />
       </svg>
       <button
         v-for="n in KEY_NUMBERS"
         :key="n"
+        :ref="(el) => { if (el) keyEls[n] = el as HTMLButtonElement; }"
         type="button"
+        :tabindex="n === tabKey ? 0 : -1"
         class="key cx-dimmable"
         :class="{ selected: chip.selected === `key:${n}`, hovered: chip.hoveredKey === n }"
         :style="{ '--hit-color': `var(--key-${n})` }"
         :data-opens="String(n)"
         :data-trace="`key:${n}`"
         :aria-pressed="chip.selected === `key:${n}`"
-        :aria-label="`${n === 0 ? 'Master key (key 0)' : keyShort(n)}: ${stateText(n)}`"
+        :aria-label="ariaLabel(n)"
         @click.stop="select(`key:${n}`)"
+        @keydown="onKeydown($event, n)"
         @mouseenter="hoverKey(n)"
         @mouseleave="hoverKey(null)"
         @focus="hoverKey(n)"
