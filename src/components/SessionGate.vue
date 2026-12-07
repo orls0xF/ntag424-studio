@@ -18,13 +18,13 @@ const ok = computed(() => !!app.session && (props.keyNo === null || app.session.
     <div class="flex min-w-0 items-center gap-2">
       <ShieldCheck v-if="ok" :size="16" class="shrink-0 text-ok" />
       <KeyRound v-else :size="16" class="shrink-0 text-warn" />
-      <span v-if="ok" class="truncate">Authenticated with key {{ app.session?.keyNo }}.</span>
+      <span v-if="ok" class="truncate">Unlocked: Key {{ app.session?.keyNo }}</span>
       <span v-else class="truncate">
-        {{ what }} needs a session with {{ keyNo === null ? 'any key' : `key ${keyNo}` }}<template v-if="app.session"> (current: key {{ app.session.keyNo }})</template>.
+        {{ what }}: needs {{ keyNo === null ? 'any key' : `Key ${keyNo}` }}<template v-if="app.session"> (unlocked: Key {{ app.session.keyNo }})</template>
       </span>
     </div>
     <button v-if="!ok" class="btn btn-sm" :disabled="!cardReady" @click="openAuth(keyNo ?? 0)">
-      <LogIn :size="14" /> Authenticate
+      <LogIn :size="14" /> Unlock
     </button>
   </div>
 </template>

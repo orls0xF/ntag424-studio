@@ -23,11 +23,10 @@ import { plainError } from '../../lib/plainErrors';
 import { call } from '../../state/app';
 import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
-import Explain from '../../components/Explain.vue';
 import { activeKey, canDo, fileViews, holdTag, keyStates, type FileNo } from '../chipState';
 import { RIGHTS, RIGHT_LABELS, accessColor, accessInk, accessLabel } from '../keys';
 import AccessPicker from './AccessPicker.vue';
-import { changeLine, planRuleChange, ruleSentence, withRules } from './rules';
+import { changeLine, planRuleChange, withRules } from './rules';
 
 const props = withDefaults(defineProps<{ fileNo: FileNo; preset?: 'lock-forever' }>(), { preset: undefined });
 const emit = defineEmits<{ done: []; cancel: [] }>();
@@ -87,7 +86,7 @@ async function save(typed: string | null) {
   try {
     const input = JSON.parse(JSON.stringify(withRules(s, draft.value)));
     await holdTag(() => call(() => api.fileChangeSettings(props.fileNo, input, p.phrase ? typed : null)));
-    toast('ok', p.irreversible ? `${view.value.meta.title} is locked forever` : `New rules saved on ${view.value.meta.title}`);
+    toast('ok', p.irreversible ? `${view.value.meta.title} locked forever` : `Rules saved on ${view.value.meta.title}`);
     confirmOpen.value = false;
     emit('done');
   } catch (e) {
@@ -103,8 +102,8 @@ function pill(c: AccessCond) {
 }
 const confirmLabel = computed(() => {
   if (plan.value?.irreversible) return 'Lock forever';
-  if (plan.value?.phrase) return 'Let anyone change the rules';
-  return 'Save the rules';
+  if (plan.value?.phrase) return 'Allow anyone';
+  return 'Save rules';
 });
 </script>
 
@@ -113,24 +112,18 @@ const confirmLabel = computed(() => {
     <div class="flex items-center gap-2">
       <Settings2 :size="15" class="text-muted" />
       <p class="flex-1 text-[13px] font-semibold">{{ preset === 'lock-forever' ? 'Lock forever' : 'Change rules' }}</p>
-      <button type="button" class="btn btn-ghost btn-sm" :disabled="!dirty || busy" title="Back to the rules on the tag" @click="reset"><RotateCcw :size="13" /> Reset</button>
-      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close the editor" @click="emit('cancel')"><X :size="14" /></button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="!dirty || busy" title="Back to the tag's rules" @click="reset"><RotateCcw :size="13" /> Reset</button>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close editor" @click="emit('cancel')"><X :size="14" /></button>
     </div>
-    <p v-if="preset === 'lock-forever'" class="mt-1 text-[12px] text-muted">
-      Set to <Explain term="lock forever">lock this file forever</Explain>: nobody can rewrite it or change its rules again. Reading stays as you choose.
-    </p>
 
-    <p v-if="!fs || !draft" class="mt-3 text-[12.5px] text-muted">The rules are not read yet.</p>
+    <p v-if="!fs || !draft" class="mt-3 text-[12.5px] text-muted">Rules not read yet</p>
     <template v-else>
       <div class="mt-3 space-y-2.5">
         <div v-for="r in RIGHTS" :key="r" class="row" :class="{ changed: draft[r] !== fs.access[r] }">
           <label :for="`re-${fileNo}-${r}`" class="lbl">{{ RIGHT_LABELS[r].short }}</label>
           <div class="min-w-0 flex-1">
             <AccessPicker :id="`re-${fileNo}-${r}`" v-model="draft[r]" :disabled="busy" />
-            <p class="mt-1 text-[11.5px] leading-snug text-muted">
-              {{ ruleSentence(r, draft[r]) }}
-              <span v-if="draft[r] !== fs.access[r]" class="text-subtle">(now: {{ accessLabel(fs.access[r]) }})</span>
-            </p>
+            <p v-if="draft[r] !== fs.access[r]" class="mt-1 text-[11.5px] leading-snug text-subtle">now: {{ accessLabel(fs.access[r]) }}</p>
           </div>
         </div>
       </div>
@@ -138,7 +131,7 @@ const confirmLabel = computed(() => {
       <!-- Before / after -->
       <div class="preview">
         <p class="section-label mb-2">Before → after</p>
-        <p v-if="!plan?.changes.length" class="text-[12px] text-subtle">Nothing changed yet. Pick new values above.</p>
+        <p v-if="!plan?.changes.length" class="text-[12px] text-subtle">No changes</p>
         <template v-else-if="plan">
           <ul class="space-y-1.5">
             <li v-for="c in plan.changes" :key="c.right" class="flex flex-wrap items-center gap-1.5 text-[12px]">
@@ -149,8 +142,8 @@ const confirmLabel = computed(() => {
             </li>
           </ul>
           <p v-if="plan.reading || plan.writing" class="mt-2.5 text-[12px] leading-relaxed">
-            <template v-if="plan.reading">Reading: <b>{{ plan.reading.from }}</b> → <b>{{ plan.reading.to }}</b>. </template>
-            <template v-if="plan.writing">Rewriting: <b>{{ plan.writing.from }}</b> → <b>{{ plan.writing.to }}</b>.</template>
+            <template v-if="plan.reading">Can read: <b>{{ plan.reading.from }}</b> → <b>{{ plan.reading.to }}</b>. </template>
+            <template v-if="plan.writing">Can write: <b>{{ plan.writing.from }}</b> → <b>{{ plan.writing.to }}</b>.</template>
           </p>
           <ul v-if="plan.notes.length" class="mt-2.5 space-y-1.5">
             <li v-for="n in plan.notes" :key="n.text" class="note" :class="n.tone">
@@ -173,7 +166,7 @@ const confirmLabel = computed(() => {
           :disabled="!dirty || !allowed || busy"
           @click="confirmOpen = true"
         >
-          <LoaderCircle v-if="busy" :size="13" class="spin" /> {{ plan?.irreversible ? 'Lock forever…' : 'Save the rules…' }}
+          <LoaderCircle v-if="busy" :size="13" class="spin" /> {{ plan?.irreversible ? 'Lock forever…' : 'Save rules…' }}
         </button>
       </div>
     </template>
@@ -189,12 +182,11 @@ const confirmLabel = computed(() => {
       @close="confirmOpen = false"
       @confirm="save"
     >
-      <p class="mb-2">These rules change:</p>
       <ul class="mb-3 space-y-1">
-        <li v-for="c in plan.changes" :key="c.right" class="text-[13px]">• {{ changeLine(c) }}. <span class="text-muted">{{ ruleSentence(c.right, c.to) }}</span></li>
+        <li v-for="c in plan.changes" :key="c.right" class="text-[13px]">• {{ changeLine(c) }}</li>
       </ul>
-      <ul v-if="plan.notes.length" class="space-y-1">
-        <li v-for="n in plan.notes" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>
+      <ul v-if="plan.notes.some((n) => !n.lock)" class="space-y-1">
+        <li v-for="n in plan.notes.filter((n) => !n.lock)" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>
       </ul>
     </ConfirmDialog>
   </div>

@@ -19,7 +19,6 @@ import Explain from '../../components/Explain.vue';
 import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
-import Disclosure from './read-write-check/Disclosure.vue';
 import { checkThisLink } from './read-write-check/handoff';
 import { openTask, taskById } from './tasks';
 import { useKeysReadiness } from './secure-link/keys';
@@ -38,11 +37,11 @@ const task = taskById('secure-link');
 const { summary, noteKeys, refresh } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'intro', title: 'What it is', description: 'A web address with a code at the end that changes at every tap.' },
-  { id: 'keys', title: 'Your keys', description: 'A secure link is only as safe as the tag’s keys.' },
-  { id: 'address', title: 'Address', description: 'Where phones go when they tap the tag.' },
-  { id: 'apply', title: 'Write', description: 'Check what will change, then write it to the tag.' },
-  { id: 'test', title: 'Test', description: 'The app reads the tag like a phone and checks the link.' },
+  { id: 'intro', title: 'Overview' },
+  { id: 'keys', title: 'Keys' },
+  { id: 'address', title: 'Address' },
+  { id: 'apply', title: 'Write' },
+  { id: 'test', title: 'Test' },
   { id: 'done', title: 'Done' },
 ];
 const step = ref(0);
@@ -122,7 +121,7 @@ const tooLong = computed(() => (template.value ? Math.max(0, template.value.file
 const addressError = computed(() => {
   if (baseProblem.value) return touched.value || base.value ? baseProblem.value : null;
   if (buildError.value) return buildError.value;
-  if (tooLong.value) return `This address is too long for the tag. Make it at least ${tooLong.value} characters shorter.`;
+  if (tooLong.value) return `Too long by ${tooLong.value} characters`;
   return null;
 });
 const addressReady = computed(() => !baseProblem.value && !!template.value && !building.value && !tooLong.value && !buildError.value);
@@ -137,9 +136,9 @@ const failed = computed(() => Object.values(progress.value).includes('failed'));
 const applied = ref<FileSettings | null>(null);
 
 const PROGRESS = [
-  { id: 'connect', text: 'Open a secure connection with the master key' },
-  { id: 'write', text: 'Write the new link' },
-  { id: 'settings', text: 'Turn on the code that changes at every tap' },
+  { id: 'connect', text: 'Authenticate with Key 0' },
+  { id: 'write', text: 'Write link' },
+  { id: 'settings', text: 'Enable SUN' },
 ] as const;
 
 const currentLink = computed(() => (summary.link.status === 'link' ? summary.link.url : null));
@@ -165,7 +164,7 @@ async function apply(): Promise<boolean> {
   };
 
   if (k.mode === 'own' && tagUid.value !== k.uid) {
-    return fail('connect', 'This is not the tag you started with. Put that tag back on the reader, or go back to step 2.');
+    return fail('connect', 'Different tag. Put the original back.');
   }
   // Read the current settings (read-only) to be sure the change is still possible.
   let before: FileSettings;
@@ -176,7 +175,7 @@ async function apply(): Promise<boolean> {
   }
   const blocker = fileBlocker(before);
   if (blocker) return fail('connect', blocker);
-  if (t.fileLength > before.size) return fail('connect', 'The link is too long for this tag. Go back and use a shorter address.');
+  if (t.fileLength > before.size) return fail('connect', 'Link too long for this tag.');
 
   try {
     await call(() => api.auth(LINK_KEYS.master, keyRef(k.mode, k.uid, LINK_KEYS.master)));
@@ -253,7 +252,7 @@ const canContinue = computed(() => {
 });
 
 const continueLabel = computed(() => {
-  if (stepId.value === 'apply') return failed.value ? 'Try again' : 'Write to the tag';
+  if (stepId.value === 'apply') return failed.value ? 'Try again' : 'Write';
   if (stepId.value === 'test') return 'Finish';
   return 'Continue';
 });
@@ -300,7 +299,7 @@ function onBack() {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Make the tag’s link change at every tap, so a copied link can be spotted." :refresh-on-back="wrote">
+  <TaskPage :title="task.title" subtitle="SUN: new code at every tap" :refresh-on-back="wrote">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -317,30 +316,18 @@ function onBack() {
       <template #intro>
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_auto]">
           <div class="space-y-3">
-            <p>
-              A <Explain term="secure link">secure link</Explain> is a normal web address with a code at the end. The tag makes a new code every time a phone taps it.
-            </p>
-            <ul class="space-y-2">
-              <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Each tap gives a different link.</li>
-              <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Your website can check that the code is real and made by this tag.</li>
-              <li class="flex gap-2">
-                <Check :size="16" class="mt-0.5 shrink-0 text-ok" /> A copy of an old link can be spotted, because its code was already used.
-              </li>
-            </ul>
-            <p class="text-muted">To use it for real, your website needs to check the codes. You can also check any link here, with “Check a link”.</p>
+            <p>Each tap adds new <span class="mono">p</span> and <span class="mono">c</span> codes. Your server verifies them.</p>
 
             <div v-if="!summary.present" class="banner banner-info">
               <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-              <p>Place the tag on the reader to start.</p>
+              <p>Place the tag on the reader.</p>
             </div>
-            <RiskNotice v-else-if="introBlock" variant="warning" title="This tag cannot get a secure link">{{ introBlock }}</RiskNotice>
-            <RiskNotice v-else-if="summary.link.dynamic" title="This tag already has a secure link">
-              Setting it up again replaces it, and the tap count starts again from zero.
-            </RiskNotice>
+            <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible on this tag">{{ introBlock }}</RiskNotice>
+            <RiskNotice v-else-if="summary.link.dynamic" title="Replaces the current secure link">Tap count resets to 0.</RiskNotice>
           </div>
           <div class="flex flex-col items-center gap-3">
             <PhonePreview :url="introExamples[0]" label="First tap" />
-            <PhonePreview :url="introExamples[1]" label="Next tap: new codes" />
+            <PhonePreview :url="introExamples[1]" label="Next tap" />
           </div>
         </div>
       </template>
@@ -368,28 +355,24 @@ function onBack() {
                 @blur="touched = true"
               />
               <p v-if="addressError" class="field-error">{{ addressError }}</p>
-              <p v-else class="help">Type only the address, for example {{ DEMO_BASE }}. The app adds the codes for you.</p>
-              <p class="help">
-                This page of your website should check the codes. If it does not yet, the link still opens, but copies cannot be spotted.
-              </p>
+              <p v-else class="help">Codes are added automatically.</p>
             </div>
             <div class="space-y-2">
-              <p class="font-medium">The app adds two codes at the end:</p>
               <p class="flex gap-2">
                 <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.picc)">p</span>
-                <span>The tag’s serial number and <Explain term="tap counter">tap count</Explain>, scrambled so that only your keys can read them. Made with <b :style="{ color: keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</b>.</span>
+                <span>Encrypted UID + <Explain term="tap counter">tap count</Explain> · <b :style="{ color: keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</b></span>
               </p>
               <p class="flex gap-2">
                 <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.mac)">c</span>
-                <span>A signature over the whole link, so nobody can change the address or the codes without the check failing. Made with <b :style="{ color: keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</b>.</span>
+                <span>Signature (CMAC) · <b :style="{ color: keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</b></span>
               </p>
             </div>
           </div>
           <div class="flex flex-col items-center gap-3">
-            <PhonePreview v-if="examples" :url="examples[0]" label="Example: after a tap, the phone opens" />
+            <PhonePreview v-if="examples" :url="examples[0]" label="Example tap" />
             <div v-else class="flex h-40 w-[300px] items-center justify-center rounded-[26px] border-2 border-dashed border-line text-center text-xs text-subtle">
               <LoaderCircle v-if="building" :size="16" class="spin" />
-              <span v-else class="px-6">Type an address to see how the link will look on a phone.</span>
+              <span v-else class="px-6">Preview</span>
             </div>
           </div>
         </div>
@@ -399,39 +382,25 @@ function onBack() {
       <template #apply>
         <div class="space-y-4">
           <div class="card">
-            <div class="card-header"><h3 class="card-title">What will change on the tag</h3></div>
+            <div class="card-header"><h3 class="card-title">Changes</h3></div>
             <div class="card-body space-y-3">
               <div>
-                <p class="text-muted">The link becomes</p>
+                <p class="text-muted">New link (example codes)</p>
                 <p class="mt-1"><LinkText :url="examples?.[0] ?? baseTrim" /></p>
-                <p class="mt-1 text-xs text-subtle">The codes at the end are an example: the tag makes new ones at every tap.</p>
               </div>
               <ul class="space-y-1.5">
-                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Anyone can read the link with a phone.</li>
-                <li class="flex gap-2">
-                  <Check :size="16" class="mt-0.5 shrink-0 text-ok" />
-                  <span>
-                    Only the <Explain term="master key">master key</Explain> can rewrite the link or change these settings<template v-if="keys?.mode === 'factory'"
-                      >. Right now that is still the factory key, so anyone could.</template
-                    ><template v-else>.</template>
-                  </span>
-                </li>
-                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> The tap count starts again from zero.</li>
-                <li class="flex gap-2">
-                  <Check :size="16" class="mt-0.5 shrink-0 text-ok" />
-                  <span>It is not locked: you can change it again later. To freeze it for good, use “Lock forever” afterwards.</span>
-                </li>
+                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Read: anyone</li>
+                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Write and rules: <Explain term="master key">Key 0</Explain></li>
+                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Tap count reset to 0</li>
               </ul>
               <p v-if="currentLink && !wrote" class="border-t border-line pt-3 text-muted">
-                This replaces the link on the tag now: <LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" class="text-fg" />
+                Replaces: <LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" class="text-fg" />
               </p>
-              <p v-else-if="summary.link.status === 'other' && !wrote" class="border-t border-line pt-3 text-muted">This replaces what is on the tag now.</p>
+              <p v-else-if="summary.link.status === 'other' && !wrote" class="border-t border-line pt-3 text-muted">Replaces the current content.</p>
             </div>
           </div>
 
-          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Testing with factory keys">
-            Anyone could make fake links for this tag. Use it only for trying things out.
-          </RiskNotice>
+          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys: test only">Anyone can forge these links.</RiskNotice>
 
           <ol v-if="started" class="space-y-2" aria-label="Progress">
             <li v-for="p in PROGRESS" :key="p.id" class="flex items-center gap-2.5">
@@ -442,8 +411,7 @@ function onBack() {
               <span :class="progress[p.id] === 'idle' ? 'text-subtle' : progress[p.id] === 'failed' ? 'text-danger' : ''">{{ p.text }}</span>
             </li>
           </ol>
-          <p v-else class="text-muted">Keep the tag still on the reader until the app says it is done. It takes a second.</p>
-          <p v-if="!summary.present" class="banner banner-info"><Nfc :size="18" class="mt-0.5 shrink-0 text-info" /> Place the tag on the reader to continue.</p>
+          <p v-if="!summary.present" class="banner banner-info"><Nfc :size="18" class="mt-0.5 shrink-0 text-info" /> Place the tag on the reader.</p>
         </div>
       </template>
 
@@ -457,37 +425,17 @@ function onBack() {
         <div class="flex flex-col items-center gap-3 py-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><Check :size="26" /></div>
           <div class="max-w-xl space-y-2">
-            <p class="text-[15px] font-semibold">Your tag now has a secure link</p>
-            <p class="text-muted">
-              Every tap opens <span class="mono text-fg">{{ baseTrim }}</span> with new codes. Your website checks them with the tag’s keys.
-            </p>
-            <p v-if="keys?.mode === 'factory'" class="text-warn">
-              This tag still uses the factory keys, so it is only good for testing. Protect it with your own keys, then set up the secure link again.
-            </p>
-            <p v-else class="text-muted">The link can still be changed with your master key. To freeze it for good, use “Lock forever”.</p>
+            <p class="text-[15px] font-semibold">Secure link active: <span class="mono">{{ baseTrim }}</span></p>
+            <p v-if="keys?.mode === 'factory'" class="text-warn">Factory keys: test only.</p>
           </div>
         </div>
         <div v-if="keys?.mode === 'own'" class="mx-auto max-w-xl rounded-xl border border-line px-4 py-3">
-          <p class="font-semibold">For your website</p>
-          <p class="mt-1 text-muted">
-            Copies can only be spotted if the page at this address checks the codes at every visit. Until it does, the link still opens
-            normally. Meanwhile you can check any link by hand with “Check a link”.
-          </p>
-          <Disclosure label="Show what your web developer needs">
-            <ul class="list-disc space-y-1.5 pl-5 text-muted">
-              <li>The address, and that each tap adds two codes at the end: <span class="mono text-fg">p</span> and <span class="mono text-fg">c</span>.</li>
-              <li>
-                Two of the tag’s keys, from <Explain term="vault">Your keys file</Explain>: Key 1 (it reads the serial number and
-                <Explain term="tap counter">tap count</Explain> hidden in <span class="mono text-fg">p</span>) and Key 2 (it checks
-                <span class="mono text-fg">c</span>).
-              </li>
-              <li class="text-fg">Never share the master key. Send the two keys only over a safe channel, never by plain email or chat.</li>
-              <li class="text-xs">
-                Technical details: NXP NTAG 424 DNA “SUN” message, AES. p = encrypted PICC data (key 1); c = truncated CMAC with the session key
-                from key 2, over the link text from just after “https://” to just before the c value.
-              </li>
-            </ul>
-          </Disclosure>
+          <p class="font-semibold">Server verification</p>
+          <ul class="mt-1 list-disc space-y-1.5 pl-5 text-muted">
+            <li><span class="mono text-fg">p</span>: encrypted PICC data, Key 1 (AES)</li>
+            <li><span class="mono text-fg">c</span>: truncated CMAC, session key from Key 2, over the text after “https://” up to the c value</li>
+            <li class="text-fg">Never share Key 0. Send Key 1 and 2 only over a secure channel.</li>
+          </ul>
         </div>
       </template>
       <template #done-actions>

@@ -25,14 +25,14 @@ const rows = computed(() => [
     value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'On' : configFacts.value.lrp.state === 'off' ? 'Off' : 'Not known',
     tone: configFacts.value.lrp.state === 'on' ? 'warn' : '',
     term: undefined,
-    text: 'Another way for the tag to encrypt. Once on it can never be turned off, and this app (like most) only works with the usual AES mode. It is known to be off once any key was accepted.',
+    text: 'Alternative crypto mode. Irreversible. Not supported by this app.',
   },
   {
     id: 'ctr',
     label: 'Failed-try limit',
     value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? `${configFacts.value.failedCtr.limit} tries` : 'Off') : 'Not shown',
     tone: '',
-    term: 'wrong try' as const,
+    term: undefined,
     text: undefined,
   },
 ]);
@@ -42,13 +42,13 @@ const rows = computed(() => [
   <Region caption="Chip settings" part="settings">
     <dl class="space-y-1.5 text-[12.5px]">
       <div v-for="r in rows" :key="r.id" class="flex items-center justify-between gap-2">
-        <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain :term="r.term" :title="r.term ? undefined : r.label" :text="r.text">{{ r.label }}</Explain></dt>
+        <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain v-if="r.term || r.text" :term="r.term" :title="r.term ? undefined : r.label" :text="r.text">{{ r.label }}</Explain><template v-else>{{ r.label }}</template></dt>
         <dd class="shrink-0 font-semibold whitespace-nowrap" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'Off' ? 'text-fg' : 'text-subtle'">{{ r.value }}</dd>
       </div>
     </dl>
     <p class="needs cx-dimmable" :class="{ open: activeKey === 0 }" data-opens="0" data-trace="settings:change" style="--hit-color: var(--key-0)">
-      <template v-if="activeKey === 0"><LockOpen :size="11" :stroke-width="2.6" /> Master key unlocked: you can change these</template>
-      <template v-else><Lock :size="11" :stroke-width="2.6" /> Changes need the master key</template>
+      <template v-if="activeKey === 0"><LockOpen :size="11" :stroke-width="2.6" /> Key 0 unlocked</template>
+      <template v-else><Lock :size="11" :stroke-width="2.6" /> Change: Key 0</template>
     </p>
   </Region>
 </template>

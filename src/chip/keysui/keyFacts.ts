@@ -113,24 +113,22 @@ function clock(at: number): string {
 export function evidenceText(n: KeyNo, state: string): string | null {
   const e = keyEvidence[n];
   if (!e) {
-    if (state === 'factory') return 'A guided task found the factory key here.';
-    if (state === 'custom') return 'A guided task found that this tag has its own key here.';
+    if (state === 'factory') return 'Factory key accepted';
+    if (state === 'custom') return 'Factory key refused';
     return null;
   }
   const at = ` (at ${clock(e.at)})`;
   switch (e.kind) {
     case 'factory-accepted':
-      return `The tag accepted the factory key here${at}.`;
+      return `Factory key accepted${at}`;
     case 'factory-refused':
-      return `The tag refused the factory key here${at}, so it holds a key of its own.`;
+      return `Factory key refused${at}`;
     case 'own-accepted':
-      return `The tag accepted a key you pasted${at}, and it is not the factory key.`;
+      return `Pasted key accepted${at}`;
     case 'vault-accepted':
-      return state === 'factory'
-        ? `The tag accepted the key saved in Your keys${at}. It was already known to be the factory key.`
-        : `The tag accepted the key saved in Your keys${at}.`;
+      return `Saved key accepted${at}`;
     case 'replaced':
-      return e.factory ? `You put the factory key back here${at}, and the tag accepted it.` : `You replaced this key${at}, and the tag accepted the new one.`;
+      return e.factory ? `Reset to factory${at}` : `Replaced${at}`;
   }
 }
 

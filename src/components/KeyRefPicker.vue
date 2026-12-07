@@ -58,7 +58,7 @@ const vaultHint = computed(() => {
   if (!uid.value) return '';
   if (recordId.value) {
     const r = slotRecords.value.find((k) => k.id === recordId.value);
-    return r ? `This ${r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'saved'} copy of Key ${props.keyNo}.` : 'This copy is no longer in Your keys.';
+    return r ? `This ${r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'saved'} copy of Key ${props.keyNo}.` : 'No longer in Your keys.';
   }
   return vaultHasKey.value ? `The Key ${props.keyNo} in use for this tag (else the newest waiting one).` : `Your keys has no Key ${props.keyNo} for this tag.`;
 });
@@ -126,8 +126,8 @@ const kinds = computed(() => {
         <button v-for="k in kinds" :key="k.id" type="button" :aria-pressed="kind === k.id" @click="kind = k.id">{{ k.label }}</button>
       </div>
     </div>
-    <p v-if="kind === 'none'" class="help mt-0">Uses the key that is already unlocked; nothing is sent from here.</p>
-    <p v-else-if="kind === 'default'" class="help mt-0">The key every new tag ships with (all zeros).</p>
+    <p v-if="kind === 'none'" class="help mt-0">Uses the unlocked key.</p>
+    <p v-else-if="kind === 'default'" class="help mt-0">Factory key (all zeros)</p>
     <div v-else-if="kind === 'hex'">
       <div class="relative">
         <input

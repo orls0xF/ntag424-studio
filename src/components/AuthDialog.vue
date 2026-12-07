@@ -9,7 +9,7 @@ import { isKeyNo, keyLabel } from '../chip/keys';
 </script>
 
 <template>
-  <Modal :open="app.authOpen" :title="`Unlock ${keyLabel(app.authKeyNo)}`" subtitle="The tag works with one key at a time." size="sm" @close="app.authOpen = false">
+  <Modal :open="app.authOpen" :title="`Unlock ${keyLabel(app.authKeyNo)}`" size="sm" @close="app.authOpen = false">
     <UnlockKey v-if="isKeyNo(app.authKeyNo)" :key-no="app.authKeyNo" @unlocked="app.authOpen = false" />
   </Modal>
 </template>

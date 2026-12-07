@@ -18,7 +18,7 @@ async function copy() {
     done.value = true;
     setTimeout(() => (done.value = false), 1200);
   } else {
-    toast('error', 'Copy failed', 'The clipboard is not available.');
+    toast('error', 'Copy failed', 'Clipboard unavailable.');
   }
 }
 </script>

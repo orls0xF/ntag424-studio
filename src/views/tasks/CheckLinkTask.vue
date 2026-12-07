@@ -25,8 +25,8 @@ const task = taskById('check-link');
 const { summary } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'link', title: 'The link', description: 'Paste the link a phone opened after tapping a tag.' },
-  { id: 'keys', title: 'The keys', description: 'The app needs the tag’s keys to read the hidden code in the link. Nothing is sent to the tag.' },
+  { id: 'link', title: 'Link' },
+  { id: 'keys', title: 'Keys', description: 'Offline. Nothing is sent to the tag.' },
   { id: 'result', title: 'Result' },
 ];
 
@@ -70,7 +70,7 @@ async function readFromTag() {
     const info = await call(() => api.ndefRead());
     const uri = info.records.find((r) => r.uri)?.uri ?? null;
     if (uri) url.value = uri;
-    else readNote.value = 'The tag on the reader has no link on it.';
+    else readNote.value = 'Tag has no link';
     await loadTagSettings();
   } catch (e) {
     error.value = plainError(e);
@@ -122,7 +122,7 @@ const canContinue = computed(() => {
       return true;
   }
 });
-const continueLabel = computed(() => ['Continue', 'Check the link', 'Check another link'][step.value]);
+const continueLabel = computed(() => ['Continue', 'Check', 'Check another'][step.value]);
 
 async function onContinue(s: number) {
   error.value = null;
@@ -145,17 +145,17 @@ async function onContinue(s: number) {
 }
 
 const VERDICT = {
-  genuine: { title: 'Genuine and new tap', icon: CircleCheck, box: 'border-ok/40 bg-ok-soft', color: 'text-ok' },
-  reused: { title: 'Copied or reused link', icon: History, box: 'border-warn/40 bg-warn-soft', color: 'text-warn' },
+  genuine: { title: 'Genuine, new tap', icon: CircleCheck, box: 'border-ok/40 bg-ok-soft', color: 'text-ok' },
+  reused: { title: 'Reused link', icon: History, box: 'border-warn/40 bg-warn-soft', color: 'text-warn' },
   invalid: { title: 'Not valid', icon: CircleX, box: 'border-danger/40 bg-danger-soft', color: 'text-danger' },
   cant: { title: 'Can’t check', icon: CircleHelp, box: 'border-line bg-surface-2', color: 'text-muted' },
 } as const;
 const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : null));
-const SOURCE = { tag: 'Read from the tag on the reader', link: 'Worked out from the link' } as const;
+const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Find out if a link really comes from a tap on your tag, and if it is new. Works without the tag.">
+  <TaskPage :title="task.title" subtitle="Verify a SUN link offline">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -187,25 +187,24 @@ const SOURCE = { tag: 'Read from the tag on the reader', link: 'Worked out from 
             <button type="button" class="btn btn-sm" :disabled="!summary.present || reading" @click="readFromTag">
               <LoaderCircle v-if="reading" :size="13" class="spin" />
               <Radio v-else :size="13" />
-              Read it from the tag on the reader
+              Read from tag
             </button>
-            <button v-if="isDemo" type="button" class="btn btn-sm" title="Demo only: the simulated tag is read the way a phone would" @click="simulateTap">
-              <Hand :size="13" /> Demo: simulate a phone tap
+            <button v-if="isDemo" type="button" class="btn btn-sm" title="Demo only" @click="simulateTap">
+              <Hand :size="13" /> Demo: phone tap
             </button>
-            <span v-if="!summary.present" class="text-xs text-subtle">No tag on the reader: paste the link instead.</span>
-            <span v-else class="text-xs text-subtle">Reading the link moves the tag’s <Explain term="tap counter">tap counter</Explain> on by one, like a phone tap.</span>
+            <span v-if="summary.present" class="text-xs text-subtle"><Explain term="tap counter">Tap counter</Explain> +1</span>
           </div>
           <p v-if="readNote" class="text-warn">{{ readNote }}</p>
 
           <p v-if="linkState === 'not-link'" class="flex items-start gap-2 text-danger">
-            <CircleX :size="16" class="mt-0.5 shrink-0" /> This is not a web link. Paste the whole link, starting with https://.
+            <CircleX :size="16" class="mt-0.5 shrink-0" /> Not a web link (needs https://)
           </p>
           <p v-else-if="linkState === 'secure'" class="flex items-start gap-2 text-ok">
-            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> This link carries a secure code, so it can be checked.
+            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> Secure code found
           </p>
           <p v-else-if="linkState === 'plain'" class="flex items-start gap-2 text-warn">
             <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
-            This link has no secure code in it. It is the same at every tap, so there is nothing to check.
+            No secure code: nothing to check
           </p>
         </div>
       </template>
@@ -213,7 +212,7 @@ const SOURCE = { tag: 'Read from the tag on the reader', link: 'Worked out from 
       <!-- Step 2 -->
       <template #keys>
         <div class="max-w-3xl">
-          <p class="mb-3 font-semibold">Where are the keys of the tag that made this link?</p>
+          <p class="mb-3 font-semibold">Keys of the tag</p>
           <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key initial="vault" />
         </div>
       </template>
@@ -228,31 +227,20 @@ const SOURCE = { tag: 'Read from the tag on the reader', link: 'Worked out from 
               <div class="mt-1 space-y-1 text-fg/90">
                 <template v-if="outcome.kind === 'genuine'">
                   <p>
-                    This link comes from a real tap on
-                    <span class="font-semibold">{{ outcome.tagName ?? (outcome.uid ? `the tag ${outcome.uid}` : 'the tag') }}</span>.
+                    <span class="font-semibold">{{ outcome.tagName ?? outcome.uid ?? 'Unknown tag' }}</span>
+                    <template v-if="outcome.counter !== null"> · tap {{ outcome.counter }}<template v-if="outcome.firstSeen"> (first checked)</template></template>
                   </p>
-                  <p v-if="outcome.counter === null">This link has no tap number, so a reused copy could not be told apart from a new tap.</p>
-                  <p v-else-if="outcome.firstSeen">
-                    It is tap number {{ outcome.counter }}, and the first link from this tag checked on this computer.
-                  </p>
-                  <p v-else>It is tap number {{ outcome.counter }}, newer than any link from this tag checked here before.</p>
+                  <p v-if="outcome.counter === null">No tap number: reuse cannot be detected.</p>
                 </template>
                 <template v-else-if="outcome.kind === 'reused'">
-                  <p v-if="outcome.counter === outcome.last">The link is real, but this same tap (number {{ outcome.counter }}) was already checked here.</p>
-                  <p v-else>
-                    The link is real, but it is from tap number {{ outcome.counter }}, and a newer tap (number {{ outcome.last }}) was already checked here.
-                  </p>
-                  <p>Every new tap has a higher number, so this link was copied, saved or used before.</p>
+                  <p v-if="outcome.counter === outcome.last">Tap {{ outcome.counter }} already checked.</p>
+                  <p v-else>Tap {{ outcome.counter }}; tap {{ outcome.last }} already checked.</p>
                 </template>
                 <p v-else>{{ outcome.reason }}</p>
               </div>
             </div>
           </div>
 
-          <p v-if="outcome.kind === 'genuine' || outcome.kind === 'reused'" class="text-xs text-subtle">
-            The app remembers the highest <Explain term="tap counter">tap number</Explain> it has accepted for each tag on this computer.
-            Checking the same link again shows it as reused.
-          </p>
 
           <Disclosure v-if="outcome.result || outcome.source" v-model:open="detailsOpen">
             <div class="card card-body space-y-3">

@@ -24,15 +24,15 @@ export function checkAddress(input: string, capacity: number | null): AddressChe
   const text = input.trim();
   const none: AddressCheck = { url: null, problem: null, fix: null, host: null, fileLength: null };
   if (!text) return none;
-  if (/\s/.test(text)) return { ...none, problem: 'A web address cannot contain spaces.' };
+  if (/\s/.test(text)) return { ...none, problem: 'No spaces allowed' };
   if (/^http:\/\//i.test(text)) {
-    return { ...none, problem: 'Use a secure address that starts with https://. Phones may warn about http:// links.', fix: `https://${text.slice(7)}` };
+    return { ...none, problem: 'Use https://', fix: `https://${text.slice(7)}` };
   }
   if (!/^https:\/\//i.test(text)) {
     const looksLikeHost = HOST.test(text.split(/[/?#]/)[0]) && !/^[a-z][a-z0-9+.-]*:/i.test(text);
     return {
       ...none,
-      problem: 'The address must start with https://',
+      problem: 'Must start with https://',
       fix: looksLikeHost ? `https://${text}` : null,
     };
   }
@@ -40,12 +40,12 @@ export function checkAddress(input: string, capacity: number | null): AddressChe
   try {
     parsed = new URL(text);
   } catch {
-    return { ...none, problem: 'This does not look like a web address. Check it and try again.' };
+    return { ...none, problem: 'Invalid address' };
   }
-  if (!HOST.test(parsed.hostname)) return { ...none, problem: 'This does not look like a web address: the part after https:// should be a site name such as example.com.' };
+  if (!HOST.test(parsed.hostname)) return { ...none, problem: 'Invalid host (e.g. example.com)' };
   const fileLength = encodeNdefFile([{ kind: 'uri', uri: text }]).length;
   if (capacity !== null && fileLength > capacity) {
-    return { ...none, host: parsed.hostname, fileLength, problem: `This address is too long for the tag. Make it ${fileLength - capacity} characters shorter.` };
+    return { ...none, host: parsed.hostname, fileLength, problem: `Too long by ${fileLength - capacity} characters` };
   }
   return { url: text, problem: null, fix: null, host: parsed.hostname, fileLength };
 }

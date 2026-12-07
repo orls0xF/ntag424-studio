@@ -3,13 +3,12 @@
 // explanation of a term. Use it next to any word a non-expert may not know.
 //
 // Props
-//   term?:  GlossaryTerm   key of GLOSSARY in src/lib/glossary.ts ('master key', 'keys', 'factory keys',
-//                          'secure link', 'tap counter', 'lock forever', 'vault', 'UID', 'random UID',
-//                          'genuine NXP chip', 'session', 'wrong try')
+//   term?:  GlossaryTerm   key of GLOSSARY in src/lib/glossary.ts ('master key', 'factory keys',
+//                          'secure link', 'tap counter', 'random UID', 'vault')
 //   title?: string         popover title; defaults to the glossary title (or nothing)
 //   text?:  string         explanation; overrides the glossary text (use it for one-off terms)
 // Slot
-//   default (optional)     the word itself, rendered before the "?" (e.g. <Explain term="UID">serial number</Explain>)
+//   default (optional)     the word itself, rendered before the "?" (e.g. <Explain term="random UID">Random ID</Explain>)
 //
 // The popover opens on click, closes on a second click, Escape, a click outside, scroll or resize.
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue';

@@ -72,7 +72,7 @@ const INSET = computed(() => (compact.value ? 32 : 44));
     </div>
 
     <Transition name="fade">
-      <div v-if="readerState === 'ready' && (summary.loading || app.swapping)" class="reading"><LoaderCircle :size="13" class="spin" /> Reading the tag…</div>
+      <div v-if="readerState === 'ready' && (summary.loading || app.swapping)" class="reading"><LoaderCircle :size="13" class="spin" /> Reading…</div>
     </Transition>
 
     <!-- No reader / no tag -->
@@ -81,19 +81,18 @@ const INSET = computed(() => (compact.value ? 32 : 44));
         <template v-if="readerState === 'no-tag'">
           <div class="field" aria-hidden="true"><span /><span /><span /></div>
           <p class="text-[17px] font-semibold">Place a tag on the reader</p>
-          <p class="mt-1 text-muted">The chip lights up as soon as it is in the reader’s field.</p>
         </template>
         <template v-else-if="readerState === 'disconnected'">
           <div class="icon"><Usb :size="22" /></div>
           <p class="text-[17px] font-semibold">Connect a reader</p>
-          <p class="mt-1 text-muted">A reader is plugged in but not in use.</p>
+          <p class="mt-1 text-muted">Reader found, not connected.</p>
           <button type="button" class="btn btn-primary mt-4" @click="connectReader(null)"><Plug :size="14" /> Connect</button>
         </template>
         <template v-else>
           <div class="icon"><Usb :size="22" /></div>
           <p class="text-[17px] font-semibold">Connect a reader</p>
-          <p class="mt-1 text-muted">Plug in an NFC reader, then look again.</p>
-          <button type="button" class="btn mt-4" @click="refreshReader">Look again</button>
+          <p class="mt-1 text-muted">No reader found.</p>
+          <button type="button" class="btn mt-4" @click="refreshReader">Refresh</button>
         </template>
       </div>
     </div>

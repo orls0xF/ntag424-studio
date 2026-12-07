@@ -243,8 +243,8 @@ async function apply() {
     // Input, confirmation and vault errors are raised before anything is sent.
     const nothingSent = !!err && ['input', 'confirmation_required', 'vault'].includes(err.code);
     stepError.value = nothingSent
-      ? 'The NDEF file was written but ChangeFileSettings was not sent: the old SDM settings are still active and may not match the new URL.'
-      : 'The NDEF file was written but the state of ChangeFileSettings is unknown: the tag may hold the old or the new SDM settings. Re-read the settings of file 02 before retrying.';
+      ? 'NDEF written, ChangeFileSettings not sent: old SDM settings still active.'
+      : 'NDEF written, ChangeFileSettings state unknown. Re-read file 02 settings before retrying.';
     void loadFileSettings(2, true);
     return;
   }
@@ -416,7 +416,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           <SessionGate v-if="writeKey !== null" :key-no="writeKey" what="Step 1 (WriteData)" />
           <SessionGate v-if="changeKey !== null" :key-no="changeKey" what="Step 2 (ChangeFileSettings)" />
           <p v-if="keyConflict" class="banner banner-warn text-xs">
-            Write needs key {{ writeKey }} and Change needs key {{ changeKey }}: one session cannot satisfy both. Run the steps separately from the Files view.
+            Write needs key {{ writeKey }}, Change needs key {{ changeKey }}: run the steps separately (Files view).
           </p>
         </div>
         <p class="text-muted">The SDM read counter restarts from 0 when SDM is (re)enabled.</p>
@@ -425,14 +425,11 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
             <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-danger" />
             <div v-if="lockForever">
               <p class="font-semibold text-danger">This cannot be undone.</p>
-              <p class="text-muted">Change access becomes {{ accessLabel(NEVER) }}: the settings of file 02 can never be changed again.</p>
+              <p class="text-muted">Change becomes {{ accessLabel(NEVER) }}: file 02 settings frozen.</p>
             </div>
             <div v-else-if="freeChange">
-              <p class="font-semibold text-danger">Anyone will be able to change these settings.</p>
-              <p class="text-muted">
-                Change access becomes {{ accessLabel(FREE) }}: anyone with a phone can send ChangeFileSettings without a key, disable SDM, or set
-                Change to Never and lock file 02 forever.
-              </p>
+              <p class="font-semibold text-danger">Settings changeable by anyone</p>
+              <p class="text-muted">Change becomes {{ accessLabel(FREE) }}: anyone can disable SDM or lock file 02 forever.</p>
             </div>
           </div>
           <div>
@@ -441,7 +438,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           </div>
         </div>
         <p v-if="stepError" class="banner banner-danger">{{ stepError }}</p>
-        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied. Tap the tag with a phone, or use the Verifier tab: its "Read from tag" ends the session so the tag mirrors fresh data.</p>
+        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied. Verify with a phone tap or the Verifier tab.</p>
       </div>
       <template #footer>
         <button class="btn" :disabled="running" @click="applyOpen = false">{{ finished ? 'Close' : 'Cancel' }}</button>

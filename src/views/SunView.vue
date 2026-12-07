@@ -18,7 +18,7 @@ watch(
 
 <template>
   <div>
-    <PageHeader title="Secure link builder" subtitle="Build a SUN (Secure Unique NFC) link template for file 02, apply it to the tag with its SDM settings, and verify links offline.">
+    <PageHeader title="Secure link builder" subtitle="SUN template for file 02, offline verifier">
       <div class="seg" role="tablist" aria-label="SUN tools">
         <button role="tab" :aria-pressed="sunTab === 'builder'" :aria-selected="sunTab === 'builder'" @click="sunTab = 'builder'">Template builder</button>
         <button role="tab" :aria-pressed="sunTab === 'verifier'" :aria-selected="sunTab === 'verifier'" @click="sunTab = 'verifier'">Verifier</button>

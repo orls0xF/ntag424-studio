@@ -12,8 +12,8 @@
 
 import type { AccessRights, AppError, FileSettings, KeyRef, SunTemplateInput } from '../../../lib/types';
 import { FREE, NEVER } from '../../../lib/fileSettings';
-import { isCardGone, toAppError } from '../../../lib/errors';
-import { plainError } from '../../../lib/plainErrors';
+import { toAppError } from '../../../lib/errors';
+import { plainErrorWith } from '../../../lib/plainErrors';
 
 /** Key numbers used by the secure link. */
 export const LINK_KEYS = { master: 0, picc: 1, mac: 2 } as const;
@@ -46,20 +46,20 @@ export function templateInput(base: string): SunTemplateInput {
 /** A plain problem with the typed web address, or null when it can be used. */
 export function addressProblem(raw: string): string | null {
   const v = raw.trim();
-  if (!v) return 'Type the web address of your checking page.';
-  if (/\s/.test(v)) return 'A web address cannot contain spaces.';
-  if (!/^https?:\/\//i.test(v)) return 'Start the address with https://';
-  if (/[{}]/.test(v)) return 'The address cannot contain { or }.';
-  if (v.includes('#')) return 'Remove the part after # : the codes must be at the end of the address.';
+  if (!v) return 'Enter your verification URL';
+  if (/\s/.test(v)) return 'No spaces allowed';
+  if (!/^https?:\/\//i.test(v)) return 'Must start with https://';
+  if (/[{}]/.test(v)) return 'No { or } allowed';
+  if (v.includes('#')) return 'Remove the # part (codes go at the end)';
   let url: URL;
   try {
     url = new URL(v);
   } catch {
-    return 'This is not a valid web address.';
+    return 'Invalid address';
   }
-  if (!url.hostname.includes('.') && url.hostname !== 'localhost') return 'This is not a valid web address.';
+  if (!url.hostname.includes('.') && url.hostname !== 'localhost') return 'Invalid address';
   const params = new URLSearchParams(url.search);
-  if (params.has('p') || params.has('c')) return 'Remove p= and c= from the address: the app adds them for you.';
+  if (params.has('p') || params.has('c')) return 'Remove p= and c= (added automatically)';
   return null;
 }
 
@@ -87,15 +87,15 @@ export function keyRef(mode: KeyMode, uid: string | null, keyNo: number): KeyRef
 export function fileBlocker(fs: FileSettings | null): string | null {
   if (!fs) return null;
   const { write, readWrite, change } = fs.access;
-  if (change === NEVER) return 'This tag is locked forever, so its link can never be changed.';
+  if (change === NEVER) return 'Locked forever';
   if (change !== FREE && change !== LINK_KEYS.master) {
-    return 'The link on this tag is protected by a key other than the master key. Use the expert tools of the Link file on the chip to change it.';
+    return 'Rules need a key other than Key 0. Use expert tools.';
   }
   const canWrite = [write, readWrite].some((c) => c === FREE || c === LINK_KEYS.master);
   if (!canWrite) {
     return write === NEVER && readWrite === NEVER
-      ? 'The link on this tag can never be rewritten.'
-      : 'The link on this tag can only be rewritten with a key other than the master key. Use the expert tools of the Link file on the chip to change it.';
+      ? 'Link write is Never'
+      : 'Link write needs a key other than Key 0. Use expert tools.';
   }
   return null;
 }
@@ -107,15 +107,14 @@ function nothingChanged(err: AppError): boolean {
 
 /** Message when opening the connection with the master key fails: nothing was written yet. */
 export function authFailure(e: unknown): string {
-  return `${plainError(e)} Nothing on the tag was changed.`;
+  return plainErrorWith(e, 'Nothing changed.');
 }
 
 /** Message when writing the new link fails. */
 export function writeFailure(e: unknown): string {
   const err = toAppError(e);
-  if (nothingChanged(err)) return `${plainError(err)} Nothing on the tag was changed.`;
-  const why = isCardGone(err) ? 'The tag moved away while the new link was being written.' : plainError(err);
-  return `${why} The link on the tag may now be only partly written, so a phone may open a broken address. Its other settings were not changed. Put the tag back on the reader and press Try again.`;
+  if (nothingChanged(err)) return plainErrorWith(err, 'Nothing changed.');
+  return plainErrorWith(err, 'Link may be partly written. Put the tag back and press Try again.');
 }
 
 /**
@@ -124,14 +123,9 @@ export function writeFailure(e: unknown): string {
  */
 export function settingsFailure(e: unknown, wasSecure: boolean): string {
   const err = toAppError(e);
-  const now = wasSecure
-    ? 'Until this is finished, the codes in the link do not match the new address, so every check fails.'
-    : 'Until this is finished, phones open the new address with codes made of zeros, which never pass the check.';
+  const now = wasSecure ? 'Checks fail until finished.' : 'Codes are zeros until finished.';
   if (nothingChanged(err)) {
-    return `The new address was written, but the changing code could not be turned on: ${plainError(err)} ${now} Press Try again: the app writes the link again and then turns the code on.`;
+    return `${plainErrorWith(err, 'Link written, SUN not enabled.')} ${now} Press Try again.`;
   }
-  const what = isCardGone(err)
-    ? 'The new address was written, but the tag moved away while the changing code was being turned on.'
-    : `The new address was written, but turning on the changing code failed: ${plainError(err)}`;
-  return `${what} The code may or may not be on. ${now} Put the tag back on the reader and press Try again: it is safe to repeat both steps.`;
+  return `${plainErrorWith(err, 'Link written, SUN state unknown.')} ${now} Put the tag back and press Try again (safe to repeat).`;
 }

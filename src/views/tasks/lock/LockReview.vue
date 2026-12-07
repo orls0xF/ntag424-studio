@@ -5,7 +5,6 @@ import { computed } from 'vue';
 import { ArrowRight, ChevronRight, KeyRound } from '@lucide/vue';
 import type { FileSettings, FileSettingsInput } from '../../../lib/types';
 import { settingsToInput } from '../../../lib/fileSettings';
-import Explain from '../../../components/Explain.vue';
 import SettingsDiff from '../../../components/SettingsDiff.vue';
 import { LINK_FILE, plainRows } from './lockPlan';
 
@@ -24,7 +23,7 @@ const before = computed(() => settingsToInput(props.current));
             <th class="w-[34%]">What</th>
             <th>Now</th>
             <th class="w-8" aria-hidden="true" />
-            <th>After locking</th>
+            <th>After</th>
           </tr>
         </thead>
         <tbody>
@@ -40,24 +39,7 @@ const before = computed(() => settingsToInput(props.current));
       </table>
     </div>
 
-    <ul class="max-w-2xl space-y-2 text-[13px]">
-      <li>
-        <span class="font-semibold">Link:</span> it can never be rewritten, by anyone. Phones keep opening it exactly as today.
-      </li>
-      <li>
-        <span class="font-semibold">
-          <Explain term="link settings">Settings</Explain>:
-        </span>
-        they can never be changed. Reading and the secure link keep working as they do now.
-      </li>
-      <li class="flex items-start gap-1.5">
-        <KeyRound :size="14" class="mt-0.5 shrink-0 text-muted" />
-        <span>
-          <span class="font-semibold">Keys:</span> not touched. You can still change them with the
-          <Explain term="master key">master key</Explain>.
-        </span>
-      </li>
-    </ul>
+    <p class="flex items-center gap-1.5 text-[13px] text-muted"><KeyRound :size="14" class="shrink-0" /> Keys: not touched</p>
 
     <details class="group rounded-lg border border-line">
       <summary class="flex cursor-pointer list-none items-center gap-1.5 px-3 py-2 text-[13px] font-medium text-muted select-none hover:text-fg">
@@ -65,8 +47,7 @@ const before = computed(() => settingsToInput(props.current));
       </summary>
       <div class="space-y-3 border-t border-line p-3">
         <p class="text-xs text-muted">
-          File {{ LINK_FILE }} (the link file). Write, read-write and change access become F (never). Read access, communication mode and all
-          SDM (secure link) settings are copied unchanged from the tag. Current settings as read:
+          File {{ LINK_FILE }}: Write, ReadWrite, Change → F. Read, comm mode and SDM unchanged. Current:
           <span class="hex text-fg">{{ current.raw }}</span>
         </p>
         <SettingsDiff :file-no="LINK_FILE" :before="before" :after="planned" />

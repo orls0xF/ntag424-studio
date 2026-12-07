@@ -24,38 +24,38 @@ export interface TaskDef {
 export const TASKS: TaskDef[] = [
   {
     id: 'read',
-    title: 'Is my tag safe?',
-    description: 'See what is on the tag and what a phone will open.',
+    title: 'Tag summary',
+    description: 'Link, rules, keys, originality',
     icon: ScanLine,
   },
   {
     id: 'write-link',
     title: 'Write a simple link',
-    description: 'Put a web address on the tag. A phone opens it with a tap.',
+    description: 'Static NDEF URL',
     icon: Link,
   },
   {
     id: 'secure-link',
     title: 'Set up a secure link',
-    description: 'A link that changes at every tap, so copies can be spotted.',
+    description: 'SUN: new code at every tap',
     icon: ShieldCheck,
   },
   {
     id: 'protect-keys',
     title: 'Protect with new keys',
-    description: 'Replace the factory keys with your own and keep them safe.',
+    description: 'Replace all five keys',
     icon: KeyRound,
   },
   {
     id: 'lock-forever',
     title: 'Lock forever',
-    description: 'Freeze the tag so nobody can change it again.',
+    description: 'Freeze the link and its rules',
     icon: Lock,
   },
   {
     id: 'check-link',
     title: 'Check a link',
-    description: 'Paste a link from a tap and see if it is real and fresh.',
+    description: 'Verify a SUN link offline',
     icon: SearchCheck,
   },
 ];

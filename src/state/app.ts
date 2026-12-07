@@ -214,7 +214,7 @@ function applyReaderStatus(s: ReaderStatus) {
   const hasCard = !!s.connected && s.cardPresent;
   if (hadCard && !hasCard) {
     clearCardState();
-    if (app.booted && !app.swapping) toast('info', 'Tag removed', 'Place it back on the reader to keep working with it.');
+    if (app.booted && !app.swapping) toast('info', 'Tag removed');
   } else if (!hadCard && hasCard) {
     clearCardState();
     app.swapping = false;
@@ -278,7 +278,7 @@ export async function boot(): Promise<void> {
   await api.onVaultStatus((s) => {
     const wasUnlocked = !!app.vault?.unlocked;
     void refreshVault();
-    if (wasUnlocked && !s.unlocked) toast('info', 'Vault locked', `Locked automatically after ${s.autoLockMinutes} minutes without activity.`);
+    if (wasUnlocked && !s.unlocked) toast('info', 'Keys locked', `Auto-lock after ${s.autoLockMinutes} min idle`);
   });
   await refreshVault();
   const s = await run(() => api.readerStatus(), { context: 'Reader', noSessionSync: true });

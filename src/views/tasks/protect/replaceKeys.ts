@@ -247,7 +247,7 @@ export function useKeyReplacement() {
         } catch {
           stop(
             row,
-            `The tag took the new ${keyLabel(row.keyNo)} and it works, but Your keys file could not record it as the key in use. It is saved there as not yet confirmed. Try again to finish.`,
+            `New ${keyLabel(row.keyNo)} works but is still pending in Your keys. Try again.`,
           );
           return false;
         }
@@ -256,7 +256,7 @@ export function useKeyReplacement() {
         row.phase = 'done';
         return true;
       }
-      stop(row, 'The tag took the new key, but it moved away before the app could check it.', { tagGone: true });
+      stop(row, 'Tag removed before verification.', { tagGone: true });
       return false;
     } catch (e) {
       const err = toAppError(e);
@@ -266,14 +266,14 @@ export function useKeyReplacement() {
         // The tag rejected the old value: it did not take the new key. Keep the record, but not as pending.
         await call(() => api.vaultSetKeyStatus(uid, row.keyNo, fresh, 'retired')).catch(() => undefined);
         Object.assign(row, { saved: false, written: false, pendingId: null });
-        stop(row, `The tag did not accept the old value the app had for ${keyLabel(row.keyNo)}, so nothing changed for this key. Click that key on the chip to sort it out.`);
+        stop(row, `Old ${keyLabel(row.keyNo)} refused. Nothing changed for it.`);
         return false;
       }
       Object.assign(row, { saved: !!fresh, written: fresh ? null : false, pendingId: fresh });
       if (err.code === 'confirmation_required' || (err.code === 'vault' && /locked/i.test(err.message))) {
-        stop(row, 'Your keys file locked itself, so nothing was changed. Unlock it, then try again.', { vaultLocked: true });
+        stop(row, 'Your keys locked. Nothing changed.', { vaultLocked: true });
       } else if (isCardGone(err)) {
-        stop(row, 'The tag moved away from the reader.', { tagGone: true });
+        stop(row, 'Tag removed.', { tagGone: true });
       } else {
         stop(row, plainError(err));
       }
@@ -294,14 +294,14 @@ export function useKeyReplacement() {
         if (row.phase === 'done') continue;
         await refreshVault();
         if (!app.vault?.unlocked) {
-          stop(row, 'Your keys file is locked. Unlock it, then try again.', { vaultLocked: true });
+          stop(row, 'Your keys locked.', { vaultLocked: true });
           return;
         }
         if (!cardReady.value) {
-          stop(row, 'The tag is not on the reader.', { tagGone: true });
+          stop(row, 'No tag.', { tagGone: true });
           return;
         }
-        const otherTag = () => stop(row, 'This is a different tag. Put back the tag you started with, then try again.', { otherTag: true });
+        const otherTag = () => stop(row, 'Different tag. Put the original back.', { otherTag: true });
         if (tagUid.value && tagUid.value !== uid) {
           otherTag();
           return;
@@ -314,7 +314,7 @@ export function useKeyReplacement() {
           }
           if (row.pendingId && (await settlePending(row, uid))) continue;
         } catch (e) {
-          if (isCardGone(toAppError(e))) stop(row, 'The tag moved away from the reader.', { tagGone: true });
+          if (isCardGone(toAppError(e))) stop(row, 'Tag removed.', { tagGone: true });
           else stop(row, plainError(e));
           return;
         }

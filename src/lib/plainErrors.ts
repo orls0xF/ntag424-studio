@@ -5,44 +5,49 @@ import type { AppError } from './types';
 import { isCardGone, toAppError } from './errors';
 
 /**
- * Turns any error thrown by a command into one or two short sentences a
- * non-expert can act on. Accepts an {@link AppError} or anything `call()` throws.
+ * Turns any error thrown by a command into a short, specific message.
+ * Accepts an {@link AppError} or anything `call()` throws.
  */
 export function plainError(e: unknown): string {
   const err: AppError = toAppError(e);
-  if (isCardGone(err)) return 'The tag moved away from the reader. Put it back on the reader and try again.';
+  if (isCardGone(err)) return 'Tag removed';
   switch (err.sw) {
     case 0x91ae:
-      return 'The tag refused the key: it is not the right one.';
+      return 'Wrong key';
     case 0x91ad:
-      return 'The tag is pausing after too many wrong keys. Wait a little and try again.';
+      return 'Too many wrong keys. Wait, then retry.';
     case 0x919d:
-      return 'The tag refused: this needs a key, or the tag is locked.';
+      return 'Permission denied';
     case 0x91ee:
     case 0x910e:
-      return 'The tag could not save the change. Keep it still on the reader and try again.';
+      return 'Write failed. Hold the tag still and retry.';
     case 0x911e:
-      return 'The tag rejected the data because a key did not match.';
+      return 'Integrity error (key mismatch)';
     default:
       break;
   }
   switch (err.code) {
     case 'reader':
       return /not connected|no reader/i.test(err.message)
-        ? 'No reader is connected. Plug in the reader and try again.'
-        : 'The reader did not respond. Check the cable, put the tag back and try again.';
+        ? 'No reader connected'
+        : 'Reader not responding';
     case 'vault':
-      if (/wrong password/i.test(err.message)) return 'That password is not right. Try again.';
+      if (/wrong password/i.test(err.message)) return 'Wrong password';
       return /locked/i.test(err.message)
-        ? 'Your keys are locked. Unlock them in “Your keys” and try again.'
-        : `There is a problem with your keys file: ${err.message}`;
+        ? 'Your keys are locked'
+        : `Keys file error: ${err.message}`;
     case 'input':
     case 'confirmation_required':
       return err.message;
     case 'card':
     case 'protocol':
-      return `The tag refused the operation (${err.message}).`;
+      return `Tag refused: ${err.message}`;
     default:
-      return `Something went wrong: ${err.message}`;
+      return `Error: ${err.message}`;
   }
+}
+
+/** {@link plainError} followed by one more short sentence, e.g. "Tag removed. Nothing changed." */
+export function plainErrorWith(e: unknown, tail: string): string {
+  return `${plainError(e).replace(/\.$/, '')}. ${tail}`;
 }

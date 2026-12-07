@@ -3,7 +3,6 @@
 // Shows what was locked as it was when the lock was sent (link, serial number),
 // not the tag on the reader now, which may be another one.
 import { Lock } from '@lucide/vue';
-import Explain from '../../../components/Explain.vue';
 import SummaryRow from '../../../components/SummaryRow.vue';
 
 defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapped: boolean }>();
@@ -16,27 +15,17 @@ defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapp
     </div>
     <div>
       <p class="text-[17px] font-semibold">Locked forever</p>
-      <p class="mx-auto mt-1 max-w-lg text-muted">
-        The app read the tag again and confirmed it: nobody can rewrite the link or change the settings of this tag, ever again.
-      </p>
-      <p v-if="uid" class="mt-1 text-muted">Serial number of the locked tag: <span class="mono text-fg">{{ uid }}</span></p>
-      <p v-if="swapped" class="mx-auto mt-1 max-w-lg text-warn">
-        The tag has left the reader since. This page is about the tag you locked, not the one on the reader now.
-      </p>
+      <p v-if="uid" class="mt-1 text-muted">Verified · <span class="mono text-fg">{{ uid }}</span></p>
+      <p v-if="swapped" class="mx-auto mt-1 max-w-lg text-warn">Tag removed since; this is the locked tag.</p>
     </div>
   </div>
   <div class="divide-y divide-line overflow-hidden rounded-xl border border-line">
-    <SummaryRow label="Link" tone="ok" value="Can never be rewritten">
-      <template v-if="!linkUrl">What was on the tag stays there for good.</template>
-      <span v-if="linkUrl" class="font-mono text-[12px] break-all">{{ linkUrl }}</span><span v-if="linkUrl && secure"> plus a code that changes at every tap</span>
+    <SummaryRow label="Link" tone="ok" value="Frozen">
+      <span v-if="linkUrl" class="font-mono text-[12px] break-all">{{ linkUrl }}</span><span v-if="linkUrl && secure"> + SUN codes</span>
     </SummaryRow>
-    <SummaryRow label="Settings" tone="ok" value="Can never be changed">Who can read the link and how it is built are now fixed.</SummaryRow>
-    <SummaryRow label="Reading" tone="ok" value="Works as before">Phones keep opening the link with a tap.</SummaryRow>
-    <SummaryRow v-if="secure" label="Secure link" tone="ok" value="Still on">
-      It keeps changing at every tap, and you can check it with <Explain term="vault">your keys</Explain>.
-    </SummaryRow>
-    <SummaryRow label="Keys" tone="neutral" value="Not touched">
-      You can still change them with the <Explain term="master key">master key</Explain>.
-    </SummaryRow>
+    <SummaryRow label="Rules" tone="ok" value="Frozen" />
+    <SummaryRow label="Reading" tone="ok" value="Unchanged" />
+    <SummaryRow v-if="secure" label="Secure link" tone="ok" value="On" />
+    <SummaryRow label="Keys" tone="neutral" value="Unchanged" />
   </div>
 </template>

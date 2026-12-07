@@ -56,12 +56,12 @@ const cond = computed<AccessCond>(() => (free.value || props.needs === null ? FR
 const keys = computed(() => (free.value || props.needs === null ? [] : keysOf(props.needs!)));
 
 const blocked = computed<{ text: string; key: number | null } | null>(() => {
-  if (props.needsTag && !present.value) return { text: 'Place a tag on the reader', key: null };
-  if (allow.value === 'never') return { text: props.disabledReason ?? 'Nobody can do this any more', key: null };
-  if (allow.value === 'unknown') return { text: 'Reading the rules…', key: null };
+  if (props.needsTag && !present.value) return { text: 'No tag', key: null };
+  if (allow.value === 'never') return { text: props.disabledReason ?? 'Never allowed', key: null };
+  if (allow.value === 'unknown') return { text: 'Reading rules…', key: null };
   if (allow.value === 'locked' && !props.asksForKey) {
     const k = keys.value;
-    return { text: `Unlock ${k.map(keyShort).join(' or ')} to do this`, key: k[0] ?? null };
+    return { text: `Unlock ${k.map(keyShort).join(' or ')}`, key: k[0] ?? null };
   }
   if (props.disabledReason) return { text: props.disabledReason, key: null };
   return null;
@@ -103,7 +103,7 @@ function press() {
       <span class="min-w-0 flex-1 text-left">
         <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="line-clamp-2 min-w-0 flex-1 basis-[120px] text-[13px] font-semibold">{{ label }}</span>
-          <span v-if="unknown" class="lock unknown" title="The rules are not read yet">
+          <span v-if="unknown" class="lock unknown" title="Rules not read yet">
             <Lock :size="11" :stroke-width="2.6" /> …
           </span>
           <span v-else class="lock" :style="{ '--lc': accessColor(cond), color: accessInk(cond) }" :title="free ? 'No key needed' : `Needs ${lockText}`">
@@ -121,7 +121,7 @@ function press() {
         {{ blocked.text }} →
       </button>
       <span v-else-if="blocked">{{ blocked.text }}</span>
-      <span v-else>The dialog asks for {{ lockText }} itself, so you do not need to unlock it first.</span>
+      <span v-else>Asks for {{ lockText }}</span>
     </div>
   </div>
 </template>

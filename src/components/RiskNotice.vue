@@ -26,7 +26,7 @@ const STYLES = {
 } as const;
 
 const style = computed(() => STYLES[props.variant]);
-const heading = computed(() => props.title ?? (props.variant === 'irreversible' ? 'This cannot be undone' : ''));
+const heading = computed(() => props.title ?? (props.variant === 'irreversible' ? 'Irreversible' : ''));
 </script>
 
 <template>

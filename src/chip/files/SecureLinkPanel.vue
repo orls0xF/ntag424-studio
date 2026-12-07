@@ -12,7 +12,6 @@ import { FREE, NEVER } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { app, tagUid } from '../../state/app';
 import VaultUnlock from '../../components/VaultUnlock.vue';
-import Explain from '../../components/Explain.vue';
 import { checkLink, type CheckOutcome } from '../../views/tasks/read-write-check/checkLink';
 import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
 import { savedSlots, type KeyChoice } from '../../views/tasks/read-write-check/keyChoice';
@@ -86,10 +85,10 @@ const phonesCanRead = computed(() => {
   return !!a && (a.read === FREE || a.readWrite === FREE);
 });
 const blocked = computed<string | null>(() => {
-  if (!present.value) return 'Place the tag on the reader.';
-  if (!phonesCanRead.value) return 'Phones cannot read this link without a key, so there is no tap to test.';
-  if (sigKey.value === null) return 'This secure link has no signature (c=), so there is nothing to check.';
-  if (!choice.value) return 'Unlock your keys file first.';
+  if (!present.value) return 'No tag';
+  if (!phonesCanRead.value) return 'Link not readable without a key';
+  if (sigKey.value === null) return 'No signature (c=) to check';
+  if (!choice.value) return 'Unlock Your keys first';
   return null;
 });
 
@@ -107,7 +106,7 @@ async function testNow() {
     });
     const url = summary.link.url;
     if (!url || summary.files[2].template) {
-      error.value = summary.linkNote ?? 'The link could not be read. Keep the tag on the reader and try again.';
+      error.value = summary.linkNote ?? 'Link unreadable. Retry.';
       return;
     }
     tested.value = url;
@@ -127,8 +126,8 @@ async function testNow() {
 }
 
 const VERDICT = {
-  genuine: { title: 'Genuine and new tap', icon: CircleCheck, tone: 'ok' },
-  reused: { title: 'Copied or reused link', icon: History, tone: 'warn' },
+  genuine: { title: 'Genuine, new tap', icon: CircleCheck, tone: 'ok' },
+  reused: { title: 'Reused link', icon: History, tone: 'warn' },
   invalid: { title: 'Not valid', icon: CircleX, tone: 'danger' },
   cant: { title: 'Can’t check', icon: CircleHelp, tone: 'muted' },
 } as const;
@@ -137,10 +136,6 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
 
 <template>
   <div v-if="sdm" class="space-y-3">
-    <p class="text-[12.5px] text-muted">
-      At every tap the tag rewrites parts of the link with fresh codes, so a website can tell a real tap from a copy.
-      <Explain term="secure link" />
-    </p>
 
     <!-- The codes and the key that makes each -->
     <ul class="space-y-1.5">
@@ -156,7 +151,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
           <p class="text-[12.5px] font-semibold">{{ CODE_NAMES[c.kind].title }}</p>
           <p class="text-[11.5px] leading-snug text-muted">{{ CODE_NAMES[c.kind].text }}</p>
         </div>
-        <span v-if="c.key !== null" class="maker" :style="{ color: keyInk(c.key) }">Made with {{ keyShort(c.key) }}</span>
+        <span v-if="c.key !== null" class="maker" :style="{ color: keyInk(c.key) }">{{ keyShort(c.key) }}</span>
         <span v-else class="maker" style="color: var(--access-free-ink)">No key</span>
       </li>
     </ul>
@@ -164,16 +159,16 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
     <!-- Tap counter -->
     <div class="counter">
       <span class="min-w-0 flex-1 text-left">
-        <span class="block text-[12.5px] font-semibold"><Explain term="tap counter">Tap counter</Explain></span>
+        <span class="block text-[12.5px] font-semibold">Tap counter</span>
         <span class="block text-[11.5px] text-muted">
-          <template v-if="summary.counter !== null">Read {{ summary.counter }} time{{ summary.counter === 1 ? '' : 's' }} so far.</template>
-          <template v-else-if="counterCond === NEVER">The tag keeps it to itself; it is inside the p= code.</template>
-          <template v-else-if="counterCond === FREE">Not read yet.</template>
-          <template v-else>Reading it needs <span :style="{ color: accessInk(counterCond) }">{{ keyShort(counterCond) }}</span>.</template>
+          <template v-if="summary.counter !== null">&nbsp;</template>
+          <template v-else-if="counterCond === NEVER">Only inside p=</template>
+          <template v-else-if="counterCond === FREE">Not read yet</template>
+          <template v-else>Read: <span :style="{ color: accessInk(counterCond) }">{{ keyShort(counterCond) }}</span></template>
         </span>
       </span>
       <span v-if="summary.counter !== null" class="count" :style="{ '--cc': accessColor(counterCond) }">{{ summary.counter }}</span>
-      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Show the tap counter" title="Show the tap counter" @click="select('counter')">
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Show tap counter" title="Show tap counter" @click="select('counter')">
         <ArrowRight :size="14" />
       </button>
     </div>
@@ -182,17 +177,16 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
     <div class="test">
       <div class="flex items-center gap-2">
         <FlaskConical :size="15" class="text-muted" />
-        <p class="flex-1 text-[13px] font-semibold">Test it now</p>
+        <p class="flex-1 text-[13px] font-semibold">Test</p>
         <div class="seg" role="group" aria-label="Keys to check with">
-          <button type="button" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory keys</button>
+          <button type="button" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
           <button type="button" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
         </div>
       </div>
       <p class="mt-1.5 text-[11.5px] leading-snug text-muted">
-        Reads the link like a phone does (the tap counter moves on by one), then checks its codes on this computer.
-        <template v-if="activeKey !== null"> This locks {{ keyShort(activeKey) }} first: the tag writes the codes only for a read without a key.</template>
+        Counter +1.<template v-if="activeKey !== null"> Locks {{ keyShort(activeKey) }}.</template>
       </p>
-      <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" reason="Unlock your keys file to check with the keys saved for this tag." boxed />
+      <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" boxed />
       <button type="button" class="btn btn-primary mt-2.5 w-full" :disabled="!!blocked || busy" @click="testNow">
         <LoaderCircle v-if="busy" :size="14" class="spin" /><SearchCheck v-else :size="14" /> Tap and check
       </button>
@@ -205,12 +199,12 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
           <p class="text-[13.5px] font-semibold">{{ verdict.title }}</p>
           <p class="mt-0.5 text-[12px] text-fg/85">
             <template v-if="outcome.kind === 'genuine'">
-              This link really comes from this tag<template v-if="outcome.counter !== null">, at tap number {{ outcome.counter }}</template>. The keys you chose made its codes.
+              <template v-if="outcome.counter !== null">Tap {{ outcome.counter }}</template>
             </template>
-            <template v-else-if="outcome.kind === 'reused'">The link is real, but tap number {{ outcome.counter }} was already checked here.</template>
+            <template v-else-if="outcome.kind === 'reused'">Tap {{ outcome.counter }} already checked.</template>
             <template v-else>{{ outcome.reason }}</template>
           </p>
-          <button v-if="tested" type="button" class="more" @click="checkThisLink(tested)">More ways to check this link →</button>
+          <button v-if="tested" type="button" class="more" @click="checkThisLink(tested)">More checks →</button>
         </div>
       </div>
     </div>

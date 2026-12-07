@@ -10,7 +10,7 @@
 // Props
 //   keyNo: 0..4
 import { computed, watch } from 'vue';
-import { KeyRound, LoaderCircle, LockOpen, RefreshCcw, RotateCw, ShieldCheck } from '@lucide/vue';
+import { LoaderCircle, LockOpen, RefreshCcw, RotateCw, ShieldCheck } from '@lucide/vue';
 import { app, openTask } from '../../state/app';
 import Explain from '../../components/Explain.vue';
 import { activeKey, hoverKey, keyStates, present, summary, type KeyNo } from '../chipState';
@@ -20,7 +20,6 @@ import KeyGlyph from '../KeyGlyph.vue';
 import UnlockKey from '../UnlockKey.vue';
 import KeyOpensList from '../keysui/KeyOpensList.vue';
 import KeyVaultCard from '../keysui/KeyVaultCard.vue';
-import { KEY_COLOR_NAMES } from '../keysui/colorNames';
 import { evidenceText, keyVersions, knownVersions, readKeyVersion } from '../keysui/keyFacts';
 import Section from './Section.vue';
 
@@ -34,13 +33,13 @@ const how = computed(() => evidenceText(props.keyNo, state.value));
 const status = computed(() => {
   switch (state.value) {
     case 'factory':
-      return { label: 'Factory key', tone: 'warn', text: 'The same key every new tag ships with, so anyone could use it.' };
+      return { label: 'Factory', tone: 'warn' };
     case 'custom':
-      return { label: 'Your own key', tone: 'ok', text: 'A secret key of its own: the tag refuses the factory key here.' };
+      return { label: 'Own key', tone: 'ok' };
     case 'checking':
-      return { label: 'Checking…', tone: 'neutral', text: 'Asking the tag…' };
+      return { label: 'Checking…', tone: 'neutral' };
     default:
-      return { label: 'Not checked', tone: 'neutral', text: 'The tag never says which key it holds. Only trying a key tells: unlock it below.' };
+      return { label: 'Unknown', tone: 'neutral' };
   }
 });
 
@@ -49,8 +48,7 @@ const versionText = computed(() => {
   if (!present.value) return null;
   if (!v || (v.loading && v.value === null)) return 'Reading…';
   if (v.note) return v.note;
-  if (v.value === 0) return state.value === 'custom' ? '0. Keys are usually given a new number when they are replaced.' : '0, as on every new tag.';
-  return `${v.value}. It was set when this key was last replaced.`;
+  return String(v.value);
 });
 
 // Read the key version once the chip is idle (read-only, needs no key).
@@ -80,31 +78,21 @@ function replace() {
             <template v-if="keyNo === 0"><Explain term="master key">Master key</Explain></template>
             <template v-else>{{ keyLabel(keyNo) }}</template>
           </p>
-          <p class="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-subtle">
-            <span class="swatch" aria-hidden="true" />
-            Shown in {{ KEY_COLOR_NAMES[keyNo] }} everywhere on the chip
-          </p>
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
             <span class="pill" :class="`tone-${status.tone}`">
               <LoaderCircle v-if="state === 'checking'" :size="11" class="spin" />
               <template v-if="state === 'factory'"><Explain term="factory keys">{{ status.label }}</Explain></template>
               <template v-else>{{ status.label }}</template>
             </span>
-            <span v-if="isOpen" class="pill tone-key"><LockOpen :size="11" :stroke-width="2.6" /> Unlocked now</span>
+            <span v-if="isOpen" class="pill tone-key"><LockOpen :size="11" :stroke-width="2.6" /> Unlocked</span>
           </div>
         </div>
       </div>
 
-      <p class="mt-3 text-[12.5px]">{{ status.text }}</p>
-      <p class="mt-1 text-[12px] text-muted">
-        <span class="font-semibold text-fg">How we know: </span>
-        <template v-if="how">{{ how }}</template>
-        <template v-else-if="present">Nothing has been tried with this key on this tag yet.</template>
-        <template v-else>Place a tag on the reader.</template>
-      </p>
-
       <dl class="facts mt-3">
-        <dt><Explain title="Key version" text="A number from 0 to 255 kept next to each key. New tags have 0 everywhere; it usually goes up each time a key is replaced. It is not secret: anyone can read it, and it does not tell the key itself.">Key version</Explain></dt>
+        <dt>Evidence</dt>
+        <dd :class="{ 'text-muted': !how }">{{ how ?? (present ? 'Not tried yet' : '–') }}</dd>
+        <dt>Key version</dt>
         <dd class="flex items-center gap-1.5">
           <span class="min-w-0 flex-1" :class="{ 'text-muted': !version || version.note || version.loading }">{{ versionText ?? '–' }}</span>
           <button
@@ -112,17 +100,13 @@ function replace() {
             type="button"
             class="btn btn-ghost btn-sm btn-icon -my-1"
             :disabled="version?.loading || summary.loading"
-            aria-label="Read the key version again"
+            aria-label="Read key version again"
             title="Read again"
             @click="readKeyVersion(keyNo)"
           >
             <RotateCw :size="12" :class="{ spin: version?.loading }" />
           </button>
         </dd>
-        <template v-if="keyNo === 0">
-          <dt>Its job</dt>
-          <dd>It is the only key that can replace keys (itself too) and change the chip settings. Lose it and nobody can change this tag again.</dd>
-        </template>
       </dl>
     </section>
 
@@ -130,7 +114,7 @@ function replace() {
       <UnlockKey :key-no="keyNo" />
     </Section>
 
-    <Section :title="`What ${keyShort(keyNo)} opens on this tag`">
+    <Section title="Opens">
       <KeyOpensList :key-no="keyNo" />
     </Section>
 
@@ -138,17 +122,11 @@ function replace() {
       <KeyVaultCard :key-no="keyNo" :tag-version="version?.value ?? null" />
     </Section>
 
-    <Section title="What you can do">
-      <ol class="how">
-        <li>Only the master key can replace keys. The steps ask for it (or use it when it is unlocked).</li>
-        <li>The new key is saved in <Explain term="vault">Your keys</Explain> first, then written to the tag, then tried on it.</li>
-        <li v-if="keyNo !== 0">The tag also wants the current {{ keyShort(keyNo) }}: the steps ask for it (factory key, Your keys, or pasted).</li>
-        <li v-else>Replacing the master key locks it: unlock it again with the new key from Your keys.</li>
-      </ol>
-      <div class="mt-3 space-y-2">
+    <Section title="Actions">
+      <div class="space-y-2">
         <ActionButton
-          :label="keyNo === 0 ? 'Replace the master key' : `Replace ${keyShort(keyNo)}`"
-          :description="`Put a new secret key in this slot. It is saved in Your keys before it is written.`"
+          :label="`Replace ${keyShort(keyNo)}`"
+:description="keyNo === 0 ? 'Saved to Your keys first. Relocks Key 0.' : 'Saved to Your keys first.'"
           :icon="RefreshCcw"
           :needs="0"
           :asks-for-key="true"
@@ -157,17 +135,13 @@ function replace() {
         />
         <ActionButton
           label="Protect with new keys"
-          description="Replace all five keys with new random keys, saved in Your keys first."
+          description="All five keys, random"
           :icon="ShieldCheck"
           :needs="0"
           :asks-for-key="true"
           @click="openTask('protect-keys')"
         />
       </div>
-      <p v-if="keyNo === 0 && state === 'factory'" class="mt-3 flex gap-1.5 text-[12px] text-warn">
-        <KeyRound :size="13" class="mt-0.5 shrink-0" />
-        <span>While the master key is the factory key, anyone with a reader could change this tag. Protect with new keys fixes that.</span>
-      </p>
     </Section>
   </div>
 </template>

@@ -10,13 +10,13 @@ const state = computed(() => (summary.checkingGenuine ? 'checking' : summary.gen
 </script>
 
 <template>
-  <div v-if="state === 'yes'" class="holo" title="The chip carries a valid NXP signature: it is a real NTAG 424 DNA.">
+  <div v-if="state === 'yes'" class="holo" title="Valid NXP originality signature">
     <BadgeCheck :size="16" :stroke-width="2.4" />
-    <span><span class="block text-[12.5px] leading-tight font-bold">Genuine NXP</span><span class="block text-[10px] leading-tight font-semibold opacity-75">signature checked</span></span>
+    <span><span class="block text-[12.5px] leading-tight font-bold">Genuine NXP</span><span class="block text-[10px] leading-tight font-semibold opacity-75">signature valid</span></span>
   </div>
   <div v-else-if="state === 'no'" class="badge bad"><ShieldX :size="15" /> Not genuine</div>
   <div v-else-if="state === 'checking'" class="badge"><LoaderCircle :size="14" class="spin" /> Checking…</div>
-  <div v-else class="badge dashed" title="Select Identity and use “Check it is genuine”."><ShieldQuestion :size="14" /> Not checked yet</div>
+  <div v-else class="badge dashed" title="Check in Identity"><ShieldQuestion :size="14" /> Not checked</div>
 </template>
 
 <style scoped>

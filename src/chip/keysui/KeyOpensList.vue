@@ -10,7 +10,7 @@ import { computed, type Component } from 'vue';
 import { ChevronRight, CircleGauge, Cpu, FileText, KeyRound, Link } from '@lucide/vue';
 import { FILE_META, activeKey, keyOpens, partFile, present, select, summary, type ChipPart, type KeyNo, type Opening } from '../chipState';
 import { FILE_NUMBERS } from '../../state/summary';
-import { RIGHT_LABELS, keyColor, keyInk, keyLabel, keyShort, type Right } from '../keys';
+import { RIGHT_LABELS, keyColor, keyInk, type Right } from '../keys';
 
 const props = defineProps<{ keyNo: KeyNo }>();
 
@@ -60,13 +60,9 @@ const isOpen = computed(() => activeKey.value === props.keyNo);
 
 <template>
   <div :style="{ '--kc': keyColor(keyNo), '--ki': keyInk(keyNo) }">
-    <p v-if="!present" class="text-[12.5px] text-muted">Place a tag on the reader to see what this key opens on it.</p>
+    <p v-if="!present" class="text-[12.5px] text-muted">No tag</p>
     <template v-else>
-      <p class="mb-2.5 text-[12px] text-muted">
-        <template v-if="isOpen">{{ keyLabel(keyNo) }} is unlocked, so all of this is open now.</template>
-        <template v-else-if="tagUses">Unlock {{ keyShort(keyNo) }} to do any of this. Point at the key on the chip to see the lines to each place.</template>
-        <template v-else-if="keyNo !== 0 && rulesKnown">Nothing on this tag needs {{ keyShort(keyNo) }} now. It is a spare key: a file’s rules or a secure link can give it a job.</template>
-      </p>
+      <p v-if="!tagUses && keyNo !== 0 && rulesKnown" class="mb-2.5 text-[12px] text-muted">Nothing (spare key)</p>
 
       <div v-for="g in groups" :key="g.part" class="group">
         <button type="button" class="group-head" :title="`Show ${g.title}`" @click="select(g.part)">
@@ -95,7 +91,7 @@ const isOpen = computed(() => activeKey.value === props.keyNo);
         </ul>
       </div>
 
-      <p v-if="!rulesKnown" class="text-[12px] text-subtle">Reading the rules of the files…</p>
+      <p v-if="!rulesKnown" class="text-[12px] text-subtle">Reading rules…</p>
     </template>
   </div>
 </template>

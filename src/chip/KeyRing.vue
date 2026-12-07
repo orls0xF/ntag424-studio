@@ -20,19 +20,19 @@ const GLYPH = 68; // key length in px (drawn lying down)
 const states = computed(() => keyStates.value);
 
 function stateText(n: KeyNo): string {
-  if (activeKey.value === n) return 'in the lock';
+  if (activeKey.value === n) return 'unlocked';
   const s = states.value[n];
-  return s === 'factory' ? 'factory' : s === 'custom' ? 'yours' : s === 'checking' ? 'checking…' : 'not checked';
+  return s === 'factory' ? 'factory' : s === 'custom' ? 'own key' : s === 'checking' ? 'checking…' : 'unknown';
 }
 
 /** Full name for screen readers: "Key 2: your own key, unlocked, opens 3 things on this tag". */
 function ariaLabel(n: KeyNo): string {
   const s = states.value[n];
-  const what = s === 'factory' ? 'factory key' : s === 'custom' ? 'your own key' : s === 'checking' ? 'being checked' : 'not checked';
+  const what = s === 'factory' ? 'factory key' : s === 'custom' ? 'own key' : s === 'checking' ? 'checking' : 'unknown';
   const uses = keyOpens.value[n].length;
   const parts = [`${n === 0 ? 'Master key (key 0)' : keyShort(n)}: ${what}`];
   if (activeKey.value === n) parts.push('unlocked');
-  if (present.value) parts.push(uses ? `opens ${uses} ${uses === 1 ? 'thing' : 'things'} on this tag` : 'opens nothing on this tag');
+  if (present.value) parts.push(`opens ${uses}`);
   return parts.join(', ');
 }
 
@@ -73,13 +73,12 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
         <p class="text-[12px] font-semibold" :style="activeKey !== null ? { color: keyInk(activeKey) } : undefined">
           {{ activeKey === null ? 'Locked' : activeKey === 0 ? 'Master key' : keyShort(activeKey) }}
         </p>
-        <p class="text-[10.5px] text-subtle">{{ activeKey !== null ? 'unlocked' : 'no key in use' }}</p>
-        <p class="text-[10.5px] text-subtle">one at a time</p>
+        <p class="text-[10.5px] text-subtle">One key at a time</p>
       </div>
     </div>
 
     <!-- Ring -->
-    <div class="rack" :class="{ off: !present }" role="group" aria-label="The tag's five keys. Use the arrow keys to move between them.">
+    <div class="rack" :class="{ off: !present }" role="group" aria-label="Keys 0 to 4">
       <span class="rail" aria-hidden="true" />
       <button
         v-for="n in KEY_NUMBERS"
@@ -106,7 +105,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
         </span>
         <span class="min-w-0 text-left leading-tight">
           <span class="block truncate text-[12px] font-semibold" :style="{ color: keyInk(n) }">{{ n === 0 ? 'Master key' : keyShort(n) }}</span>
-          <span class="flex items-center gap-1 text-[10.5px] text-subtle">
+          <span class="flex items-center gap-1 text-[10.5px] text-subtle" :title="states[n] === 'factory' && activeKey !== n ? 'All zeros. Public.' : undefined">
             {{ stateText(n) }}
             <TriangleAlert v-if="n === 0 && states[n] === 'factory' && activeKey !== n" :size="10" :stroke-width="2.6" class="text-warn" aria-hidden="true" />
           </span>

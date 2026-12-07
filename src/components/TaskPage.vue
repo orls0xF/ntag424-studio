@@ -36,7 +36,7 @@ const busy = computed(() => !!app.modal?.busy);
           type="button"
           class="btn btn-ghost btn-sm btn-icon -mr-2"
           :disabled="busy"
-          :title="busy ? 'Wait until the tag has finished' : 'Close and go back to the chip'"
+          :title="busy ? 'Busy' : 'Close'"
           aria-label="Close"
           @click="goHome({ refresh: props.refreshOnBack })"
         >

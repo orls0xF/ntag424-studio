@@ -3,16 +3,15 @@
 // write changes (and give a key when rewriting needs one), 3) write one link
 // record, read it back to confirm. Never changes the tag's settings or keys.
 import { computed, ref, watch } from 'vue';
-import { CircleCheck, Globe, LoaderCircle, Nfc, Smartphone } from '@lucide/vue';
+import { CircleCheck, Globe, LoaderCircle, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { FileSettings, KeyRef } from '../../lib/types';
-import { plainError } from '../../lib/plainErrors';
+import { plainError, plainErrorWith } from '../../lib/plainErrors';
 import { linkIsDynamic, mirrorStart } from '../../lib/secureLink';
 import { toAppError } from '../../lib/errors';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import EmptyState from '../../components/EmptyState.vue';
-import Explain from '../../components/Explain.vue';
 import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
@@ -27,9 +26,9 @@ const task = taskById('write-link');
 const { summary, refresh, noteKeys } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'address', title: 'Web address', description: 'Type the page a phone should open when it taps the tag.' },
-  { id: 'check', title: 'Before writing', description: 'What will change on the tag, and what is needed to change it.' },
-  { id: 'write', title: 'Write', description: 'Write the link to the tag, then read it back to make sure it is right.' },
+  { id: 'address', title: 'Address' },
+  { id: 'check', title: 'Check' },
+  { id: 'write', title: 'Write' },
 ];
 
 const step = ref(0);
@@ -101,9 +100,9 @@ const current = computed(() => {
     case 'link':
       return summary.link.url ?? '';
     case 'empty':
-      return 'Nothing (the tag is empty)';
+      return 'Empty';
     case 'other':
-      return 'Something other than a link';
+      return 'Not a link';
     default:
       return 'Unknown';
   }
@@ -126,7 +125,7 @@ const canContinue = computed(() => {
       );
   }
 });
-const continueLabel = computed(() => (step.value === 2 ? 'Write the link' : 'Continue'));
+const continueLabel = computed(() => (step.value === 2 ? 'Write link' : 'Continue'));
 
 async function onContinue(s: number) {
   error.value = null;
@@ -164,7 +163,7 @@ async function write() {
       } catch (e) {
         error.value =
           toAppError(e).sw === 0x91ae
-            ? `The tag refused the key: it is not ${keyName(writeKeyNo.value)} of this tag. Choose another key and try again. Each wrong key counts as a failed attempt.`
+            ? `Wrong key (not ${keyName(writeKeyNo.value)}).`
             : plainError(e);
         step.value = 1;
         return;
@@ -178,15 +177,15 @@ async function write() {
       const info = await call(() => api.ndefRead());
       readBack.value = info.records.find((r) => r.uri)?.uri ?? null;
       if (readBack.value !== url) {
-        error.value = `The link was written, but reading it back gave ${readBack.value ? `“${readBack.value}”` : 'no link'}. Keep the tag still on the reader and try again.`;
+        error.value = `Written, but read back ${readBack.value ? `“${readBack.value}”` : 'no link'}. Retry.`;
         return;
       }
     } catch (e) {
-      readBackNote.value = `The link was written, but it could not be read back to confirm it (${plainError(e)}).`;
+      readBackNote.value = plainErrorWith(e, 'Written, not verified.');
     }
     done.value = true;
   } catch (e) {
-    error.value = wrote.value ? plainError(e) : `Nothing was written. ${plainError(e)}`;
+    error.value = wrote.value ? plainError(e) : plainErrorWith(e, 'Nothing written.');
   } finally {
     if (session) {
       try {
@@ -212,7 +211,7 @@ watch(step, (s) => {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Put a web address on the tag. A phone opens it with a tap. The keys and the tag’s settings stay as they are." :refresh-on-back="wrote">
+  <TaskPage :title="task.title" subtitle="Static NDEF URL. Keys and rules unchanged." :refresh-on-back="wrote">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -246,15 +245,12 @@ watch(step, (s) => {
                 Use {{ check.fix }}
               </button>
             </p>
-            <p v-else class="help">Copy it from the browser’s address bar to be sure it is right.</p>
           </div>
 
-          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="This tag has a secure link">
-            A simple link replaces it: the link no longer changes at every tap, so copies can no longer be spotted. You can set up a secure link again later.
-          </RiskNotice>
+          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="Replaces the secure link" />
 
           <div v-if="check.url" aria-label="Preview">
-            <p class="section-label mb-2">How it will look on a phone</p>
+            <p class="section-label mb-2">Phone preview</p>
             <div class="flex max-w-md items-start gap-3 rounded-2xl border border-line bg-surface-2 p-3 shadow-sm">
               <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><Globe :size="18" /></span>
               <div class="min-w-0">
@@ -262,54 +258,42 @@ watch(step, (s) => {
                 <p class="truncate text-muted">{{ check.url }}</p>
               </div>
             </div>
-            <p class="help flex items-center gap-1"><Smartphone :size="12" /> A phone that taps the tag offers to open this page.</p>
           </div>
         </div>
       </template>
 
       <!-- Step 2 -->
       <template #check>
-        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" text="Put the tag you want to write on the reader. The app checks it on its own." />
+        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" />
         <p v-else-if="loadingSettings || !settings" class="flex items-center gap-2 text-muted">
-          <LoaderCircle v-if="loadingSettings" :size="14" class="spin" /> {{ loadingSettings ? 'Checking the tag…' : 'The tag could not be checked.' }}
+          <LoaderCircle v-if="loadingSettings" :size="14" class="spin" /> {{ loadingSettings ? 'Checking…' : 'Check failed' }}
         </p>
         <div v-else class="max-w-3xl space-y-4">
           <dl class="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2">
-            <dt class="text-muted">Now on the tag</dt>
+            <dt class="text-muted">Now</dt>
             <dd class="font-mono text-[12.5px] break-all">{{ current }}</dd>
             <template v-if="access.kind !== 'off'">
-              <dt class="text-muted">After writing</dt>
+              <dt class="text-muted">After</dt>
               <dd class="font-mono text-[12.5px] font-semibold break-all">{{ check.url }}</dd>
             </template>
           </dl>
 
           <!-- Cannot be rewritten -->
-          <RiskNotice v-if="access.kind === 'off' && access.forever" variant="warning" title="This tag is locked forever">
-            Nothing on it can ever be changed, so a new link cannot be written. You can still read it and check its links.
-          </RiskNotice>
-          <RiskNotice v-else-if="access.kind === 'off'" variant="warning" title="Rewriting is switched off on this tag">
-            A new link cannot be written. Someone with the master key can switch rewriting back on: click the Link file on the chip, then Change rules.
+          <RiskNotice v-if="access.kind === 'off' && access.forever" variant="warning" title="Locked forever: not writable" />
+          <RiskNotice v-else-if="access.kind === 'off'" variant="warning" title="Write is Never">
+            Change the Link file rules first.
           </RiskNotice>
 
           <template v-else>
             <!-- Replaces a secure link -->
-            <RiskNotice v-if="nowDynamic && overlap === 0" variant="warning" title="This replaces the secure link">
-              The tag now has a <Explain term="secure link">secure link</Explain> that changes at every tap. After writing, it shows your simple link
-              instead, the same at every tap. The secure part stops working until you set up a secure link again.
-            </RiskNotice>
-            <RiskNotice v-if="overlap > 0" variant="warning" title="The secure link writes its codes at a fixed place in the link">
-              That place falls inside this address, so the tag would overwrite part of it at every tap. Turn the secure link off first:
-              close this dialog, click the Link file on the chip, then “Turn the secure link off” (it needs the master key). Or make the
-              address {{ overlap }} characters shorter.
+            <RiskNotice v-if="nowDynamic && overlap === 0" variant="warning" title="Replaces the secure link" />
+            <RiskNotice v-if="overlap > 0" variant="warning" title="Overlaps the secure link codes">
+              Turn the secure link off (Link file), or shorten by {{ overlap }} characters.
             </RiskNotice>
 
             <!-- Key -->
             <div v-if="needsKey && overlap === 0" class="space-y-2">
-              <p class="font-semibold">
-                Rewriting this tag needs
-                <Explain v-if="writeKeyNo === 0" term="master key">the master key</Explain>
-                <template v-else>its key {{ writeKeyNo }}</template>. Where is it?
-              </p>
+              <p class="font-semibold">Needs {{ keyName(writeKeyNo) }}</p>
               <KeySource
                 v-model="keyChoice"
                 name="wl-key"
@@ -317,23 +301,19 @@ watch(step, (s) => {
                 :key-no="writeKeyNo"
                 :initial="summary.keys === 'factory' ? 'factory' : 'vault'"
               />
-              <p class="text-xs text-subtle">The key is only used to unlock rewriting. If it is wrong, the tag counts one failed attempt.</p>
             </div>
-            <RiskNotice v-else-if="access.kind === 'anyone' && overlap === 0">No key is needed: anyone can rewrite this tag.</RiskNotice>
+            <RiskNotice v-else-if="access.kind === 'anyone' && overlap === 0">No key needed</RiskNotice>
           </template>
         </div>
       </template>
 
       <!-- Step 3 -->
       <template #write>
-        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" text="Put the tag back on the reader to write the link." />
+        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" />
         <div v-else class="max-w-2xl space-y-3">
-          <p class="text-muted">This link will be written to the tag{{ tagUid ? ` with serial number ${tagUid}` : '' }}:</p>
+          <p class="text-muted">Tag{{ tagUid ? ` ${tagUid}` : '' }}:</p>
           <p class="rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-[15px] break-all">{{ check.url }}</p>
-          <p class="text-muted">
-            Only the link changes. Keep the tag still on the reader until it is done.
-            <template v-if="wasDynamic">The secure link is replaced.</template>
-          </p>
+          <p v-if="wasDynamic" class="text-muted">Replaces the secure link.</p>
         </div>
       </template>
 
@@ -342,22 +322,16 @@ watch(step, (s) => {
         <div class="flex flex-col items-center gap-3 py-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><CircleCheck :size="26" /></div>
           <div>
-            <p class="text-[15px] font-semibold">The link is on the tag</p>
-            <p class="mx-auto mt-1 max-w-lg text-muted">
-              A phone that taps the tag now opens this page.{{ readBackNote ? '' : ' The app read it back to make sure.' }}
-            </p>
+            <p class="text-[15px] font-semibold">Link written{{ readBackNote ? '' : ' and verified' }}</p>
           </div>
           <div class="w-full max-w-2xl text-left">
             <BigLink v-if="check.url" :url="check.url" />
           </div>
           <p v-if="readBackNote" class="max-w-lg text-warn">{{ readBackNote }}</p>
-          <p v-if="wasDynamic" class="max-w-lg text-muted">
-            The secure link is no longer used. To have a link that changes at every tap again, use “Set up a secure link”.
-          </p>
         </div>
       </template>
       <template #done-actions>
-        <button type="button" class="btn" @click="openRead">Read the tag</button>
+        <button type="button" class="btn" @click="openRead">Tag summary</button>
       </template>
     </WizardShell>
   </TaskPage>

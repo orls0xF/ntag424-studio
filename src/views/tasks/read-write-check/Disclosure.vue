@@ -9,7 +9,7 @@
 import { computed, useId } from 'vue';
 import { ChevronRight } from '@lucide/vue';
 
-const props = withDefaults(defineProps<{ label?: string }>(), { label: 'Show technical details' });
+const props = withDefaults(defineProps<{ label?: string }>(), { label: 'Show details' });
 const open = defineModel<boolean>('open', { default: false });
 const id = `disclosure-${useId()}`;
 const text = computed(() => (open.value ? props.label.replace(/^Show\b/, 'Hide') : props.label));

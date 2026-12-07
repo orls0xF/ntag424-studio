@@ -44,8 +44,7 @@ function submit() {
       <div v-if="irreversible" class="banner banner-danger">
         <TriangleAlert :size="18" class="mt-0.5 shrink-0 text-danger" />
         <div>
-          <p class="font-semibold text-danger">This cannot be undone.</p>
-          <p class="mt-0.5 text-muted">The tag will keep this change for the rest of its life. There is no reset, no factory restore and no workaround.</p>
+          <p class="font-semibold text-danger">Irreversible. No reset exists.</p>
         </div>
       </div>
       <div class="text-[13px] text-fg">

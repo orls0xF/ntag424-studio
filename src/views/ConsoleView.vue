@@ -82,7 +82,7 @@ async function send(phrase: string | null) {
   try {
     const r = await call(() => api.apduRaw(hex, phrase));
     entry.result = r;
-    if (r.sessionDropped) toast('warn', 'Key locked again', 'A typed command ends the unlocked key’s session. Unlock the key again to go on.');
+    if (r.sessionDropped) toast('warn', 'Key relocked', 'Raw commands end the session.');
   } catch (e) {
     const err = toAppError(e);
     entry.error = err.message;
@@ -108,15 +108,12 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
     <div class="banner banner-warn mb-4">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-warn" />
       <div>
-        <p class="font-medium">For experts. What you type goes straight to the tag, without the app’s safety checks.</p>
-        <p class="text-muted">
-          Sending anything locks the unlocked key again (the app cannot follow a session it did not drive). Commands that can change the tag for
-          good (keys, file rules, chip settings) ask you to type {{ CONFIRM.console }} first.
-        </p>
+        <p class="font-medium">Raw APDUs. No safety checks.</p>
+        <p class="text-muted">Sending relocks the unlocked key. ChangeKey, ChangeFileSettings, SetConfiguration need {{ CONFIRM.console }}.</p>
       </div>
     </div>
 
-    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag on the reader" text="Place a tag on the reader to send it commands." />
+    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag on the reader" />
 
     <div v-else class="grid grid-cols-1 gap-4 2xl:grid-cols-[1.2fr_1fr]">
       <section class="card">
@@ -137,7 +134,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               autofocus
               @keydown="onKey"
             />
-            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending || taskBusy" :title="taskBusy ? 'Wait until the dialog over the chip has finished talking to the tag' : undefined">
+            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending || taskBusy" :title="taskBusy ? 'Busy' : undefined">
               <LoaderCircle v-if="sending" :size="14" class="spin" /><CornerDownLeft v-else :size="14" /> Send
             </button>
           </form>
@@ -158,7 +155,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               <li v-for="d in hint.details" :key="d">• {{ d }}</li>
             </ul>
           </div>
-          <p v-else-if="validation.ok" class="text-xs text-subtle">The app does not know this command, so it cannot describe it.</p>
+          <p v-else-if="validation.ok" class="text-xs text-subtle">Unknown command</p>
           <div>
             <p class="section-label mb-1.5">Examples</p>
             <div class="flex flex-wrap gap-1.5">
@@ -188,7 +185,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
           <button class="btn btn-ghost btn-sm" :disabled="!results.length" @click="results = []"><Trash2 :size="13" /> Clear</button>
         </div>
         <div class="card-body">
-          <p v-if="!results.length" class="text-muted">The tag’s answers appear here, newest first. Everything is also in the command log.</p>
+          <p v-if="!results.length" class="text-muted">Responses, newest first</p>
           <div class="space-y-2">
             <div v-for="r in results" :key="r.id" class="rounded-lg border border-line p-3">
               <div class="flex items-center gap-2 text-xs">
@@ -225,8 +222,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
       <p>{{ hint?.description }}</p>
       <p class="mt-2 font-mono text-[12px] break-all">{{ spacedHex(input) }}</p>
       <p class="mt-2 text-muted">
-        Typed here, the command skips every check of this app: no key is saved first, and there is no before-and-after of the rules. A wrong value
-        can lock the tag for good.
+        No save-first, no rule preview. A wrong value can lock the tag for good.
       </p>
     </ConfirmDialog>
   </div>

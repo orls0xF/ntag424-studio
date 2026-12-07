@@ -71,7 +71,7 @@ function chunks(v: string): string[] {
         :data-opens="p.key !== null ? String(p.key) : undefined"
         :data-trace="p.code === 'picc' ? 'file:2:picc' : p.code === 'mac' ? 'file:2:mac' : undefined"
         data-trace-entry="well"
-        :title="`${CODE_NAMES[p.code].title}${p.key !== null ? ` · made with ${keyShort(p.key)}` : ''}${template ? ' · placeholder: the tag fills it in at each tap' : ''}`"
+        :title="`${CODE_NAMES[p.code].title}${p.key !== null ? ` · ${keyShort(p.key)}` : ''}${template ? ' · placeholder' : ''}`"
       >
         <template v-if="compact">{{ shown[i] }}</template>
         <template v-else><template v-for="(c, j) in chunks(shown[i] ?? '')" :key="j"><wbr v-if="j" /><span class="chunk">{{ c }}</span></template></template>
@@ -81,10 +81,10 @@ function chunks(v: string): string[] {
       <template v-for="(p, i) in parts" :key="`l${i}`">
         <span v-if="p.kind === 'code'" class="leg">
           <span class="dot" :style="{ background: p.key !== null ? keyColor(p.key) : 'var(--c-subtle)' }" />
-          <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null">, made with {{ keyShort(p.key) }}</template>
+          <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>
         </span>
       </template>
-      <span v-if="template" class="leg text-subtle">Placeholders: the tag fills them in at each tap, but not while a key is unlocked.</span>
+      <span v-if="template" class="leg text-subtle">Placeholders while a key is unlocked</span>
     </p>
   </div>
 </template>

@@ -69,7 +69,7 @@ async function readFromTag() {
     // ndef_read reads like a phone: with SDM on, the backend ends the session
     // first so the tag mirrors fresh data instead of the static template.
     const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
-    if (info?.sessionDropped) toast('info', 'Session ended', 'The tag only mirrors SDM data outside a session, so the session was closed to read the link.');
+    if (info?.sessionDropped) toast('info', 'Session ended', 'SDM mirrors only outside a session.');
     const uri = info?.records.find((r) => r.uri)?.uri;
     if (uri) url.value = uri;
     if (!app.fileSettings[2]) await loadTagSettings();
@@ -111,8 +111,8 @@ function acceptCounter() {
 
 const VERDICT = {
   valid: { label: 'Valid', text: 'MAC verified and the counter is fresh.', cls: 'border-ok/40 bg-ok-soft text-ok', icon: CircleCheck },
-  invalid: { label: 'Invalid', text: 'The link does not authenticate with these keys and settings.', cls: 'border-danger/40 bg-danger-soft text-danger', icon: CircleX },
-  replay: { label: 'Replay', text: 'The MAC is valid but the counter is not newer than the last accepted one.', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
+  invalid: { label: 'Invalid', text: 'Does not authenticate with these keys and settings.', cls: 'border-danger/40 bg-danger-soft text-danger', icon: CircleX },
+  replay: { label: 'Replay', text: 'MAC valid, counter not newer than the last accepted.', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
   incomplete: { label: 'Incomplete', text: 'Not enough data or keys to reach a verdict.', cls: 'border-line bg-surface-2 text-muted', icon: CircleHelp },
 } as const;
 </script>
@@ -155,7 +155,7 @@ const VERDICT = {
             {{ app.fileSettings[2] ? 'SDM is disabled on file 02.' : 'File 02 settings not loaded.' }}
             <button v-if="!app.fileSettings[2] && cardReady" type="button" class="text-accent hover:underline" @click="loadTagSettings">Load them</button>
           </p>
-          <p v-else class="help mt-0">No template built yet, or the template has no dynamic tokens.</p>
+          <p v-else class="help mt-0">No template with dynamic tokens</p>
         </div>
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <KeyRefPicker
@@ -203,14 +203,14 @@ const VERDICT = {
     <section class="card">
       <div class="card-header"><h2 class="card-title">Result</h2></div>
       <div class="card-body">
-        <p v-if="!result" class="text-muted">Paste a link and press Verify. Nothing is sent to the tag: verification is done offline.</p>
+        <p v-if="!result" class="text-muted">Offline. Nothing is sent to the tag.</p>
         <div v-else class="space-y-4">
           <div class="flex items-center gap-3 rounded-xl border px-4 py-3" :class="VERDICT[result.verdict].cls">
             <component :is="VERDICT[result.verdict].icon" :size="26" />
             <div>
               <p class="text-lg font-semibold">{{ VERDICT[result.verdict].label }}</p>
               <p class="text-xs opacity-90">
-                {{ result.verdict === 'valid' && result.counterFresh === null ? 'MAC verified. No last counter given, so replay was not checked.' : VERDICT[result.verdict].text }}
+                {{ result.verdict === 'valid' && result.counterFresh === null ? 'MAC verified. Replay not checked (no last counter).' : VERDICT[result.verdict].text }}
               </p>
             </div>
           </div>

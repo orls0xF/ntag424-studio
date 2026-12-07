@@ -48,14 +48,14 @@ export function changeKeyNo(fs: Pick<FileSettings, 'access'>): number | null {
 
 /** Plain name of one of the tag's keys. */
 export function keyName(n: number): string {
-  return n === 0 ? 'the master key' : `key ${n}`;
+  return `Key ${n}`;
 }
 
 /** "Who can …" in plain words for one access condition. */
 export function whoCan(c: AccessCond): string {
   if (c === FREE) return 'Anyone';
-  if (c === NEVER) return 'Nobody, ever';
-  if (c >= 0 && c <= 4) return `Only with ${keyName(c)}`;
+  if (c === NEVER) return 'Never';
+  if (c >= 0 && c <= 4) return keyName(c);
   return 'Unknown';
 }
 
@@ -63,8 +63,8 @@ export function whoCan(c: AccessCond): string {
 export function whoCanEither(a: AccessCond, b: AccessCond): string {
   if (a === FREE || b === FREE) return 'Anyone';
   const keys = [...new Set([a, b].filter((c) => c >= 0 && c <= 4))].sort();
-  if (!keys.length) return 'Nobody, ever';
-  return `Only with ${keys.map(keyName).join(' or ')}`;
+  if (!keys.length) return 'Never';
+  return keys.map(keyName).join(' or ');
 }
 
 /** One row of the plain before/after table. */
@@ -79,11 +79,11 @@ export interface PlainRow {
 export function plainRows(fs: FileSettings, planned: FileSettingsInput): PlainRow[] {
   const a = fs.access;
   const p = planned.access;
-  const link = (on: boolean) => (on ? 'On: the link changes at every tap' : 'Off: the link is the same at every tap');
+  const link = (on: boolean) => (on ? 'On' : 'Off');
   const rows: PlainRow[] = [
-    { what: 'Who can rewrite the link', before: whoCanEither(a.write, a.readWrite), after: whoCanEither(p.write, p.readWrite), changed: true },
-    { what: 'Who can change the settings', before: whoCan(a.change), after: whoCan(p.change), changed: true },
-    { what: 'Who can read the link (phones)', before: whoCanEither(a.read, a.readWrite), after: whoCan(p.read), changed: false },
+    { what: 'Write', before: whoCanEither(a.write, a.readWrite), after: whoCanEither(p.write, p.readWrite), changed: true },
+    { what: 'Change rules', before: whoCan(a.change), after: whoCan(p.change), changed: true },
+    { what: 'Read', before: whoCanEither(a.read, a.readWrite), after: whoCan(p.read), changed: false },
     { what: 'Secure link', before: link(fs.sdmEnabled), after: link(planned.sdmEnabled), changed: false },
   ];
   for (const r of rows) r.changed = r.before !== r.after;

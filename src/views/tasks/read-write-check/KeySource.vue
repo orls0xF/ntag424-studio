@@ -16,7 +16,6 @@ import { computed, ref, watch } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import { normalizeHex } from '../../../lib/hex';
 import { app } from '../../../state/app';
-import Explain from '../../../components/Explain.vue';
 import ChoiceOption from './ChoiceOption.vue';
 import VaultUnlock from '../../../components/VaultUnlock.vue';
 import { entryName, savedSlots, type KeyChoice } from './keyChoice';
@@ -68,10 +67,10 @@ const chosenEntry = computed(() => {
 /** Plain problem with the saved keys, or null when they can be used. */
 const vaultProblem = computed<string | null>(() => {
   if (!unlocked.value) return 'locked';
-  if (!entries.value.length) return 'You have not saved keys for any tag yet. Choose another option.';
+  if (!entries.value.length) return 'No saved tags yet';
   if (showPicker.value && picked.value === AUTO) return null;
   const e = chosenEntry.value;
-  if (!e) return 'No keys are saved for the tag on the reader. Choose another option.';
+  if (!e) return 'No saved keys for this tag';
   if (props.keyNo !== null && !savedSlots(e).includes(props.keyNo)) {
     return props.keyNo === 0
       ? `The master key of “${entryName(e)}” is not saved. Choose another option.`
@@ -83,8 +82,8 @@ const vaultProblem = computed<string | null>(() => {
 function hexProblem(v: string): string | null {
   const h = normalizeHex(v);
   if (!h) return null;
-  if (!/^[0-9A-F]*$/.test(h)) return 'Use only the digits 0–9 and the letters A–F.';
-  if (h.length !== 32) return `A key has 32 characters; this one has ${h.length}.`;
+  if (!/^[0-9A-F]*$/.test(h)) return 'Only 0–9 and A–F';
+  if (h.length !== 32) return `${h.length} of 32 characters`;
   return null;
 }
 const firstProblem = computed(() => hexProblem(first.value));
@@ -116,30 +115,30 @@ watch(
 
 <template>
   <div class="space-y-2" role="radiogroup">
-    <ChoiceOption v-model="source" :name="name" value="vault" title="Saved in Your keys" description="Use the keys you saved on this computer when you set up the tag.">
-      <VaultUnlock v-if="!unlocked" reason="Your keys are locked. Type your password to use them.">
+    <ChoiceOption v-model="source" :name="name" value="vault" title="Your keys">
+      <VaultUnlock v-if="!unlocked">
         <template #missing>
-          <p class="text-muted">You have not saved any keys on this computer yet, so there is nothing to use here. Choose another option.</p>
+          <p class="text-muted">No keys file yet</p>
         </template>
       </VaultUnlock>
       <template v-else>
         <div v-if="showPicker && entries.length" class="max-w-md">
-          <label class="label" :for="`${name}-tag`">Which tag?</label>
+          <label class="label" :for="`${name}-tag`">Tag</label>
           <select :id="`${name}-tag`" v-model="picked" class="select" @change="touched = true">
-            <option v-if="allowAuto" :value="AUTO">Find it automatically (try every saved tag)</option>
+            <option v-if="allowAuto" :value="AUTO">Auto (try every saved tag)</option>
             <option v-for="e in entries" :key="e.uid" :value="e.uid">{{ entryName(e) }}{{ e.label.trim() ? ` · ${e.uid}` : '' }}</option>
           </select>
         </div>
         <p v-else-if="chosenEntry" class="text-muted">
-          Using the keys saved for <span class="font-semibold text-fg">{{ entryName(chosenEntry) }}</span>.
+          Saved for <span class="font-semibold text-fg">{{ entryName(chosenEntry) }}</span>
         </p>
         <p v-if="vaultProblem" class="mt-1 text-warn">{{ vaultProblem }}</p>
       </template>
     </ChoiceOption>
 
-    <ChoiceOption v-model="source" :name="name" value="factory" title="Factory keys" description="The tag still has the keys it came with." />
+    <ChoiceOption v-model="source" :name="name" value="factory" title="Factory keys" description="All zeros" />
 
-    <ChoiceOption v-model="source" :name="name" value="paste" title="Type or paste a key" description="A key is 32 characters long, made of 0–9 and A–F.">
+    <ChoiceOption v-model="source" :name="name" value="paste" title="Paste" description="32 hex characters">
       <div class="max-w-md space-y-2">
         <div class="relative">
           <input
@@ -152,7 +151,7 @@ watch(
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="button" class="btn btn-ghost btn-sm btn-icon absolute top-0.5 right-0.5" :aria-label="reveal ? 'Hide the key' : 'Show the key'" @click="reveal = !reveal">
+          <button type="button" class="btn btn-ghost btn-sm btn-icon absolute top-0.5 right-0.5" :aria-label="reveal ? 'Hide key' : 'Show key'" @click="reveal = !reveal">
             <EyeOff v-if="reveal" :size="14" />
             <Eye v-else :size="14" />
           </button>
@@ -161,7 +160,7 @@ watch(
         <template v-if="secondKey">
           <label class="flex items-center gap-2 text-muted">
             <input v-model="useSecond" type="checkbox" class="checkbox" />
-            The tag uses a different key for the signature at the end of the link
+            Different key for the signature (c=)
           </label>
           <template v-if="useSecond">
             <input
@@ -179,8 +178,5 @@ watch(
         </template>
       </div>
     </ChoiceOption>
-    <p class="help">
-      Not sure? <Explain term="factory keys">Factory keys</Explain> are right for a tag nobody has protected with keys yet.
-    </p>
   </div>
 </template>
