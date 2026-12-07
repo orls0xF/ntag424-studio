@@ -13,6 +13,7 @@ import { computed, effectScope, reactive, readonly, watch } from 'vue';
 import * as api from '../lib/api';
 import type { FileSettings, NdefReadInfo } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
+import { linkIsDynamic } from '../lib/secureLink';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
 import { app, call, cardReady, loadTag, tagUid } from './app';
@@ -233,7 +234,8 @@ function writeProtectionOf(fs: FileSettings | null): WriteProtection {
 
 const link = computed<LinkSummary>(() => {
   const ndef = state.ndef;
-  const dynamic = !!state.fileSettings?.sdmEnabled;
+  // A plain link written over a secure one keeps the settings but no longer changes (see lib/secureLink.ts).
+  const dynamic = linkIsDynamic(state.fileSettings, ndef?.nlen ?? null);
   if (!ndef) return { status: 'unknown', url: null, dynamic, text: null };
   const uri = ndef.records.find((r) => r.uri)?.uri ?? null;
   if (uri) return { status: 'link', url: uri, dynamic, text: null };
