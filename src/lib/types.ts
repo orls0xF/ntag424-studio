@@ -1,0 +1,254 @@
+// Contract types shared with the Rust side (serde camelCase). Keep in sync with
+// docs/ARCHITECTURE.md and the Rust structs. Hex = uppercase, no spaces.
+
+export type Hex = string;
+
+export interface AppError {
+  code: 'card' | 'protocol' | 'reader' | 'vault' | 'input' | 'confirmation_required' | 'io';
+  message: string;
+  sw: number | null;
+}
+
+// ---------- reader ----------
+export interface ReaderInfo {
+  name: string;
+  cardPresent: boolean;
+  atr: Hex | null;
+}
+export interface ReaderStatus {
+  readers: ReaderInfo[];
+  connected: string | null;
+  cardPresent: boolean;
+  atr: Hex | null;
+}
+export interface ApduLogEntry {
+  id: number;
+  timestampMs: number;
+  direction: 'out' | 'in';
+  hex: Hex;
+  sw: number | null;
+  label: string | null; // e.g. "AuthenticateEV2First 1/2"
+  durationMs: number | null;
+}
+
+// ---------- tag ----------
+export interface VersionInfo {
+  vendorId: number;
+  hwType: number;
+  hwSubType: number;
+  hwMajor: number;
+  hwMinor: number;
+  hwStorageSize: number;
+  hwProtocol: number;
+  swType: number;
+  swSubType: number;
+  swMajor: number;
+  swMinor: number;
+  swStorageSize: number;
+  swProtocol: number;
+  uid: Hex | null; // null when all zero (Random ID enabled)
+  batchNo: Hex;
+  fabKey: number;
+  productionWeek: number; // decoded from BCD
+  productionYear: number; // full year, e.g. 2023
+  productName: string; // e.g. "NTAG 424 DNA"
+  raw: Hex;
+}
+export interface TagInfo {
+  anticollisionUid: Hex;
+  ats: Hex | null;
+  version: VersionInfo;
+  randomIdLikely: boolean;
+  ndefAppSelected: boolean;
+}
+export interface SessionInfo {
+  keyNo: number;
+  ti: Hex;
+  cmdCtr: number;
+}
+export interface OriginalityResult {
+  uid: Hex;
+  signature: Hex | null;
+  valid: boolean | null; // null = could not read (e.g. Random ID without auth)
+  message: string;
+}
+
+// ---------- files ----------
+/** 0..4 = key number, 14 (0xE) = free, 15 (0xF) = never */
+export type AccessCond = number;
+export type CommMode = 'plain' | 'mac' | 'full';
+
+export interface AccessRights {
+  read: AccessCond;
+  write: AccessCond;
+  readWrite: AccessCond;
+  change: AccessCond;
+}
+export interface SdmSettings {
+  uidMirror: boolean;
+  readCtrMirror: boolean;
+  readCtrLimitEnabled: boolean;
+  encFileData: boolean;
+  asciiEncoding: boolean;
+  metaRead: AccessCond; // 0..4 encrypted PICCData, E plain, F none
+  fileRead: AccessCond; // 0..4 key for SDMMAC, F none
+  ctrRet: AccessCond;
+  uidOffset: number | null;
+  readCtrOffset: number | null;
+  piccDataOffset: number | null;
+  macInputOffset: number | null;
+  encOffset: number | null;
+  encLength: number | null;
+  macOffset: number | null;
+  readCtrLimit: number | null;
+}
+export interface FileSettings {
+  fileNo: number;
+  fileType: number;
+  commMode: CommMode;
+  access: AccessRights;
+  size: number;
+  sdmEnabled: boolean;
+  sdm: SdmSettings | null;
+  raw: Hex;
+}
+export interface FileSettingsInput {
+  commMode: CommMode;
+  access: AccessRights;
+  sdmEnabled: boolean;
+  sdm: SdmSettings | null;
+}
+export interface FileData {
+  fileNo: number;
+  offset: number;
+  data: Hex;
+  ascii: string;
+  commModeUsed: CommMode;
+}
+
+export type NdefRecordInput =
+  | { kind: 'uri'; uri: string }
+  | { kind: 'text'; text: string; lang: string }
+  | { kind: 'raw'; tnf: number; typeHex: Hex; payloadHex: Hex };
+
+export interface NdefRecord {
+  tnf: number;
+  typeHex: Hex;
+  payloadHex: Hex;
+  uri: string | null;
+  text: string | null;
+}
+export interface NdefInfo {
+  nlen: number;
+  fileHex: Hex; // NLEN + message
+  records: NdefRecord[];
+}
+
+// ---------- keys ----------
+export type KeyRef =
+  | { kind: 'default' } // 16 × 00
+  | { kind: 'hex'; hex: Hex }
+  | { kind: 'vault'; uid: Hex; keyNo: number }; // active key from the vault
+
+export type NewKeySource = { kind: 'random' } | { kind: 'hex'; hex: Hex };
+
+export interface ChangeKeyRequest {
+  keyNo: number; // 0..4
+  newKey: NewKeySource;
+  oldKey: KeyRef | null; // required for keyNo 1..4
+  newKeyVersion: number; // 0..255
+  /** auth key 0 used to (re)authenticate; defaults to the current session key if null */
+  masterKey: KeyRef | null;
+  note: string | null;
+}
+export interface ChangeKeyResult {
+  keyNo: number;
+  newKeyVersion: number;
+  savedToVault: boolean;
+  verified: boolean; // re-authenticated with the new key
+  uid: Hex; // real UID used for the vault entry
+  message: string;
+}
+
+// ---------- SUN ----------
+/**
+ * URL template with tokens:
+ *   {PICC}  encrypted PICCData (32 hex chars)        — needs metaReadKey 0..4
+ *   {UID}   plain UID (14 hex)                       — metaRead = E
+ *   {CTR}   plain read counter (6 hex)               — metaRead = E
+ *   {ENC:n} encrypted file data, n hex chars (n multiple of 32)
+ *   {MAC}   SDMMAC (16 hex)
+ *   {MACSTART}  zero-width marker: where the MAC input starts (default: start of URL text after the scheme)
+ * Example: https://verify.example.com/t?h=9F3A...&p={PICC}&c={MAC}
+ */
+export interface SunTemplateInput {
+  urlTemplate: string;
+  metaReadKey: AccessCond; // used when {PICC} present
+  fileReadKey: AccessCond; // used when {MAC} present
+  ctrRetKey: AccessCond;
+  readCtrLimit: number | null;
+  access: AccessRights; // access rights to apply to file 02
+  commMode: CommMode;
+}
+export interface SunTemplate {
+  urlPreview: string; // with zero placeholders
+  ndefFileHex: Hex; // full T4T file content to write
+  fileLength: number;
+  settings: FileSettingsInput; // ready for file_change_settings(2, …)
+  offsets: { name: string; offset: number; length: number }[];
+  warnings: string[];
+}
+export interface SunVerifyInput {
+  url: string;
+  /** SDM settings as configured on the tag (from file_get_settings or a template). */
+  sdm: SdmSettings;
+  metaReadKey: KeyRef | null;
+  fileReadKey: KeyRef | null;
+  /** last accepted counter, for replay check */
+  lastCounter: number | null;
+}
+export interface SunVerifyResult {
+  piccDataTag: number | null;
+  uid: Hex | null;
+  counter: number | null;
+  macInput: string;
+  macExpected: Hex | null;
+  macReceived: Hex | null;
+  macValid: boolean | null;
+  encPlainHex: Hex | null;
+  counterFresh: boolean | null;
+  verdict: 'valid' | 'invalid' | 'replay' | 'incomplete';
+  notes: string[];
+}
+
+// ---------- console ----------
+export interface RawApduResult {
+  data: Hex;
+  sw: number;
+  sessionDropped: boolean;
+}
+
+// ---------- vault ----------
+export type KeyStatus = 'active' | 'pending' | 'retired';
+export interface VaultKeyMeta {
+  keyNo: number;
+  version: number;
+  status: KeyStatus;
+  createdAt: string; // ISO 8601
+  note: string | null;
+}
+export interface VaultEntry {
+  uid: Hex;
+  label: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  keys: VaultKeyMeta[]; // no key bytes here
+}
+export interface VaultStatus {
+  path: string | null;
+  exists: boolean;
+  unlocked: boolean;
+  entryCount: number;
+  autoLockMinutes: number;
+}

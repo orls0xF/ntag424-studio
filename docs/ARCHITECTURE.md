@@ -1,0 +1,195 @@
+# NTAG 424 Studio — architecture and contract
+
+Desktop developer tool (Tauri 2 + Vue 3 + TypeScript) to inspect and manipulate
+NXP **NTAG 424 DNA** tags through a PC/SC reader (tested reader: ACS ACR1252,
+PICC interface). UI language: **Italian**. Code, comments, identifiers: English.
+
+This file is the contract between the Rust core, the Tauri command layer and the
+UI. If you need to change it, change it here first and keep every side aligned.
+
+## Hard rules
+
+1. **Never talk to a real reader or tag during development or tests.** Protocol
+   code is tested only through `MockTransport` with scripted APDUs. Only the
+   human runs the app against hardware.
+2. **Key material never goes to logs**, panic messages or error strings. Keys
+   reach the UI only through explicit calls (`vault_reveal_key`, results of
+   `key_generate`) that the user triggers.
+3. **Irreversible operations are enforced in Rust**, not only in the UI: the
+   command fails with `AppError::ConfirmationRequired` unless the request carries
+   the exact phrase below.
+
+   | Operation | Phrase |
+   |---|---|
+   | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `BLOCCA PER SEMPRE` |
+   | `config_set_random_id` | `UID CASUALE PER SEMPRE` |
+   | `config_enable_lrp` | `LRP PER SEMPRE` |
+   | `key_change` when the new key cannot be saved to an unlocked vault | `SENZA BACKUP` |
+   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `CONSOLE RISCHIO` |
+
+4. **Key change is save-first**: before sending `ChangeKey`, the new key is
+   written to the vault with status `pending`; after the tag accepts it, the app
+   proves it by authenticating with the new key, then marks it `active` and the
+   old one `retired` (kept in history). On any failure the pending entry stays,
+   so the key is never lost.
+5. Any raw APDU or any error inside secure messaging **invalidates the current
+   session** (counters would be out of sync).
+
+## Rust layout (`src-tauri/src`)
+
+| File | Owner | Content |
+|---|---|---|
+| `error.rs` | done | `AppError` (serialises to `{code,message,sw}`), `AppResult` |
+| `ntag/crypto.rs` | done, tested | AES block/CBC/CMAC, `mac_truncate` (odd bytes), `pad_m2`, `crc32_nk`, `rotl1`, `xor16` |
+| `ntag/apdu.rs` | done | `Transport` trait, `Response`, `wrap_native`, `MockTransport` (tests) |
+| `ntag/session.rs` | core-protocol | `Session`, EV2First/NonFirst auth, secure messaging Plain/MAC/Full, chaining |
+| `ntag/commands.rs` | core-protocol | high-level tag commands (below) |
+| `ntag/model.rs` | core-model | `VersionInfo`, `FileSettings`, `AccessRights`, `SdmSettings`, `CommMode` + encode/decode |
+| `ntag/ndef.rs` | core-model | NDEF URI/Text records, T4T file (NLEN) encode/decode, URI prefix table |
+| `ntag/sun.rs` | core-model | SUN template builder (offsets) and offline SUN verifier |
+| `ntag/originality.rs` | core-model | Read_Sig verification, NXP secp224r1 public key |
+| `reader.rs` | reader | PC/SC: list/connect/disconnect, card monitor thread, `PcscTransport: Transport`, UID via `FF CA 00 00 00` |
+| `vault.rs` | vault | encrypted key vault |
+| `api.rs` | integrator | `#[tauri::command]`s, `AppState`, events |
+| `lib.rs` | integrator | builder, plugins, command registration |
+
+All Rust structs crossing to the UI use `#[serde(rename_all = "camelCase")]`.
+Hex strings are **uppercase, no spaces**. Tauri maps camelCase invoke args to
+snake_case Rust params.
+
+### Protocol facts (NT4H2421Gx datasheet Rev 3.0, AN12196)
+
+- Native commands are wrapped `90 CMD 00 00 Lc DATA 00`. `91AF` = more frames.
+- Select NDEF app: `00 A4 04 00 07 D2760000850101 00`. Without it, auth targets
+  PICC level (key 0 → `9140`, others → `919D`).
+- **AuthenticateEV2First** (`71`, data `KeyNo || LenCap(00)`): part 1 returns
+  `E(K, RndB)`; send `E(K, RndA || rotl(RndB))` with `AF`; response
+  `E(K, TI || rotl(RndA) || PDcap2 || PCDcap2)`. IV zero, CBC.
+  Session keys: `SV1 = A5 5A 00 01 00 80 || RndA[0..2] || (RndA[2..8] ⊕ RndB[0..6]) || RndB[6..16] || RndA[8..16]`,
+  `SV2` same with prefix `5A A5`; `KSesAuthENC = CMAC(K, SV1)`, `KSesAuthMAC = CMAC(K, SV2)`.
+  `CmdCtr = 0` after EV2First. **AuthenticateEV2NonFirst** (`77`) keeps TI and CmdCtr.
+- Secure messaging: command MAC = `MACt(KSesAuthMAC, Cmd || CmdCtr(LE16) || TI || CmdHeader || [encrypted]CmdData)`.
+  Command IV = `E(KSesAuthENC, A5 5A || TI || CmdCtr || 00×8)`; data padded with `pad_m2` (always).
+  `CmdCtr` is incremented after the command; **response** MAC input =
+  `RC(00) || CmdCtr(new) || TI || RespData` and response IV =
+  `E(KSesAuthENC, 5A A5 || TI || CmdCtr(new) || 00×8)` (validated on a real tag:
+  using the pre-increment counter for the response IV gives garbage).
+  Always verify the response MAC; on mismatch fail and drop the session.
+- Comm modes: `Plain` (`X0b`), `MAC` (`01b`), `Full` (`11b`). File 01/02 default
+  Plain, file 03 Full. Free-access (`E`) commands under a session use Plain.
+- **ChangeKey** (`C4`, always Full, header `KeyNo`): key 0 → data `NewKey || KeyVer`;
+  keys 1–4 → `(NewKey ⊕ OldKey) || KeyVer || CRC32NK(NewKey)`. Changing key 0
+  ends the session (no response MAC). Needs auth with key 0.
+- **ChangeFileSettings** (`5F`, Full, header `FileNo`), **GetFileSettings** (`F5`),
+  **GetCardUID** (`51`, Full), **ReadData** (`AD`), **WriteData** (`8D`),
+  **GetKeyVersion** (`64`), **SetConfiguration** (`5C`, Full, option byte in header),
+  **GetFileCounters** (`F6`, Full), **Read_Sig** (`3C`, data `00`, 56-byte signature;
+  Full when authenticated / needs auth when Random ID is enabled), **GetVersion** (`60` + `AF`×2).
+- Access condition nibbles: `0..4` key, `E` free, `F` never. AccessRights field
+  (2 bytes LSB first) = `Read<<12 | Write<<8 | ReadWrite<<4 | Change`.
+- SDM (FileOption bit 6), SDMOptions: bit7 UID, bit6 SDMReadCtr, bit5 ReadCtrLimit,
+  bit4 SDMENCFileData, bit0 ASCII. SDMAccessRights (LSB first):
+  `MetaRead<<12 | FileRead<<8 | 0xF<<4 | CtrRet`. Offsets are 3 bytes LSB first,
+  present according to the datasheet table (UIDOffset/ReadCtrOffset only with
+  MetaRead = E; PICCDataOffset with MetaRead 0..4; MACInputOffset, ENCOffset,
+  ENCLength, MACOffset with FileRead ≠ F; ReadCtrLimit when bit5).
+- SUN: `PICCData = AES-CBC-dec(MetaReadKey, IV 0, 16 bytes)` = `PICCDataTag || UID(7) || Ctr(3 LE) || random`.
+  `SV2 = 3C C3 00 01 00 80 || UID || Ctr`, `SesSDMFileReadMACKey = CMAC(FileReadKey, SV2)`,
+  `SDMMAC = MACt(SesKey, file[MACInputOffset..MACOffset])` (the ASCII text, may be empty).
+  SV1 (`C3 3C …`) gives the ENC key for SDMENCFileData, IV `E(SesENC, Ctr || 00×13)`.
+- Counter: `SDMReadCtr` resets to 0 when SDM is (re)enabled.
+
+## Tauri commands
+
+Every command returns `Promise<T>`; errors reject with `{ code, message, sw }`.
+Types live in `src/lib/types.ts`, wrappers in `src/lib/api.ts` (both written
+first, by hand; keep in sync).
+
+Reader
+- `reader_list() -> ReaderInfo[]`
+- `reader_connect(name: string | null) -> ReaderStatus` (null = first reader whose name contains `PICC`, else first)
+- `reader_disconnect() -> ReaderStatus`
+- `reader_status() -> ReaderStatus`
+- Event `reader-status` (payload `ReaderStatus`) on reader/card changes (monitor thread, ~250 ms poll via `get_status_change`).
+- Event `apdu-log` (payload `ApduLogEntry`) for every exchanged APDU.
+
+Tag
+- `tag_info() -> TagInfo` (anticollision UID, ATS if available, GetVersion decoded, selects NDEF app)
+- `auth(keyNo: number, key: KeyRef) -> SessionInfo` (EV2First)
+- `auth_logout() -> void`
+- `session_info() -> SessionInfo | null`
+- `tag_get_card_uid() -> string` (needs session)
+- `originality_check() -> OriginalityResult`
+
+Files
+- `file_get_settings(fileNo) -> FileSettings`
+- `file_read(fileNo, offset, length, commMode: CommMode | null) -> FileData` (null = use file settings)
+- `file_write(fileNo, offset, dataHex, commMode: CommMode | null) -> void`
+- `file_change_settings(fileNo, input: FileSettingsInput, confirm: string | null) -> FileSettings`
+- `file_get_counters(fileNo) -> number`
+- `ndef_read() -> NdefInfo`
+- `ndef_write(records: NdefRecordInput[]) -> NdefInfo` (writes NLEN=0, body, NLEN)
+
+Keys
+- `key_get_version(keyNo) -> number`
+- `key_generate() -> string` (32 hex, CSPRNG)
+- `key_change(req: ChangeKeyRequest, confirm: string | null) -> ChangeKeyResult`
+
+Configuration
+- `config_set_random_id(confirm)`, `config_enable_lrp(confirm)`,
+  `config_failed_ctr(enabled, limit, decrement)`.
+
+SUN
+- `sun_build_template(input: SunTemplateInput) -> SunTemplate` (pure)
+- `sun_verify(input: SunVerifyInput) -> SunVerifyResult` (pure, works offline)
+
+Console
+- `apdu_raw(hex, confirm: string | null) -> RawApduResult`
+
+Vault
+- `vault_status() -> VaultStatus`
+- `vault_create(path, password) -> VaultStatus`, `vault_open(path, password) -> VaultStatus`, `vault_lock() -> VaultStatus`
+- `vault_list() -> VaultEntry[]` (no key bytes)
+- `vault_reveal_key(uid, keyNo) -> string`
+- `vault_put_key(uid, keyNo, keyHex, version, status, note) -> VaultEntry`
+- `vault_set_label(uid, label, notes) -> VaultEntry`
+- `vault_change_password(oldPassword, newPassword) -> VaultStatus`
+- `vault_backup(destPath) -> void`
+
+## Vault file format
+
+JSON envelope, atomic write (temp file + fsync + rename), previous version kept
+as `<file>.bak`:
+
+```json
+{ "format": "ntag424-vault", "version": 1,
+  "kdf": { "alg": "argon2id", "mKiB": 65536, "t": 3, "p": 1, "salt": "<hex 16>" },
+  "cipher": { "alg": "aes-256-gcm", "nonce": "<hex 12>" },
+  "ciphertext": "<hex>" }
+```
+
+Plaintext JSON: `{ "entries": [ { "uid", "label", "notes", "createdAt", "updatedAt",
+"keys": [ { "keyNo", "keyHex", "version", "status": "active|pending|retired", "createdAt", "note" } ] } ] }`.
+New nonce on every save; AAD = the envelope header without ciphertext. Derived
+key and plaintext held in `Zeroizing` buffers; `vault_lock` wipes them; auto-lock
+after 15 minutes idle. Never store the password. The last vault path (not the
+password) is remembered in the app config dir as `settings.json`.
+
+## UI (`src`)
+
+Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
+`lucide-vue-next` icons. Modern dark-first design, light mode supported.
+Layout: left sidebar navigation, top bar with reader/card/session/vault status
+chips, main panel, collapsible bottom APDU log.
+
+Views: **Panoramica** (reader, tag info, version, UID, originality, quick actions),
+**File** (per-file settings decoded into a readable grid, hex + ASCII viewer,
+editor), **SUN / SDM** (template builder with live offset preview and the
+resulting ChangeFileSettings, verifier for a pasted link), **Chiavi** (5 slots,
+auth test, key version, change-key wizard tied to the vault), **Configurazione**
+(Random ID, LRP, failed-auth counter; danger zone), **Vault** (create/open/lock,
+entries, reveal/copy keys, backup), **Console APDU**.
+
+Danger UX: irreversible actions are in red "zona pericolosa" cards, show exactly
+what will change, and require typing the exact phrase (the same phrase is sent
+to Rust as `confirm`).
