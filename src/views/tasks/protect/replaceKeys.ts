@@ -266,7 +266,7 @@ export function useKeyReplacement() {
         // The tag rejected the old value: it did not take the new key. Keep the record, but not as pending.
         await call(() => api.vaultSetKeyStatus(uid, row.keyNo, fresh, 'retired')).catch(() => undefined);
         Object.assign(row, { saved: false, written: false, pendingId: null });
-        stop(row, `The tag did not accept the old value the app had for ${keyLabel(row.keyNo)}, so nothing changed for this key. Open Advanced → Keys to sort it out.`);
+        stop(row, `The tag did not accept the old value the app had for ${keyLabel(row.keyNo)}, so nothing changed for this key. Click that key on the chip to sort it out.`);
         return false;
       }
       Object.assign(row, { saved: !!fresh, written: fresh ? null : false, pendingId: fresh });
@@ -320,7 +320,7 @@ export function useKeyReplacement() {
         }
         if (!(await changeOne(row, uid, master))) return;
       }
-      noteKeys('custom');
+      noteKeys('custom', 'all');
     } finally {
       state.running = false;
       void refreshVault();

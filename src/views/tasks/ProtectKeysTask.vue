@@ -65,7 +65,7 @@ function resetCheck() {
   refused.value = [];
 }
 
-/** Uses what is already known about the master key (from Home or another task), so the tag is not tried again. */
+/** Uses what is already known about the master key (from the chip or another task), so the tag is not tried again. */
 function useKnownKeys() {
   if (stepId.value !== 'check' || check.result !== 'none' || check.busy || !cardReady.value) return;
   const uid = tagUid.value;
@@ -352,8 +352,8 @@ function onBack(from: number) {
               Someone, maybe you, already replaced its factory keys.
             </RiskNotice>
             <p v-if="!check.uid">
-              This tag hides its <Explain term="random UID">serial number</Explain>, so the app cannot find its saved keys here. Use Advanced → Keys
-              instead.
+              This tag hides its <Explain term="random UID">serial number</Explain>, so the app cannot find its saved keys here. Replace the keys one by one instead:
+              click a key on the chip, then Replace this key.
             </p>
             <p v-else-if="refused.length">
               The tag refused the newest master key saved for it. Your keys file has one more saved master key for this tag. Trying it counts as

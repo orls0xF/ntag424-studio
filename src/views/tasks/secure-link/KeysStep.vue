@@ -9,7 +9,7 @@
 import { CircleCheck, KeyRound, LoaderCircle, Nfc, Vault } from '@lucide/vue';
 import Explain from '../../../components/Explain.vue';
 import RiskNotice from '../../../components/RiskNotice.vue';
-import { goTo } from '../../../state/app';
+import { openVault } from '../../../state/app';
 import { useTagSummary } from '../../../state/summary';
 import { openTask } from '../tasks';
 import type { KeysReadiness } from './keys';
@@ -73,15 +73,15 @@ const { checkKeys } = useTagSummary();
     <!-- Own keys: problems finding them -->
     <RiskNotice v-else-if="readiness.state === 'hidden-uid'" variant="warning" title="This tag hides its serial number">
       <p>
-        The app finds your saved keys by the tag’s <Explain term="random UID">serial number</Explain>, and this tag shows a different one at every tap. Use Advanced →
-        Secure link builder instead.
+        The app finds your saved keys by the tag’s <Explain term="random UID">serial number</Explain>, and this tag shows a different one at every tap. Use the expert tools of the
+        Link file on the chip instead.
       </p>
     </RiskNotice>
 
     <RiskNotice v-else-if="readiness.state === 'no-vault'" variant="warning" title="Your keys are not on this computer">
       <p>This tag has its own keys, but there is no <Explain term="vault">keys file</Explain> here. Open the file where you saved them.</p>
       <template #actions>
-        <button class="btn btn-sm" @click="goTo('vault')"><Vault :size="13" /> Open Your keys</button>
+        <button class="btn btn-sm" @click="openVault()"><Vault :size="13" /> Open Your keys</button>
       </template>
     </RiskNotice>
 
@@ -98,7 +98,7 @@ const { checkKeys } = useTagSummary();
         Without its <Explain term="master key">master key</Explain> the app cannot change this tag. If you saved it in another keys file, open that file in Your keys.
       </p>
       <template #actions>
-        <button class="btn btn-sm" @click="goTo('vault')"><Vault :size="13" /> Open Your keys</button>
+        <button class="btn btn-sm" @click="openVault()"><Vault :size="13" /> Open Your keys</button>
       </template>
     </RiskNotice>
 

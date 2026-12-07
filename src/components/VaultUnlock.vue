@@ -18,7 +18,7 @@ import { LoaderCircle, LockOpen, Vault } from '@lucide/vue';
 import * as api from '../lib/api';
 import { isDemo } from '../lib/bridge';
 import { plainError } from '../lib/plainErrors';
-import { app, call, goTo, refreshVault } from '../state/app';
+import { app, call, openVault, refreshVault } from '../state/app';
 
 withDefaults(defineProps<{ title?: string; reason?: string; boxed?: boolean }>(), { boxed: false });
 const emit = defineEmits<{ unlocked: [] }>();
@@ -80,7 +80,7 @@ async function unlock() {
     <slot v-else name="missing">
       <p class="font-medium">You have no keys file yet</p>
       <p class="mt-0.5 text-muted">Your keys are kept in an encrypted file on this computer. Create one in “Your keys” first.</p>
-      <button type="button" class="btn btn-sm mt-2" @click="goTo('vault')"><Vault :size="13" /> Open Your keys</button>
+      <button type="button" class="btn btn-sm mt-2" @click="openVault()"><Vault :size="13" /> Open Your keys</button>
     </slot>
   </div>
 </template>

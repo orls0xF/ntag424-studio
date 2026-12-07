@@ -1,5 +1,5 @@
 // Plain-language wording for backend errors, for the simple (non-expert) UI.
-// The technical message stays available in the Advanced views and the toasts.
+// The technical message stays available in the expert tools, the command log and the toasts.
 
 import type { AppError } from './types';
 import { isCardGone, toAppError } from './errors';

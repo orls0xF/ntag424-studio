@@ -1,0 +1,141 @@
+/* Chip screen design system: key colours, "Anyone" / "Never", and the
+   materials of the drawing (board, copper coil, silicon die, gold contacts,
+   etched text, frosted glass, sealed metal). Dark is the default theme.
+   Fills (--key-N) are the same hues in both themes; inks (--key-N-ink) are the
+   readable text colours on each theme's surfaces. */
+
+:root {
+  --key-0: #f5b83d;
+  --key-1: #4c8dff;
+  --key-2: #a970ff;
+  --key-3: #2cc7b5;
+  --key-4: #ff6b9a;
+  --access-free: #22c55e;
+  --access-never: #ef4444;
+
+  --key-0-ink: #8a5a00;
+  --key-1-ink: #1f5fd6;
+  --key-2-ink: #7438d6;
+  --key-3-ink: #0b7d70;
+  --key-4-ink: #c2346a;
+  --access-free-ink: #12803e;
+  --access-never-ink: #c62828;
+
+  --board-bg: #e8ecf1;
+  --board-grid: rgb(30 50 80 / 0.055);
+  --board-dot: rgb(30 50 80 / 0.12);
+  --coil: #b8732f;
+  --coil-hi: #e0a465;
+  --coil-shadow: rgb(120 70 20 / 0.25);
+  --die-top: #fbfcfd;
+  --die-bottom: #eef1f5;
+  --die-border: #cdd4de;
+  --die-grid: rgb(20 40 70 / 0.045);
+  --gold-1: #f0cf7e;
+  --gold-2: #b8862b;
+  --region-bg: rgb(255 255 255 / 0.72);
+  --region-border: rgb(15 23 42 / 0.09);
+  --region-border-hover: rgb(15 23 42 / 0.2);
+  --region-selected: var(--c-accent);
+  --etch: #3a4350;
+  --etch-light: rgb(255 255 255 / 0.9);
+  --etch-dark: rgb(0 0 0 / 0.12);
+  --caption: #6b7584;
+  --frost: rgb(236 240 245 / 0.72);
+  --metal-1: #d9dee5;
+  --metal-2: #c3cad4;
+  --metal-3: #eef1f4;
+  --rivet: radial-gradient(circle at 35% 35%, #ffffff 0 18%, #aab3bf 45%, #7d8794 100%);
+  --drawer-bg: #ffffff;
+  --drawer-inset: #f4f6f9;
+  --trace-glow: 0.55;
+  --dim: 0.28;
+}
+
+.dark {
+  --key-0-ink: #f5b83d;
+  --key-1-ink: #6fa3ff;
+  --key-2-ink: #bb8cff;
+  --key-3-ink: #36d3c1;
+  --key-4-ink: #ff7ea8;
+  --access-free-ink: #3ddc78;
+  --access-never-ink: #ff7070;
+
+  --board-bg: #07090d;
+  --board-grid: rgb(120 160 210 / 0.045);
+  --board-dot: rgb(140 180 230 / 0.09);
+  --coil: #b97a44;
+  --coil-hi: #f0b273;
+  --coil-shadow: rgb(240 160 80 / 0.28);
+  --die-top: #151a23;
+  --die-bottom: #0c1016;
+  --die-border: #29313e;
+  --die-grid: rgb(150 180 220 / 0.035);
+  --gold-1: #f3d184;
+  --gold-2: #9c7020;
+  --region-bg: rgb(255 255 255 / 0.022);
+  --region-border: rgb(255 255 255 / 0.075);
+  --region-border-hover: rgb(255 255 255 / 0.16);
+  --etch: #c7cfdb;
+  --etch-light: rgb(255 255 255 / 0.07);
+  --etch-dark: rgb(0 0 0 / 0.9);
+  --caption: #7d8797;
+  --frost: rgb(14 18 25 / 0.62);
+  --metal-1: #2a313b;
+  --metal-2: #1d232c;
+  --metal-3: #3a424e;
+  --rivet: radial-gradient(circle at 35% 35%, #c9d0da 0 16%, #6b7482 46%, #2b3139 100%);
+  --drawer-bg: #10141b;
+  --drawer-inset: #0b0e13;
+  --trace-glow: 0.75;
+  --dim: 0.22;
+}
+
+/* Board: the PCB the chip sits on (grid of fine lines plus a dot at each crossing). */
+.cx-board {
+  background-color: var(--board-bg);
+  background-image:
+    radial-gradient(circle at 1px 1px, var(--board-dot) 1px, transparent 1.2px),
+    linear-gradient(var(--board-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--board-grid) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 24px 24px;
+}
+
+/* Etched (laser-engraved) text. */
+.cx-etched {
+  color: var(--etch);
+  text-shadow: 0 1px 0 var(--etch-light), 0 -1px 0 var(--etch-dark);
+}
+
+/* Small engraved region caption. */
+.cx-caption {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--caption);
+  text-shadow: 0 1px 0 var(--etch-light);
+}
+
+/* Things a hovered key does not open fade back while its traces are shown. */
+[data-tracing] .cx-dimmable {
+  transition: opacity 0.18s ease, filter 0.18s ease;
+}
+[data-tracing] .cx-dimmable:not(.cx-hit) {
+  opacity: var(--dim);
+  filter: saturate(0.4);
+}
+.cx-hit {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 0 1.5px var(--hit-color, var(--c-accent)), 0 0 14px 1px color-mix(in srgb, var(--hit-color, var(--c-accent)) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cx-board *,
+  .cx-motion * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

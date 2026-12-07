@@ -47,23 +47,24 @@ use it on tags you own or are authorised to manage.
 
 ## Features
 
-- **Home**: the tag on the reader in plain words (keys, link, rewrite
-  protection, genuine chip) and six guided tasks: Read the tag, Write a simple
-  link, Set up a secure link, Protect with keys, Lock forever and Check a link.
-  The expert views below live in the collapsible **Advanced** group of the
-  sidebar.
-- **Tag details**: reader and tag status, UID, GetVersion decoding, NXP
-  originality signature check, NDEF message.
-- **Files**: decoded settings of files 01/02/03 (access rights, communication
+- **One screen that shows the chip**: the antenna, the serial number, the tap
+  counter, the three files as drawers with their rules (who may read, write and
+  change them, in the colour of the key they need), the five keys on a ring.
+  Click any part for details and actions; point at a key to see everything it
+  opens. Unlock one key at a time to see what only it can read. Guided tasks
+  (write a simple link, set up a secure link, protect with keys, lock forever,
+  check a link) open as dialogs over the chip.
+- **Identity**: UID, GetVersion decoding, NXP originality signature check.
+- **File expert tools**: decoded settings of files 01/02/03 (access rights, communication
   mode, SDM offsets), hex + ASCII viewer, data editor, ChangeFileSettings editor
   with a byte-level preview and diff.
 - **SUN / SDM**: build a URL template with placeholders such as `{PICC}` and
   `{MAC}`; the app computes every offset and the matching file settings.
   Offline verifier for scanned links (decrypts PICCData, checks the CMAC and the
   counter).
-- **Keys**: authentication test and key version for the five AES keys, guided
-  change-key flow tied to the vault.
-- **Configuration**: Random ID, LRP, failed-authentication counter (danger zone).
+- **Keys**: unlock (authenticate) one key at a time, guided change-key flow
+  tied to the vault.
+- **Chip settings**: Random ID, LRP, failed-authentication counter (danger zone).
 - **Vault**: keys stored per tag UID in a file encrypted with your password
   (Argon2id + AES-256-GCM), history of every key, backup, auto-lock.
 - **APDU Console** and a live **APDU log** of everything sent to the tag.
@@ -91,7 +92,7 @@ pnpm tauri build      # build an installable app
 UI only, with a simulated tag (no reader needed):
 
 ```sh
-pnpm dev              # then open http://localhost:1420
+pnpm dev              # then open http://localhost:1420 (the "Demo" menu swaps the simulated tag)
 ```
 
 Tests:

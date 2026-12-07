@@ -1,26 +1,27 @@
 <script setup lang="ts">
-// Collapsible bottom panel with the command (APDU) log, shown only when turned
-// on from the Advanced sidebar group. Rows are windowed (fixed row
-// height) so the 1000-entry buffer scrolls smoothly; the selected entry is shown
-// in full in a side pane.
-import { computed, nextTick, ref, watch } from 'vue';
-import { ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, Copy, Search, Trash2, X } from '@lucide/vue';
+// The command (APDU) log, shown in the command-log drawer (it fills the
+// drawer's height). Rows are windowed (fixed row height) so the 1000-entry
+// buffer scrolls smoothly; the selected entry is shown in full in a side pane.
+//
+// Props
+//   embedded?: boolean   kept for clarity at the call site (the log is always shown in a drawer)
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { ArrowDownLeft, ArrowUpRight, Copy, Search, Trash2 } from '@lucide/vue';
 import type { ApduLogEntry } from '../lib/types';
-import { app, setLogOpen, setLogVisible } from '../state/app';
 import { LOG_CAP, apduLog, clearApduLog } from '../state/apduLog';
 import { spacedHex, swHex } from '../lib/hex';
 import { describeSw, isMoreFramesSw, isSuccessSw } from '../lib/sw';
 import { copyText } from '../lib/clipboard';
 import { toast } from '../state/toasts';
 import CopyButton from './CopyButton.vue';
-import { loadPref, savePref } from '../state/storage';
+
+defineProps<{ embedded?: boolean }>();
 
 const ROW = 24;
 const filter = ref('');
 const dir = ref<'all' | 'out' | 'in'>('all');
 const errorsOnly = ref(false);
 const selectedId = ref<number | null>(null);
-const height = ref(Math.min(600, Math.max(140, Number(loadPref('logHeight')) || 240)));
 
 const filtered = computed<ApduLogEntry[]>(() => {
   const q = filter.value.trim().toUpperCase().replace(/\s+/g, '');
@@ -61,18 +62,14 @@ watch(
     }
   },
 );
-watch(
-  () => app.logOpen,
-  async (o) => {
-    if (!o) return;
-    await nextTick();
-    const el = scroller.value;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-      onScroll();
-    }
-  },
-);
+onMounted(async () => {
+  await nextTick();
+  const el = scroller.value;
+  if (el) {
+    el.scrollTop = el.scrollHeight;
+    onScroll();
+  }
+});
 
 const selected = computed(() => apduLog.value.find((e) => e.id === selectedId.value) ?? null);
 
@@ -101,22 +98,6 @@ async function copyAll() {
   if (await copyText(text)) toast('ok', `Copied ${filtered.value.length} log lines`);
 }
 
-function startResize(ev: MouseEvent) {
-  const y0 = ev.clientY;
-  const h0 = height.value;
-  const move = (e: MouseEvent) => {
-    height.value = Math.min(600, Math.max(140, h0 + (y0 - e.clientY)));
-  };
-  const up = () => {
-    document.removeEventListener('mousemove', move);
-    document.removeEventListener('mouseup', up);
-    savePref('logHeight', String(height.value));
-    onScroll();
-  };
-  document.addEventListener('mousemove', move);
-  document.addEventListener('mouseup', up);
-}
-
 function onListKey(e: KeyboardEvent) {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   e.preventDefault();
@@ -135,35 +116,24 @@ function onListKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <section class="shrink-0 border-t border-line bg-surface" aria-label="Command log">
-    <div v-if="app.logOpen" class="h-1 cursor-row-resize hover:bg-accent/40" title="Drag to resize" @mousedown.prevent="startResize" />
-    <div class="flex h-9 items-center gap-2 px-3">
-      <button class="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] font-semibold whitespace-nowrap" :aria-expanded="app.logOpen" @click="setLogOpen(!app.logOpen)">
-        <ChevronDown v-if="app.logOpen" :size="14" />
-        <ChevronUp v-else :size="14" />
-        Command log
-        <span class="chip chip-neutral h-5 font-normal">{{ apduLog.length }}{{ apduLog.length >= LOG_CAP ? ' (max)' : '' }}</span>
-      </button>
-      <template v-if="app.logOpen">
-        <div class="relative ml-2 w-64">
-          <Search :size="13" class="absolute top-2 left-2 text-subtle" />
-          <input v-model="filter" class="input h-7 pl-7 text-xs" placeholder="Filter by hex or label" aria-label="Filter log" />
-        </div>
-        <div class="seg" role="group" aria-label="Direction">
-          <button :aria-pressed="dir === 'all'" @click="dir = 'all'">All</button>
-          <button :aria-pressed="dir === 'out'" @click="dir = 'out'">Sent</button>
-          <button :aria-pressed="dir === 'in'" @click="dir = 'in'">Received</button>
-        </div>
-        <label class="flex items-center gap-1.5 text-xs text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Errors only</label>
-        <div class="flex-1" />
-        <button class="btn btn-ghost btn-sm" :disabled="!filtered.length" @click="copyAll"><Copy :size="13" /> Copy</button>
-        <button class="btn btn-ghost btn-sm" :disabled="!apduLog.length" @click="clearApduLog(); selectedId = null"><Trash2 :size="13" /> Clear</button>
-      </template>
-      <span v-else-if="apduLog.length" class="mono min-w-0 flex-1 truncate text-xs text-subtle">{{ line(apduLog[apduLog.length - 1]) }}</span>
-      <div v-else class="flex-1" />
-      <button class="btn btn-ghost btn-sm btn-icon" title="Hide the command log (turn it back on under Advanced)" aria-label="Hide the command log" @click="setLogVisible(false)"><X :size="14" /></button>
+  <section class="flex min-h-0 flex-col bg-surface" aria-label="Command log">
+    <div class="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
+      <span class="chip chip-neutral h-5 font-normal">{{ apduLog.length }}{{ apduLog.length >= LOG_CAP ? ' (max)' : '' }}</span>
+      <div class="relative ml-1 w-56">
+        <Search :size="13" class="absolute top-2 left-2 text-subtle" />
+        <input v-model="filter" class="input h-7 pl-7 text-xs" placeholder="Filter by hex or label" aria-label="Filter log" />
+      </div>
+      <div class="seg" role="group" aria-label="Direction">
+        <button :aria-pressed="dir === 'all'" @click="dir = 'all'">All</button>
+        <button :aria-pressed="dir === 'out'" @click="dir = 'out'">Sent</button>
+        <button :aria-pressed="dir === 'in'" @click="dir = 'in'">Received</button>
+      </div>
+      <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Errors only</label>
+      <div class="flex-1" />
+      <button class="btn btn-ghost btn-sm" :disabled="!filtered.length" @click="copyAll"><Copy :size="13" /> Copy</button>
+      <button class="btn btn-ghost btn-sm" :disabled="!apduLog.length" @click="clearApduLog(); selectedId = null"><Trash2 :size="13" /> Clear</button>
     </div>
-    <div v-if="app.logOpen" class="flex border-t border-line" :style="{ height: height + 'px' }">
+    <div class="flex min-h-0 flex-1">
       <div ref="scroller" class="relative min-w-0 flex-1 overflow-y-auto outline-none" tabindex="0" @scroll="onScroll" @keydown="onListKey">
         <p v-if="!filtered.length" class="p-4 text-center text-muted">{{ apduLog.length ? 'No entries match the filter.' : 'No APDUs exchanged yet.' }}</p>
         <div :style="{ height: filtered.length * ROW + 'px' }" class="relative">

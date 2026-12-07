@@ -1,54 +1,53 @@
 <script setup lang="ts">
-// Application shell: sidebar, status bar, the active view, the command (APDU)
-// log and global overlays (authentication dialog, toasts). Also wires keyboard
-// shortcuts. The app always opens on Home; tasks open from Home.
-import { computed, onBeforeUnmount, onMounted, type Component } from 'vue';
-import AppSidebar from './components/AppSidebar.vue';
-import StatusBar from './components/StatusBar.vue';
-import ApduLogPanel from './components/ApduLogPanel.vue';
+// Application shell: the chip screen plus the global overlays (unlock dialog,
+// toasts), and the keyboard shortcuts:
+//   Escape   closes the drawer, else the dialog over the chip (unless it is busy), else the selection
+//   L        opens / closes the command log
+//   V        opens / closes "Your keys"
+// (letters only when not typing in a field, and without Ctrl/Cmd/Alt).
+import { onBeforeUnmount, onMounted } from 'vue';
 import AuthDialog from './components/AuthDialog.vue';
 import ToastHost from './components/ToastHost.vue';
-import { visibleNav } from './components/nav';
-import HomeView from './views/HomeView.vue';
-import OverviewView from './views/OverviewView.vue';
-import FilesView from './views/FilesView.vue';
-import SunView from './views/SunView.vue';
-import KeysView from './views/KeysView.vue';
-import ConfigView from './views/ConfigView.vue';
-import VaultView from './views/VaultView.vue';
-import ConsoleView from './views/ConsoleView.vue';
-import { TASK_VIEWS } from './views/tasks/views';
-import { app, boot, goTo, inTask, logShown, setLogOpen, type TaskId, type ViewId } from './state/app';
+import ChipScreen from './chip/ChipScreen.vue';
+import { app, boot, closeDrawer, toggleDrawer } from './state/app';
 import { useTagSummary } from './state/summary';
+import { goHome } from './views/tasks/tasks';
+import { MODALS } from './chip/modals';
+import { chip, select } from './chip/chipState';
 
-type PageId = Exclude<ViewId, `task-${string}`>;
-const VIEWS: Record<PageId, Component> = {
-  home: HomeView,
-  overview: OverviewView,
-  files: FilesView,
-  sun: SunView,
-  keys: KeysView,
-  config: ConfigView,
-  vault: VaultView,
-  console: ConsoleView,
-};
-/** Regular views are kept alive; a task starts fresh every time it is opened. */
-const page = computed(() => (inTask.value ? null : VIEWS[app.view as PageId]));
-const task = computed(() => (inTask.value ? TASK_VIEWS[app.view.slice(5) as TaskId] : null));
-
-// Installs the automatic tag summary (read on tag arrival, reset on removal).
+// Installs the automatic tag reading (on tag arrival, after every change, reset on removal).
 useTagSummary();
 
+function typing(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
 function onKey(e: KeyboardEvent) {
-  const mod = e.metaKey || e.ctrlKey;
-  if (!mod || e.altKey) return;
-  const nav = visibleNav(app.advancedOpen);
-  if (/^[1-9]$/.test(e.key) && Number(e.key) <= nav.length) {
+  if (e.defaultPrevented) return;
+  if (e.key === 'Escape') {
+    // Nested dialogs (confirmations, the unlock dialog) and popovers handle Escape first and stop it.
+    if (app.drawer) {
+      closeDrawer();
+      e.preventDefault();
+    } else if (app.modal) {
+      if (!app.modal.busy && MODALS[app.modal.id].frame !== 'self') {
+        goHome({ refresh: true });
+        e.preventDefault();
+      }
+    } else if (chip.selected) {
+      select(null);
+    }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'l') {
+    toggleDrawer(app.drawer === 'console' ? 'console' : 'log');
     e.preventDefault();
-    goTo(nav[Number(e.key) - 1].id);
-  } else if (e.key.toLowerCase() === 'j' && logShown.value) {
+  } else if (k === 'v' && !app.modal) {
+    toggleDrawer('vault');
     e.preventDefault();
-    setLogOpen(!app.logOpen);
   }
 }
 
@@ -60,20 +59,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <div class="flex h-full overflow-hidden">
-    <AppSidebar />
-    <div class="flex min-w-0 flex-1 flex-col">
-      <StatusBar />
-      <main class="min-h-0 flex-1 overflow-y-auto">
-        <div class="mx-auto max-w-[1400px] px-6 py-6">
-          <KeepAlive>
-            <component :is="page" v-if="page" :key="app.view" />
-          </KeepAlive>
-          <component :is="task" v-if="task" :key="`${app.view}-${app.taskRun}`" />
-        </div>
-      </main>
-      <ApduLogPanel v-if="logShown" />
-    </div>
+  <div class="h-full">
+    <ChipScreen />
     <AuthDialog />
     <ToastHost />
   </div>

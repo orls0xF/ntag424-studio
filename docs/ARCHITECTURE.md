@@ -242,23 +242,62 @@ password) is remembered in the app config dir as `settings.json`.
 
 Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
 `@lucide/vue` icons. Modern dark-first design, light mode supported.
-Layout: left sidebar navigation, top bar with reader / tag / vault status chips
-(plus the session chip in Advanced), main panel, optional bottom command log.
 
-Navigation (simple first): **Home** (the default and start view) shows the tag
-in plain words (`src/state/summary.ts`, `useTagSummary()`) and six guided tasks
-(`src/views/tasks/*Task.vue`, metadata and hints in `tasks.ts`, id → view map in
-`views.ts`); **Your keys** is the vault view. Every expert view sits in the
-collapsible **Advanced** sidebar group (collapsed by default, remembered):
-Tag details (formerly Overview), Files, Secure link builder (SUN / SDM), Keys,
-Configuration, Command console (APDU). The command (APDU) log panel and the
-session chip are shown only while Advanced is open, and the log only after
-"Show command log" is ticked.
+**One screen that shows the chip** (`src/chip/`, `ChipScreen.vue`). No sidebar
+and no separate pages: a slim top bar (`TopBar.vue`: reader, tag, "Unlocked
+with: Key N" + Lock again, demo controls, "Your keys", command log, theme), the
+chip drawing (`ChipCanvas.vue`) and an inspector panel at the right
+(`Inspector.vue`). Multi-step work opens as a dialog over the chip
+(`ModalHost.vue`), the vault, command log and raw console as side drawers
+(`DrawerHost.vue`). Keyboard: Escape closes the drawer, else the dialog (not
+while it talks to the tag), else the selection; `L` command log; `V` Your keys.
+
+- **Drawing**: PCB board, NFC antenna (`AntennaCoil.vue`: glows while a tag is
+  present, a pulse runs along the turns on every `apdu-log` command), the die
+  with gold contacts and its regions: Identity (etched UID, holographic
+  "Genuine NXP" after the originality check), Tap counter (`Odometer.vue`),
+  Memory (`FileDrawer.vue` × 3: name, purpose, the four permission badges
+  `PermissionBadge.vue`, content text / hex, frosted glass when reading needs a
+  key that is not unlocked, sealed metal "Locked forever", fill bar; the secure
+  link split into p= / c= tiles `LinkTiles.vue`), Keys (`KeyRing.vue`: factory /
+  yours / not checked, the unlocked key in the keyhole), Chip settings.
+  No tag: greyed out with "Place a tag on the reader" / "Connect a reader".
+- **Design system** (`keys.ts`, `chip.css`): one colour per key, used wherever
+  that key is referenced (Key 0 gold "Master key", 1 blue, 2 violet, 3 teal,
+  4 rose), green Anyone, red Never with a seal; CSS variables `--key-N`
+  (fill) and `--key-N-ink` (text) for both themes. Motion respects
+  `prefers-reduced-motion`.
+- **Traces** (`TraceLayer.vue`): pointing at a key draws PCB-like traces to every
+  element with `data-opens~="N"` (badges, frosted content, actions in the
+  inspector) and dims the rest (`.cx-dimmable`).
+- **State** (`chipState.ts`) sits on `src/state/summary.ts`, which does all the
+  reading: tag info, GetFileSettings of files 1–3, file 2 like a phone, files 1
+  and 3 when free or opened by the unlocked key, the tap counter when it can be
+  read. Never authenticates by itself. Per-key knowledge (factory / custom /
+  unknown) comes from every authentication attempt (`api.onAuthOutcome`).
+  After any command that may change the tag (`api.onTagChange`) the tag is read
+  again as soon as nothing else talks to it (no dialog, no console, no
+  `holdTag()`); re-reading keeps an unlocked key (tag info, which would end the
+  session, is only read when no key is unlocked). Unlocking or locking a key
+  re-reads only what depends on it.
+- **Inspector** (`inspectors/index.ts` registry): FileInspector, KeyInspector,
+  IdentityInspector, CounterInspector, SettingsInspector; nothing selected shows
+  `ChipGuide.vue`. Actions use `ActionButton.vue` (padlock in the key's colour,
+  enabled only when that key is unlocked or anyone may, otherwise "Unlock Key N
+  to do this"); guided tasks that ask for the key themselves are marked
+  `asksForKey`. `UnlockKey.vue` unlocks one key (factory / Your keys / paste,
+  one attempt per press, wrong-try note, one key at a time); `AuthDialog`
+  (`openAuth`) shows it in a dialog.
+- **Dialogs** (`modals.ts`, `openTask(id, props)` in `state/app.ts`): the six
+  guided tasks, `change-key` (ChangeKeyWizard), `file-expert` (FilePanel: bytes,
+  data and rule editors), `chip-config` (ConfigView danger zone) and
+  `sun-builder` (SunView). Closing a dialog re-reads the tag; WizardShell's
+  `busy` keeps it from being closed meanwhile.
 
 Simple-UI building blocks: `components/wizard/WizardShell.vue` (stepper frame),
 `components/Explain.vue` + `lib/glossary.ts` ("?" with a one-sentence
 explanation), `components/RiskNotice.vue` (info / warning / irreversible),
-`components/TaskPage.vue` (task frame with "Back to Home"),
+`components/TaskPage.vue` (task frame inside its dialog, with Close),
 `components/SummaryRow.vue`, `components/VaultUnlock.vue` (unlock "Your keys"
 in place, without leaving a task), `lib/plainErrors.ts` (`plainError()`). On the
 main path the copy avoids chip jargon (SDM, SUN, APDU, PICC, …).
@@ -290,28 +329,29 @@ each keeps its helpers in a folder next to it:
 
 Every command that may change the tag (`ndefWrite`, `fileWrite`,
 `fileChangeSettings`, `keyChange`, `config*`, `apduRaw`) notifies
-`api.onTagChange`, wherever it was sent from (tasks or Advanced views). The
-summary then becomes stale (a master key change, LRP or a raw command also
-forgets the keys result) and is read again when Home or a task is shown, never
-in the middle of an Advanced view's work. Set up a secure link refreshes it
-right after writing; Lock forever reads the tag on entry and builds its plan,
-including the link named in the confirmation, from its own fresh read, which it
-compares again just before sending the lock. After a key change a task calls
+`api.onTagChange` (with `{ keyNo }` for a key change), wherever it was sent
+from. The summary then becomes stale (a master key change, LRP or a raw command
+also forgets what is known about the keys) and is read again when the chip is
+in front, when a dialog opens and when it closes, never in the middle of a
+dialog's or the console's work. Set up a secure link refreshes it right after
+writing; Lock forever reads the tag on entry and builds its plan, including the
+link named in the confirmation, from its own fresh read, which it compares again
+just before sending the lock. After a key change a task calls
 `useTagSummary().noteKeys()` instead of re-checking, because a check against a
 protected tag costs one failed attempt.
 
 The browser demo (`lib/mock.ts`) supports every flow: the "Demo tag" menu
 swaps the tag between presets (secure link, blank, simple link, own keys,
-locked); `demoControls.tap()`, `failNext(cmd)` and
+locked; file 3 holds a short private note readable with key 2 or 3), "Tap"
+simulates a phone reading the tag (the tap counter moves on); `demoControls.tap()`, `failNext(cmd)` and
 `liftTagDuringKeyChange(keyNo, moment)` simulate a phone tap and failures.
 
-Advanced views: **Tag details** (reader, tag info, version, UID, originality, quick actions),
-**Files** (per-file settings decoded into a readable grid, hex + ASCII viewer,
-editor), **Secure link builder** (template builder with live offset preview and the
-resulting ChangeFileSettings, verifier for a pasted link), **Keys** (5 slots,
-auth test, key version, change-key wizard tied to the vault), **Configuration**
-(Random ID, LRP, failed-auth counter; danger zone), **Command console**.
-GetVersion versions are shown as the datasheet bytes (`30h.00h`).
+Expert tools (dialogs): **File expert tools** (per-file settings decoded into a
+readable grid, hex + ASCII viewer, editor), **Secure link builder** (template
+builder with live offset preview and the resulting ChangeFileSettings, verifier
+for a pasted link), **Chip settings** (Random ID, LRP, failed-auth counter;
+danger zone), **Change key** wizard tied to the vault; the raw **Command
+console** is a drawer. GetVersion versions are shown as the datasheet bytes (`30h.00h`).
 
 Danger UX: irreversible actions are in red "Danger zone" cards, show exactly
 what will change, and require typing the exact phrase (the same phrase is sent

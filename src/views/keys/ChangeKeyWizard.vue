@@ -9,7 +9,7 @@ import { CONFIRM } from '../../lib/api';
 import type { AppError, ChangeKeyRequest, ChangeKeyResult, KeyRef } from '../../lib/types';
 import { normalizeHex } from '../../lib/hex';
 import { toAppError } from '../../lib/errors';
-import { call, app, goTo, refreshVault, run, tagUid } from '../../state/app';
+import { call, app, openVault, refreshVault, run, tagUid } from '../../state/app';
 import { toast, toastError } from '../../state/toasts';
 import Modal from '../../components/Modal.vue';
 import KeyRefPicker from '../../components/KeyRefPicker.vue';
@@ -292,7 +292,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <div>
             <p class="font-medium">The vault is locked: the new key cannot be backed up.</p>
             <p class="text-muted">Unlock the vault, or continue without a backup by typing the phrase below.</p>
-            <button class="btn btn-sm mt-2" type="button" @click="emit('close'); goTo('vault')">Open the vault</button>
+            <button class="btn btn-sm mt-2" type="button" @click="emit('close'); openVault()">Open the vault</button>
           </div>
         </div>
         <div v-if="source === 'random'" class="space-y-2 rounded-lg border border-warn/40 p-3">
@@ -415,7 +415,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
         </button>
       </template>
       <template v-else>
-        <button v-if="result?.savedToVault || error" class="btn" @click="emit('close'); goTo('vault')">Open vault</button>
+        <button v-if="result?.savedToVault || error" class="btn" @click="emit('close'); openVault()">Open vault</button>
         <button class="btn btn-primary" @click="emit('close')">Done</button>
       </template>
     </template>

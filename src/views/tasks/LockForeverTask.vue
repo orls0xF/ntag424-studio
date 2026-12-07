@@ -52,7 +52,7 @@ const step = ref(0);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const done = ref(false);
-/** True once the lock command was sent: going back to Home then re-reads the tag. */
+/** True once the lock command was sent: closing the dialog then re-reads the tag. */
 const sent = ref(false);
 
 /** Settings of the link file as read when the plan was made, and the locked version of them. */
@@ -105,7 +105,7 @@ const keyPlan = computed<KeyPlan>(() => {
     return {
       kind: 'missing',
       keyNo: n,
-      reason: 'This tag hides its serial number, so the app cannot tell which of your keys belong to it. Use Advanced → Files to lock it.',
+      reason: 'This tag hides its serial number, so the app cannot tell which of your keys belong to it. Use the expert tools of the Link file on the chip to lock it.',
     };
   }
   if (!app.vault?.unlocked) return { kind: 'unlock', keyNo: n };

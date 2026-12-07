@@ -363,7 +363,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
         <span class="text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }} tags</span>
         <button class="btn btn-ghost btn-sm ml-auto" @click="startAdd()"><Plus :size="13" /> Add a key by hand (advanced)…</button>
       </div>
-      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" text="A tag appears here when you protect it with your own keys (“Protect with keys” on Home)." />
+      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" text="A tag appears here when you protect it with your own keys (click a key on the chip, then “Protect with new keys”)." />
       <div class="space-y-4">
         <section v-for="e in filtered" :key="e.uid" class="card">
           <div class="card-header">

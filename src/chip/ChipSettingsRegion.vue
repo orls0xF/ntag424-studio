@@ -1,0 +1,67 @@
+<script setup lang="ts">
+// CHIP SETTINGS: Random ID, LRP mode and the failed-try counter. Only Random ID
+// can be seen from outside; LRP is known to be off once any key was accepted;
+// the failed-try counter cannot be read back. Changing any of them needs the
+// master key.
+import { computed } from 'vue';
+import { Lock } from '@lucide/vue';
+import Explain from '../components/Explain.vue';
+import Region from './Region.vue';
+import { present, summary } from './chipState';
+
+const rows = computed(() => [
+  {
+    id: 'rid',
+    label: 'Random ID',
+    value: !present.value || !summary.identified ? '–' : summary.uidRandom ? 'On' : 'Off',
+    tone: summary.uidRandom ? 'warn' : '',
+    term: 'random UID' as const,
+    text: undefined as string | undefined,
+  },
+  {
+    id: 'lrp',
+    label: 'LRP mode',
+    value: !present.value ? '–' : summary.aesConfirmed ? 'Off' : 'Not known',
+    tone: '',
+    term: undefined,
+    text: 'Another way for the tag to encrypt. Once on it can never be turned off, and this app (like most) only works with the usual AES mode. It is known to be off once any key was accepted.',
+  },
+  {
+    id: 'ctr',
+    label: 'Failed-try limit',
+    value: !present.value ? '–' : 'Hidden',
+    tone: '',
+    term: 'wrong try' as const,
+    text: undefined,
+  },
+]);
+</script>
+
+<template>
+  <Region caption="Chip settings" part="settings">
+    <dl class="space-y-1.5 text-[12.5px]">
+      <div v-for="r in rows" :key="r.id" class="flex items-center justify-between gap-2">
+        <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain :term="r.term" :title="r.term ? undefined : r.label" :text="r.text">{{ r.label }}</Explain></dt>
+        <dd class="font-semibold" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'Off' ? 'text-fg' : 'text-subtle'">{{ r.value }}</dd>
+      </div>
+    </dl>
+    <p class="needs cx-dimmable" data-opens="0" data-trace="settings:change" style="--hit-color: var(--key-0)">
+      <Lock :size="11" :stroke-width="2.6" /> Needs the master key
+    </p>
+  </Region>
+</template>
+
+<style scoped>
+.needs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--key-0-ink);
+  background: color-mix(in srgb, var(--key-0) 12%, transparent);
+}
+</style>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./chip/chip.css";
 
 /* Class-based dark mode: <html class="dark">. Dark is the default. */
 @custom-variant dark (&:where(.dark, .dark *));

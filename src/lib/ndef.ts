@@ -2,8 +2,8 @@
 // T4T NDEF file layout (2-byte NLEN + message). Used for previews in the UI and
 // by the browser demo mock; the Rust core encodes what is actually written.
 
-import type { NdefRecordInput } from './types';
-import { hexToBytes, isHex, utf8Bytes } from './hex';
+import type { NdefInfo, NdefRecord, NdefRecordInput } from './types';
+import { bytesToAscii, bytesToHex, hexToBytes, isHex, utf8Bytes } from './hex';
 
 /** NFC Forum URI RTD identifier codes (index = code). */
 export const URI_PREFIXES = [
@@ -122,4 +122,28 @@ export function encodeNdefFile(records: NdefRecordInput[]): Uint8Array {
     o += p.length;
   }
   return t4tFile(msg);
+}
+
+/**
+ * Decodes a T4T NDEF file image (2-byte NLEN + message, possibly followed by
+ * unused bytes) into the same shape as `ndef_read` returns. Used to show a link
+ * file read with `file_read` (for example inside a session, where it keeps the
+ * per-tap codes as placeholders) and by the browser demo.
+ */
+export function ndefInfoFromFile(image: Uint8Array): NdefInfo {
+  const nlen = image.length >= 2 ? (image[0] << 8) | image[1] : 0;
+  const msg = image.slice(2, 2 + nlen);
+  const records: NdefRecord[] = parseNdef(msg).map((r) => {
+    const type = bytesToAscii(r.type);
+    let uri: string | null = null;
+    let text: string | null = null;
+    if (r.tnf === 1 && type === 'U' && r.payload.length) {
+      uri = (URI_PREFIXES[r.payload[0]] ?? '') + new TextDecoder().decode(r.payload.slice(1));
+    } else if (r.tnf === 1 && type === 'T' && r.payload.length) {
+      const langLen = r.payload[0] & 0x3f;
+      text = new TextDecoder().decode(r.payload.slice(1 + langLen));
+    }
+    return { tnf: r.tnf, typeHex: bytesToHex(r.type), payloadHex: bytesToHex(r.payload), uri, text };
+  });
+  return { nlen, fileHex: bytesToHex(image.slice(0, 2 + nlen)), records };
 }
