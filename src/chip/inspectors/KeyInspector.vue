@@ -191,7 +191,7 @@ function replace() {
   background:
     radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--kc) 18%, transparent), transparent 70%),
     var(--c-surface-2);
-  transition: box-shadow 0.3s, border-color 0.3s;
+  transition: border-color 0.3s;
 }
 .glyph-well.open {
   border-color: color-mix(in srgb, var(--kc) 60%, transparent);

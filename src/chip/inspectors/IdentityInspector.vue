@@ -351,7 +351,6 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
   inset: -10%;
   z-index: -2;
   background: conic-gradient(from 0deg, #ffd6f5, #c8f7ff, #fff6c2, #d9c6ff, #b9ffe1, #ffd6f5);
-  animation: holo-spin 9s linear infinite;
 }
 .holo::after {
   content: '';
@@ -360,9 +359,7 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
   z-index: -1;
   border-radius: 50%;
   box-shadow: 0 0 0 3px rgb(255 255 255 / 0.35) inset;
-  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.75) 48%, transparent 62%);
-  background-size: 260% 100%;
-  animation: holo-sheen 3.4s ease-in-out infinite;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.45) 48%, transparent 62%);
 }
 .holo-text {
   font-size: 8.5px;
@@ -370,26 +367,6 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
   line-height: 1.05;
   letter-spacing: 0.08em;
   text-align: center;
-}
-@keyframes holo-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes holo-sheen {
-  0% {
-    background-position: 130% 0;
-  }
-  60%,
-  100% {
-    background-position: -120% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .holo::before,
-  .holo::after {
-    animation: none;
-  }
 }
 
 .pt {

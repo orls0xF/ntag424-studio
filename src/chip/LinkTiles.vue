@@ -21,7 +21,6 @@ const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-re
 
 /** Displayed value of each code (scrambles towards the real value). */
 const shown = ref<string[]>(props.parts.map((p) => (p.kind === 'code' ? p.value : '')));
-const flash = ref(0);
 let timer: ReturnType<typeof setInterval> | null = null;
 
 watch(
@@ -33,7 +32,6 @@ watch(
       shown.value = target;
       return;
     }
-    flash.value += 1;
     let step = 0;
     if (timer) clearInterval(timer);
     timer = setInterval(() => {
@@ -64,7 +62,6 @@ function chunks(v: string): string[] {
       <span v-if="p.kind === 'text'" class="txt">{{ p.value }}</span>
       <span
         v-else
-        :key="`${i}-${flash}`"
         class="tile cx-dimmable"
         :class="{ tpl: template }"
         :style="p.key !== null ? { '--tc': keyColor(p.key), '--ti': keyInk(p.key), '--hit-color': keyColor(p.key) } : undefined"
@@ -118,7 +115,6 @@ function chunks(v: string): string[] {
   color: var(--ti);
   background: color-mix(in srgb, var(--tc) 14%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 40%, transparent);
-  animation: tile-in 0.5s ease-out;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -155,15 +151,5 @@ function chunks(v: string): string[] {
   width: 7px;
   height: 7px;
   border-radius: 99px;
-}
-@keyframes tile-in {
-  0% {
-    box-shadow: inset 0 0 0 1px var(--tc), 0 0 12px 2px color-mix(in srgb, var(--tc) 60%, transparent);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tile {
-    animation: none;
-  }
 }
 </style>

@@ -5,8 +5,8 @@
 //
 // Content states (FileView.contentState, see chipState.ts):
 //   open    free, or opened with the unlocked key: text by default, hex on request
-//   locked  frosted glass with a big padlock: "Read needs Key 2 or Key 3"; when the
-//           key is unlocked the padlock opens and the frost clears
+//   locked  an opaque hatched plate with a big padlock: "Read needs Key 2 or Key 3"; when the
+//           key is unlocked the padlock opens and the plate fades out
 //   never   nobody can ever read it
 //   sealed  (FileView.sealed) rules and content can never change: brushed metal,
 //           rivets and a "Locked forever" plate; the content stays visible when readable
@@ -35,7 +35,7 @@ const readCond = computed(() => (view.value.readConds ? effectiveCond(view.value
 const readColor = computed(() => (readCond.value === null ? 'var(--c-subtle)' : accessColor(readCond.value)));
 /** The keys that can read it, each in its own colour ("Key 2 or Key 3"). */
 const readKeys = computed(() => (view.value.readConds ? keysOf(view.value.readConds) : []));
-/** No data to show: no tag, or no reader. Static placeholder (the shimmer is only for reading). */
+/** No data to show: no tag, or no reader. Dimmer placeholder than while reading. */
 const idle = computed(() => !summary.loading && !app.swapping);
 const fill = computed(() => {
   const { used, size } = view.value;
@@ -50,7 +50,7 @@ function setMode(m: 'text' | 'hex') {
 
 <template>
   <article
-    class="drawer"
+    class="drawer cx-contain"
     :class="{ selected, sealed: view.sealed, absent: view.contentState === 'absent', tight: compact }"
     role="button"
     tabindex="0"
@@ -82,7 +82,7 @@ function setMode(m: 'text' | 'hex') {
     <!-- Content -->
     <div class="content" :class="[`st-${view.contentState}`, { compact }]">
       <Transition name="frost" mode="out-in">
-        <!-- Locked: frosted glass -->
+        <!-- Locked: an opaque plate (the content is not rendered) -->
         <div
           v-if="view.contentState === 'locked'"
           key="locked"
@@ -91,8 +91,7 @@ function setMode(m: 'text' | 'hex') {
           :data-opens="opensAttr(view.readConds)"
           :data-trace="`file:${fileNo}:content`"
         >
-          <div class="fake" aria-hidden="true"><span /><span /><span /></div>
-          <div class="frost-msg">
+          <div class="frost-msg cx-locked">
             <span class="padlock">
               <Lock :size="19" :stroke-width="2.2" class="pl-closed" /><LockOpen :size="19" :stroke-width="2.2" class="pl-open" />
               <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
@@ -138,7 +137,7 @@ function setMode(m: 'text' | 'hex') {
     <!-- Fill bar, how the content was opened, text / hex -->
     <footer class="mt-1.5 flex items-center gap-3">
       <div class="bar" role="img" :aria-label="fill === null ? 'Space used: not known' : `${view.used} of ${view.size} bytes used`">
-        <div class="bar-fill" :style="{ width: (fill ?? 0) + '%' }" />
+        <div class="bar-fill" :style="{ transform: `scaleX(${(fill ?? 0) / 100})` }" />
       </div>
       <span class="shrink-0 text-[11px] tabular-nums text-subtle">
         <template v-if="view.used !== null">{{ view.used }} / {{ view.size }} bytes</template>
@@ -170,7 +169,7 @@ function setMode(m: 'text' | 'hex') {
   background: linear-gradient(180deg, color-mix(in srgb, var(--drawer-bg) 92%, white 8%), var(--drawer-bg));
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 6px 16px -10px rgb(0 0 0 / 0.5);
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.2s, transform 0.2s;
+  transition: border-color 0.15s;
   outline: none;
 }
 .drawer.tight {
@@ -361,29 +360,12 @@ function setMode(m: 'text' | 'hex') {
   font-size: 12.5px;
 }
 
-/* Frosted glass over hidden content */
+/* Locked content: an opaque plate (see .cx-locked) */
 .frost {
   position: relative;
   min-height: 48px;
   height: 100%;
 }
-.fake {
-  position: absolute;
-  inset: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  filter: blur(5px);
-  opacity: 0.8;
-}
-.fake span {
-  height: 8px;
-  border-radius: 4px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 55%, transparent), color-mix(in srgb, var(--c-fg) 25%, transparent));
-}
-.fake span:nth-child(1) { width: 82%; }
-.fake span:nth-child(2) { width: 64%; }
-.fake span:nth-child(3) { width: 74%; }
 .frost-msg {
   position: relative;
   display: flex;
@@ -391,10 +373,6 @@ function setMode(m: 'text' | 'hex') {
   gap: 12px;
   min-height: 48px;
   padding: 6px 12px;
-  background: var(--frost);
-  backdrop-filter: blur(6px) saturate(1.2);
-  -webkit-backdrop-filter: blur(6px) saturate(1.2);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 .padlock {
   position: relative;
@@ -426,7 +404,7 @@ function setMode(m: 'text' | 'hex') {
   box-shadow: 0 0 0 1.5px var(--drawer-bg);
 }
 
-/* Unlock: the padlock opens and lifts, then the frost clears */
+/* Unlock: the padlock opens and lifts, then the plate fades out (opacity only) */
 .pl-open {
   display: none;
 }
@@ -437,21 +415,19 @@ function setMode(m: 'text' | 'hex') {
   display: none;
 }
 .frost-leave-active {
-  transition: opacity 0.45s ease 0.2s, filter 0.45s ease 0.2s;
+  transition: opacity 0.3s ease 0.2s;
 }
 .frost-leave-active .padlock {
   animation: padlock-open 0.6s ease-in 0.1s forwards;
 }
 .frost-leave-to {
   opacity: 0;
-  filter: blur(6px);
 }
 .frost-enter-active {
-  transition: opacity 0.35s ease, filter 0.35s ease;
+  transition: opacity 0.2s ease;
 }
 .frost-enter-from {
   opacity: 0;
-  filter: blur(4px);
 }
 
 .skeleton {
@@ -463,16 +439,10 @@ function setMode(m: 'text' | 'hex') {
 .skeleton span {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(90deg, var(--region-border), var(--region-border-hover), var(--region-border));
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--region-border-hover);
 }
 .skeleton span:first-child { width: 70%; }
 .skeleton span:last-child { width: 45%; }
-.absent .skeleton span,
-.skeleton.still span {
-  animation: none;
-}
 .absent .skeleton,
 .skeleton.still {
   opacity: 0.35;
@@ -490,7 +460,8 @@ function setMode(m: 'text' | 'hex') {
   height: 100%;
   border-radius: 99px;
   background: color-mix(in srgb, var(--c-fg) 38%, transparent);
-  transition: width 0.6s ease;
+  transform-origin: left center;
+  transition: transform 0.4s ease;
 }
 
 @keyframes padlock-open {
@@ -502,9 +473,6 @@ function setMode(m: 'text' | 'hex') {
   0% { transform: scale(1.6) rotate(-12deg); }
   100% { transform: none; }
 }
-@keyframes shimmer {
-  to { background-position: -200% 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .frost-leave-active,
   .frost-enter-active,
@@ -512,8 +480,7 @@ function setMode(m: 'text' | 'hex') {
     transition: none;
   }
   .frost-leave-active .padlock,
-  .unlock-anim,
-  .skeleton span {
+  .unlock-anim {
     animation: none;
   }
 }

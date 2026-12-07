@@ -2,7 +2,7 @@
 // File inspector: everything about one file of the chip, in plain words.
 //   About          what the file is for, how full it is, how it travels over the air,
 //                  and a "Locked forever" plate when nothing about it can change
-//   What is inside   the content (text / hex with offsets), or frosted glass with the
+//   What is inside   the content (text / hex with offsets), or a locked plate with the
 //                  Unlock control preset to the key that grants reading (files/FileContentView.vue)
 //   Secure link    file 2 with the secure link on: the p= / c= codes and the key that
 //                  makes each, the tap counter, "Test it now" (files/SecureLinkPanel.vue)
@@ -127,7 +127,7 @@ async function turnOff(phrase: string | null) {
       <p class="text-[12.5px] leading-relaxed text-muted">{{ ABOUT[fileNo] }}</p>
       <div class="mt-3 flex items-center gap-3">
         <div class="bar" role="img" :aria-label="fill === null ? 'Space used: not known' : `${view.used} of ${view.size} bytes used`">
-          <div class="bar-fill" :style="{ width: (fill ?? 0) + '%' }" />
+          <div class="bar-fill" :style="{ transform: `scaleX(${(fill ?? 0) / 100})` }" />
         </div>
         <span class="shrink-0 text-[11.5px] tabular-nums text-subtle">
           <template v-if="view.used !== null">{{ view.used }} of {{ view.size }} bytes used</template>
@@ -321,7 +321,8 @@ async function turnOff(phrase: string | null) {
   height: 100%;
   border-radius: 99px;
   background: color-mix(in srgb, var(--c-fg) 38%, transparent);
-  transition: width 0.6s ease;
+  transform-origin: left center;
+  transition: transform 0.4s ease;
 }
 .raw-link {
   display: inline-flex;

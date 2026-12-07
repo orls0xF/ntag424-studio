@@ -252,12 +252,12 @@ chip drawing (`ChipCanvas.vue`) and an inspector panel at the right
 (`DrawerHost.vue`). Keyboard: Escape closes the drawer, else the dialog (not
 while it talks to the tag), else the selection; `L` command log; `V` Your keys.
 
-- **Drawing**: PCB board, NFC antenna (`AntennaCoil.vue`: glows while a tag is
-  present, a pulse runs along the turns on every `apdu-log` command), the die
+- **Drawing**: PCB board, NFC antenna (`AntennaCoil.vue`: brighter while a tag is
+  present, the turns flash once on every `apdu-log` command), the die
   with gold contacts and its regions: Identity (etched UID, holographic
   "Genuine NXP" after the originality check), Tap counter (`Odometer.vue`),
   Memory (`FileDrawer.vue` × 3: name, purpose, the four permission badges
-  `PermissionBadge.vue`, content text / hex, frosted glass when reading needs a
+  `PermissionBadge.vue`, content text / hex, a locked plate when reading needs a
   key that is not unlocked, sealed metal "Locked forever", fill bar; the secure
   link split into p= / c= tiles `LinkTiles.vue`), Keys (`KeyRing.vue`: factory /
   yours / not checked, the unlocked key in the keyhole), Chip settings.
@@ -268,8 +268,20 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   (fill) and `--key-N-ink` (text) for both themes. Motion respects
   `prefers-reduced-motion`.
 - **Traces** (`TraceLayer.vue`): pointing at a key draws PCB-like traces to every
-  element with `data-opens~="N"` (badges, frosted content, actions in the
+  element with `data-opens~="N"` (badges, locked content, actions in the
   inspector) and dims the rest (`.cx-dimmable`).
+- **Performance** (the macOS window is WKWebView, much slower than Chrome with
+  effects): no `filter`, `backdrop-filter`, `drop-shadow` or SVG filters on the
+  chip screen (glows are a second, wider, faint stroke; locked content is an
+  opaque hatched plate `.cx-locked`, the real content is not rendered under
+  it); no infinite animations except the loading spinner (`.spin`); dimming is
+  opacity only, switched by one `data-tracing` attribute on the screen root, no
+  per-element transitions; regions and drawers use `contain: layout paint`
+  (`.cx-contain`); animate only `transform` / `opacity`. The traces wait ~60 ms
+  of hover intent, read every rect in one animation frame before writing, and
+  cache rects until a resize, a scroll, a tag change or a DOM change in the
+  chip screen (`MutationObserver`; decorations marked `data-no-layout` do not
+  count).
 - **State** (`chipState.ts`) sits on `src/state/summary.ts`, which does all the
   reading: tag info, GetFileSettings of files 1–3, file 2 like a phone, files 1
   and 3 when free or opened by the unlocked key, the tap counter when it can be
@@ -284,7 +296,7 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   IdentityInspector, CounterInspector, SettingsInspector; nothing selected shows
   `ChipGuide.vue`.
   - Files (`files/`): the four rules in words (`rules.ts`, `FileRules.vue`),
-    the content with frosted glass and an inline unlock (`FileContentView.vue`),
+    the content behind a locked plate with an inline unlock (`FileContentView.vue`),
     the secure link with "Test it now" (`SecureLinkPanel.vue`), and inline
     editors for content (`ContentEditor.vue`) and rules (`RulesEditor.vue` +
     `AccessPicker.vue`, before/after preview, `LOCK FOREVER` / `FREE CHANGE`).

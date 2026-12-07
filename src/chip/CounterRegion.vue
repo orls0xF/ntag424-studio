@@ -38,7 +38,7 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
         :style="needKey !== null ? { '--hit-color': keyColor(needKey) } : undefined"
       >
         <Odometer :value="state === 'shown' ? summary.counter : null" />
-        <div v-if="state === 'locked' && needKey !== null" class="lock-veil" :style="{ color: keyInk(needKey) }">
+        <div v-if="state === 'locked' && needKey !== null" class="lock-veil cx-locked" :style="{ color: keyInk(needKey) }">
           <Lock :size="15" :stroke-width="2.4" /> {{ keyShort(needKey) }}
         </div>
       </div>
@@ -65,8 +65,5 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
   border-radius: 10px;
   font-size: 13px;
   font-weight: 700;
-  background: var(--frost);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
 }
 </style>

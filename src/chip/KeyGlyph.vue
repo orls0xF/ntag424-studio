@@ -3,14 +3,14 @@
 //   state 'custom'   your own key: solid, filled
 //   state 'factory'  still the factory key: dashed outline, light fill
 //   state 'unknown'  never checked: grey body, "?" in the bow, the bow ring in the key's colour
-//   state 'checking' being checked: pulses
+//   state 'checking' being checked: faded
 // The hole at the top of the bow is where the ring passes.
 //
 // Props
 //   keyNo:   0..4
 //   state:   KeysState
 //   height?: number   pixels (width follows, ratio 40:100; default 72)
-//   glow?:   boolean  glowing (the unlocked key)
+//   glow?:   boolean  glowing (the hovered key): a wide faint outline, no filter
 //   ghost?:  boolean  only a faint outline (the key is in the keyhole)
 //   lying?:  boolean  the key is drawn rotated -90° (bow on the left): the label is turned back upright
 import { computed } from 'vue';
@@ -49,6 +49,8 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
       </linearGradient>
     </defs>
     <g class="key-body">
+      <!-- Glow: always in the DOM (toggled by a class, so hovering adds no nodes). -->
+      <path :d="BODY" fill-rule="evenodd" class="key-halo" />
       <path :d="BODY" fill-rule="evenodd" class="key-fill" />
       <path v-if="state === 'custom' && !ghost" :d="BODY" fill-rule="evenodd" :fill="`url(#${gid})`" />
       <path :d="BODY" fill-rule="evenodd" class="key-stroke" />
@@ -105,10 +107,17 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
   stroke-width: 2;
 }
 .is-checking .key-body {
-  animation: key-check 1s ease-in-out infinite;
+  opacity: 0.55;
 }
-.is-glow .key-body {
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--kc) 85%, transparent)) drop-shadow(0 0 14px color-mix(in srgb, var(--kc) 45%, transparent));
+.key-halo {
+  fill: none;
+  stroke: var(--kc);
+  stroke-width: 6;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+.is-glow .key-halo {
+  opacity: 0.35;
 }
 .is-ghost .key-fill {
   fill: transparent;
@@ -120,10 +129,5 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
 .is-ghost .key-num,
 .is-ghost .key-inner {
   opacity: 0.35;
-}
-@keyframes key-check {
-  50% {
-    opacity: 0.45;
-  }
 }
 </style>

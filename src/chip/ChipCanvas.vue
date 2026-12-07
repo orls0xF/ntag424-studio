@@ -123,11 +123,10 @@ const INSET = computed(() => (compact.value ? 32 : 44));
     linear-gradient(90deg, var(--die-grid) 1px, transparent 1px) 0 0 / 18px 18px,
     linear-gradient(160deg, var(--die-top), var(--die-bottom));
   box-shadow: var(--die-shadow, 0 30px 60px -30px rgb(0 0 0 / 0.55)), 0 0 0 1px rgb(255 255 255 / 0.02) inset, 0 1px 0 rgb(255 255 255 / 0.05) inset;
-  transition: filter 0.5s ease, opacity 0.5s ease;
+  transition: opacity 0.3s ease;
 }
 .die.off {
-  filter: grayscale(1);
-  opacity: 0.4;
+  opacity: 0.35;
   pointer-events: none;
 }
 .pads {
@@ -246,10 +245,9 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   text-align: center;
   padding: 26px 34px;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--c-surface) 88%, transparent);
+  background: var(--c-surface);
   border: 1px solid var(--c-border);
   box-shadow: var(--shadow-pop);
-  backdrop-filter: blur(6px);
 }
 .icon {
   display: flex;
@@ -273,24 +271,17 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   inset: 0;
   border-radius: 99px;
   border: 2px solid var(--coil-hi);
-  opacity: 0;
-  animation: field 2.4s ease-out infinite;
+  opacity: 0.8;
+  transform: scale(0.35);
 }
+/* Static field rings (no running animation) */
 .field span:nth-child(2) {
-  animation-delay: 0.8s;
+  opacity: 0.5;
+  transform: scale(0.68);
 }
 .field span:nth-child(3) {
-  animation-delay: 1.6s;
-}
-@keyframes field {
-  0% {
-    transform: scale(0.3);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1.15);
-    opacity: 0;
-  }
+  opacity: 0.25;
+  transform: scale(1);
 }
 .fade-enter-active,
 .fade-leave-active {
@@ -312,13 +303,6 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   .row-top {
     grid-template-columns: minmax(0, 1fr) 236px;
     gap: 18px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .field span {
-    animation: none;
-    opacity: 0.4;
-    transform: scale(0.8);
   }
 }
 </style>
