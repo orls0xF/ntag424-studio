@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // Keys: the five application keys with version, vault status, usage in the
 // file settings, an authentication test, and the change-key wizard.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { CircleCheck, CircleX, CreditCard, KeyRound, LoaderCircle, RefreshCw, Replace, ShieldQuestion } from '@lucide/vue';
 import * as api from '../lib/api';
 import type { KeyRef } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
-import { app, cardReady, loadFileSettings, run, tagVaultEntry } from '../state/app';
+import { app, cardReady, loadFileSettings, refreshVault, run, tagUid, tagVaultEntry } from '../state/app';
+import { toast } from '../state/toasts';
 import EmptyState from '../components/EmptyState.vue';
 import KeyRefPicker from '../components/KeyRefPicker.vue';
 import Modal from '../components/Modal.vue';
@@ -88,13 +89,43 @@ async function runTest() {
   testing.value = true;
   try {
     const key = testKey.value;
-    const s = await run(() => api.auth(testSlot.value, key), { context: `Auth test key ${testSlot.value}` });
-    testResults.value[testSlot.value] = { ok: !!s, at: new Date().toLocaleTimeString('en-GB') };
-    if (s) testOpen.value = false;
+    const slot = testSlot.value;
+    const s = await run(() => api.auth(slot, key), { context: `Auth test key ${slot}` });
+    testResults.value[slot] = { ok: !!s, at: new Date().toLocaleTimeString('en-GB') };
+    if (s) {
+      testOpen.value = false;
+      await promoteIfProven(slot, key);
+    }
   } finally {
     testing.value = false;
   }
 }
+
+/**
+ * A vault record that is not active (e.g. the pending key of a failed key
+ * change) just authenticated on this tag, so it is the key on the tag: mark
+ * it active in the vault.
+ */
+async function promoteIfProven(slot: number, key: KeyRef) {
+  if (key.kind !== 'vault' || !key.id || key.uid !== tagUid.value) return;
+  const rec = app.vaultEntries.find((e) => e.uid === key.uid)?.keys.find((k) => k.id === key.id && k.keyNo === slot);
+  if (!rec || rec.status === 'active') return;
+  const id = key.id;
+  const entry = await run(() => api.vaultSetKeyStatus(key.uid, slot, id, 'active'), { context: 'Vault', noSessionSync: true });
+  if (entry) {
+    toast('ok', `Key ${slot} marked active in the vault`, `The ${rec.status} record authenticated on this tag, so it is the key the tag holds.`);
+    await refreshVault();
+  }
+}
+
+// This view is kept alive: drop results that belong to a previous tag.
+watch(
+  () => app.cardGeneration,
+  () => {
+    versions.value = [null, null, null, null, null];
+    testResults.value = [null, null, null, null, null];
+  },
+);
 
 // ---- Change key
 const wizardOpen = ref(false);

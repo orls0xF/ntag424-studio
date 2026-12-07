@@ -81,7 +81,8 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
         asciiEncoding: true,
         metaRead,
         fileRead,
-        ctrRet: input.ctrRetKey,
+        // Datasheet Table 71: CtrRet must be Never while SDMReadCtr is disabled.
+        ctrRet: picc || ctr ? input.ctrRetKey : NEVER,
         uidOffset: !picc && uid ? off(uid) : null,
         readCtrOffset: !picc && ctr ? off(ctr) : null,
         piccDataOffset: picc ? off(picc) : null,
@@ -103,14 +104,16 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
   if (input.access.write === FREE) warnings.push('Write access is free: anyone can overwrite the NDEF message.');
   if (input.access.change === NEVER) warnings.push('Change access Never makes these settings permanent.');
   if (input.commMode !== 'plain') warnings.push('Comm mode must be Plain for phones to read the NDEF file.');
+  if (sdm && !picc && !ctr && input.ctrRetKey !== NEVER)
+    warnings.push('No counter in the template ({PICC} or {CTR}): SDMReadCtr stays disabled, so SDMCtrRet is set to Never (F) as the tag requires.');
 
-  const offsets: SunTemplate['offsets'] = [{ name: 'URI text', offset: textStart, length: file.length - textStart }];
+  const offsets: SunTemplate['offsets'] = [{ name: 'URIText', offset: textStart, length: file.length - textStart }];
   if (sdm?.piccDataOffset != null) offsets.push({ name: 'PICCData', offset: sdm.piccDataOffset, length: 32 });
   if (sdm?.uidOffset != null) offsets.push({ name: 'UID', offset: sdm.uidOffset, length: 14 });
-  if (sdm?.readCtrOffset != null && sdm.readCtrOffset !== 0xffffff) offsets.push({ name: 'ReadCtr', offset: sdm.readCtrOffset, length: 6 });
-  if (sdm?.encOffset != null) offsets.push({ name: 'ENCFileData', offset: sdm.encOffset, length: sdm.encLength ?? 0 });
+  if (sdm?.readCtrOffset != null && sdm.readCtrOffset !== 0xffffff) offsets.push({ name: 'SDMReadCtr', offset: sdm.readCtrOffset, length: 6 });
+  if (sdm?.encOffset != null) offsets.push({ name: 'SDMENCFileData', offset: sdm.encOffset, length: sdm.encLength ?? 0 });
   if (sdm?.macInputOffset != null && sdm.macOffset != null)
-    offsets.push({ name: 'MAC input', offset: sdm.macInputOffset, length: sdm.macOffset - sdm.macInputOffset });
+    offsets.push({ name: 'SDMMACInput', offset: sdm.macInputOffset, length: sdm.macOffset - sdm.macInputOffset });
   if (sdm?.macOffset != null) offsets.push({ name: 'SDMMAC', offset: sdm.macOffset, length: 16 });
 
   return {

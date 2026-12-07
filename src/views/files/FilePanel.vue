@@ -9,7 +9,8 @@ import { CONFIRM } from '../../lib/api';
 import type { CommMode, FileData, FileSettingsInput } from '../../lib/types';
 import { app, loadFileSettings, run } from '../../state/app';
 import {
-  FREE, NEVER, accessLabel, commModeLabel, encodeChangeFileSettings, needsLockForever, sdmRanges, settingsToInput, type HexRange,
+  FREE, NEVER, accessLabel, commModeLabel, encodeChangeFileSettings, needsFreeChange, needsLockForever, sdmRanges, settingsPhrase, settingsToInput,
+  type HexRange,
 } from '../../lib/fileSettings';
 import { bytesToHex, hexLength, isHex, normalizeHex, utf8Bytes } from '../../lib/hex';
 import FileSettingsGrid from '../../components/FileSettingsGrid.vue';
@@ -54,7 +55,18 @@ const readLength = ref(0);
 const readMode = ref<ModeChoice>('auto');
 const reading = ref(false);
 const data = ref<FileData | null>(null);
+const readError = computed<string | null>(() => {
+  const o = readOffset.value as unknown;
+  const l = readLength.value as unknown;
+  if (typeof o !== 'number' || !Number.isInteger(o) || o < 0) return 'The offset must be a whole number, 0 or more.';
+  if (typeof l !== 'number' || !Number.isInteger(l) || l < 0) return 'The length must be a whole number, 0 or more (0 = to the end).';
+  const size = settings.value?.size;
+  if (size !== undefined && o >= size) return `The offset must be below the file size (${size} bytes).`;
+  if (size !== undefined && o + l > size) return `Offset ${o} + ${l} bytes exceeds the file size (${size} bytes).`;
+  return null;
+});
 async function readData() {
+  if (readError.value) return;
   reading.value = true;
   try {
     const d = await run(
@@ -91,6 +103,7 @@ const writeHex = computed<string | null>(() => {
 });
 const writeError = computed(() => {
   if (writeHex.value === null) return 'Invalid hex: use pairs of 0-9 / A-F.';
+  if (typeof writeOffset.value !== 'number' || !Number.isInteger(writeOffset.value)) return 'The offset must be a whole number.';
   const n = hexLength(writeHex.value);
   const size = settings.value?.size ?? 0;
   if (n && writeOffset.value + n > size) return `Offset ${writeOffset.value} + ${n} bytes exceeds the file size (${size}).`;
@@ -135,6 +148,8 @@ const before = computed(() => (settings.value ? settingsToInput(settings.value) 
 const encoded = computed(() => (draft.value ? encodeChangeFileSettings(draft.value) : null));
 const hasChanges = computed(() => !!encoded.value && !!before.value && encoded.value.hex !== encodeChangeFileSettings(before.value).hex);
 const lockForever = computed(() => !!draft.value && needsLockForever(draft.value));
+const freeChange = computed(() => !!draft.value && needsFreeChange(draft.value));
+const phraseNeeded = computed(() => (draft.value ? settingsPhrase(draft.value) : null));
 const changeKey = computed(() => settings.value?.access.change ?? 0);
 const applyOpen = ref(false);
 const applying = ref(false);
@@ -143,7 +158,7 @@ async function applySettings(phrase: string | null) {
   applying.value = true;
   try {
     const input = JSON.parse(JSON.stringify(draft.value)) as FileSettingsInput;
-    const fs = await run(() => api.fileChangeSettings(props.fileNo, input, lockForever.value ? phrase : null), {
+    const fs = await run(() => api.fileChangeSettings(props.fileNo, input, phraseNeeded.value ? phrase : null), {
       context: 'ChangeFileSettings',
       success: `File ${props.fileNo} settings changed`,
     });
@@ -151,6 +166,10 @@ async function applySettings(phrase: string | null) {
       app.fileSettings = { ...app.fileSettings, [props.fileNo]: fs };
       resetDraft();
       applyOpen.value = false;
+    } else {
+      // The tag may hold the new settings even when the call failed (e.g. the
+      // read-back after an accepted change): re-read instead of trusting the cache.
+      await loadFileSettings(props.fileNo, true);
     }
   } finally {
     applying.value = false;
@@ -207,12 +226,19 @@ async function applySettings(phrase: string | null) {
                 <option value="full">Full</option>
               </select>
             </div>
-            <button type="submit" class="btn btn-primary" :disabled="reading">
+            <button type="submit" class="btn btn-primary" :disabled="reading || !!readError">
               <LoaderCircle v-if="reading" :size="14" class="spin" /> Read
             </button>
           </form>
+          <p v-if="readError" class="field-error">{{ readError }}</p>
           <SessionGate v-if="readNeedsKey !== null" :key-no="readNeedsKey" what="Reading this file" />
-          <p v-if="fileNo === 2 && settings?.sdmEnabled" class="help mt-0">Reading from offset 0 triggers SDM mirroring and increments the read counter.</p>
+          <template v-if="fileNo === 2 && settings?.sdmEnabled">
+            <p v-if="app.session" class="banner banner-warn py-2 text-xs">
+              A session is active: the tag does not apply SDM mirroring inside a session, so this read returns the static template (zero
+              placeholders, no counter increment). End the session, or use Read NDEF on the Overview, to see mirrored data.
+            </p>
+            <p v-else class="help mt-0">Reading from offset 0 triggers SDM mirroring and increments the read counter.</p>
+          </template>
           <HexViewer v-if="data" :hex="data.data" :base-offset="data.offset" :ranges="readRanges" />
         </div>
       </section>
@@ -284,7 +310,8 @@ async function applySettings(phrase: string | null) {
       <div class="card-body space-y-4">
         <p v-if="settings.access.change === NEVER" class="banner banner-danger">These settings are locked forever (Change = Never). The tag will reject any change.</p>
         <template v-else>
-          <SessionGate :key-no="changeKey === FREE ? null : changeKey" what="ChangeFileSettings" />
+          <SessionGate v-if="changeKey !== FREE" :key-no="changeKey" what="ChangeFileSettings" />
+          <p v-else class="help mt-0">Change access is Free: ChangeFileSettings is sent in plain without a session.</p>
           <div class="grid grid-cols-1 gap-5 2xl:grid-cols-2">
             <FileSettingsEditor v-model="draft" :file-no="fileNo" :file-size="settings.size" />
             <div>
@@ -294,9 +321,10 @@ async function applySettings(phrase: string | null) {
           </div>
           <div class="flex items-center justify-end gap-3">
             <span v-if="lockForever" class="text-xs text-danger">Change = Never: requires typing {{ CONFIRM.lockForever }}</span>
+            <span v-else-if="freeChange" class="text-xs text-danger">Change = Free: requires typing {{ CONFIRM.freeChange }}</span>
             <button
               class="btn"
-              :class="lockForever ? 'btn-danger' : 'btn-primary'"
+              :class="phraseNeeded ? 'btn-danger' : 'btn-primary'"
               :disabled="!hasChanges || !!encoded?.errors.length"
               @click="applyOpen = true"
             >
@@ -323,8 +351,8 @@ async function applySettings(phrase: string | null) {
       v-if="draft"
       :open="applyOpen"
       :title="`Change settings of file ${fileNo}`"
-      :confirm-label="lockForever ? 'Lock forever' : 'Apply'"
-      :phrase="lockForever ? CONFIRM.lockForever : null"
+      :confirm-label="lockForever ? 'Lock forever' : freeChange ? 'Open Change access' : 'Apply'"
+      :phrase="phraseNeeded"
       :irreversible="lockForever"
       :busy="applying"
       size="lg"
@@ -335,6 +363,10 @@ async function applySettings(phrase: string | null) {
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
       <p v-if="lockForever" class="mt-3 font-medium text-danger">
         Change access becomes Never: after this, nobody (not even with {{ accessLabel(changeKey).toLowerCase() }}) can ever change the settings of file {{ fileNo }} again.
+      </p>
+      <p v-else-if="freeChange" class="mt-3 font-medium text-danger">
+        Change access becomes Free: anyone with a phone can then send ChangeFileSettings without a key, alter or disable SDM, or set Change to
+        Never and lock the settings of file {{ fileNo }} forever.
       </p>
       <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">Enabling or re-enabling SDM resets SDMReadCtr to 0.</p>
     </ConfirmDialog>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Picks a key reference: factory default (16 × 00), typed hex, or the active
-// key stored in the vault for a UID. Optionally allows "none" (e.g. reuse the
+// Picks a key reference: factory default (16 × 00), typed hex, or a key stored
+// in the vault for a UID (the current one, or any record: a pending key left by
+// a failed key change, a retired key). Optionally allows "none" (e.g. reuse the
 // current session). Typed key bytes stay in this component's local state.
 import { computed, ref, watch } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
@@ -27,11 +28,16 @@ const kind = ref<Kind>(props.noneLabel ? 'none' : 'default');
 const hex = ref('');
 const showHex = ref(false);
 const uid = ref<string>(tagUid.value ?? app.vaultEntries[0]?.uid ?? '');
+/** Vault record id; '' = the current record (active, else newest pending). */
+const recordId = ref('');
 
 if (model.value) {
   kind.value = model.value.kind;
   if (model.value.kind === 'hex') hex.value = model.value.hex;
-  if (model.value.kind === 'vault') uid.value = model.value.uid;
+  if (model.value.kind === 'vault') {
+    uid.value = model.value.uid;
+    recordId.value = model.value.id ?? '';
+  }
 }
 
 const vaultUnlocked = computed(() => !!app.vault?.unlocked);
@@ -43,10 +49,28 @@ const hexError = computed(() => {
   if (hexNorm.value.length !== 32) return `${hexNorm.value.length}/32 hex digits.`;
   return null;
 });
-const vaultHasKey = computed(() => {
+const slotRecords = computed(() => {
   const e = app.vaultEntries.find((x) => x.uid === uid.value);
-  return !!e?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active');
+  return (e?.keys ?? []).filter((k) => k.keyNo === props.keyNo).slice().reverse();
 });
+const vaultHasKey = computed(() => slotRecords.value.some((k) => k.status === 'active' || k.status === 'pending'));
+const vaultHint = computed(() => {
+  if (!uid.value) return '';
+  if (recordId.value) {
+    const r = slotRecords.value.find((k) => k.id === recordId.value);
+    return r ? `This ${r.status} record of key ${props.keyNo}.` : 'This record is no longer in the vault.';
+  }
+  return vaultHasKey.value ? `The active key ${props.keyNo} for this UID (else the newest pending one).` : `No active or pending key ${props.keyNo} for this UID in the vault.`;
+});
+const newerPending = computed(() => {
+  if (recordId.value) return false;
+  const newest = slotRecords.value[0];
+  return !!newest && newest.status === 'pending' && slotRecords.value.some((k) => k.status === 'active');
+});
+function fmtDate(iso: string) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+}
 
 watch(
   () => tagUid.value,
@@ -54,9 +78,12 @@ watch(
     if (u && !uid.value) uid.value = u;
   },
 );
+watch([uid, () => props.keyNo], () => {
+  if (recordId.value && !slotRecords.value.some((k) => k.id === recordId.value)) recordId.value = '';
+});
 
 watch(
-  [kind, hexNorm, uid, () => props.keyNo, vaultUnlocked],
+  [kind, hexNorm, uid, recordId, () => props.keyNo, vaultUnlocked],
   () => {
     switch (kind.value) {
       case 'none':
@@ -72,7 +99,10 @@ watch(
         valid.value = model.value !== null;
         break;
       case 'vault':
-        model.value = vaultUnlocked.value && /^[0-9A-F]{14}$/.test(uid.value) ? { kind: 'vault', uid: uid.value, keyNo: props.keyNo } : null;
+        model.value =
+          vaultUnlocked.value && /^[0-9A-F]{14}$/.test(uid.value)
+            ? { kind: 'vault', uid: uid.value, keyNo: props.keyNo, id: recordId.value || null }
+            : null;
         valid.value = model.value !== null;
         break;
     }
@@ -91,7 +121,7 @@ const kinds = computed(() => {
 <template>
   <div>
     <div class="mb-1 flex items-center justify-between gap-2">
-      <span class="label mb-0">{{ label }}</span>
+      <span :id="`${idPrefix}-label`" class="label mb-0">{{ label }}</span>
       <div class="seg" role="group" :aria-label="`${label} source`">
         <button v-for="k in kinds" :key="k.id" type="button" :aria-pressed="kind === k.id" @click="kind = k.id">{{ k.label }}</button>
       </div>
@@ -103,6 +133,7 @@ const kinds = computed(() => {
         <input
           :id="`${idPrefix}-hex`"
           v-model="hex"
+          :aria-labelledby="`${idPrefix}-label`"
           :type="showHex ? 'text' : 'password'"
           class="input mono pr-9"
           :class="{ invalid: !!hexError }"
@@ -119,12 +150,19 @@ const kinds = computed(() => {
     </div>
     <div v-else>
       <template v-if="vaultUnlocked">
-        <select :id="`${idPrefix}-uid`" v-model="uid" class="select mono">
-          <option v-if="!uidOptions.length" value="" disabled>No entries in the vault</option>
-          <option v-for="o in uidOptions" :key="o.uid" :value="o.uid">{{ o.uid }}{{ o.label ? ` · ${o.label}` : '' }}</option>
-        </select>
-        <p class="help" :class="{ 'text-warn!': uid && !vaultHasKey }">
-          {{ uid && !vaultHasKey ? `No active key ${keyNo} for this UID in the vault.` : `Active key ${keyNo} for this UID.` }}
+        <div class="grid grid-cols-[3fr_2fr] gap-2">
+          <select :id="`${idPrefix}-uid`" v-model="uid" class="select mono" :aria-label="`${label}: vault entry (UID)`">
+            <option v-if="!uidOptions.length" value="" disabled>No entries in the vault</option>
+            <option v-for="o in uidOptions" :key="o.uid" :value="o.uid">{{ o.uid }}{{ o.label ? ` · ${o.label}` : '' }}</option>
+          </select>
+          <select :id="`${idPrefix}-record`" v-model="recordId" class="select" :aria-label="`${label}: vault record`">
+            <option value="">Current key</option>
+            <option v-for="r in slotRecords" :key="r.id" :value="r.id">{{ r.status }} · v{{ r.version }} · {{ fmtDate(r.createdAt) }}</option>
+          </select>
+        </div>
+        <p class="help" :class="{ 'text-warn!': !!uid && !recordId && !vaultHasKey }">{{ vaultHint }}</p>
+        <p v-if="newerPending" class="help text-warn!">
+          A newer pending key exists for this slot (a key change may not have finished). If the current key fails, pick the pending record.
         </p>
       </template>
       <p v-else class="help mt-0">

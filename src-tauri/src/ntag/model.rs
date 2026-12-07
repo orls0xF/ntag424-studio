@@ -481,6 +481,15 @@ pub fn is_irreversible(input: &FileSettingsInput) -> bool {
     input.access.change == ACCESS_NEVER
 }
 
+/// True when applying `input` makes the Change access condition free (`E`).
+/// Anyone with a phone can then send ChangeFileSettings without
+/// authentication, alter or disable SDM, or set Change to `F` and lock the
+/// file settings forever. The command layer requires the `FREE CHANGE`
+/// confirmation.
+pub fn opens_change_access(input: &FileSettingsInput) -> bool {
+    input.access.change == ACCESS_FREE
+}
+
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------
@@ -532,8 +541,9 @@ impl Region {
     }
 }
 
-/// Validates SDM settings against the datasheet rules (Table 69 and §9.3):
-/// access conditions, presence of required offsets, 24-bit ranges,
+/// Validates SDM settings against the datasheet rules (Tables 69, 71 and §9.3):
+/// access conditions, the PARAMETER_ERROR combinations of SDMMetaRead and
+/// SDMCtrRet with the mirroring options, presence of required offsets, 24-bit ranges,
 /// `SDMMACInputOffset <= SDMENCOffset`, `SDMENCOffset + SDMENCLength <= SDMMACOffset`,
 /// `SDMMACInputOffset <= SDMMACOffset`, SDMENCLength a multiple of 32, no
 /// overlap between mirrors and, when `file_size` is known, everything inside
@@ -545,6 +555,23 @@ pub fn validate_sdm(s: &SdmSettings, file_size: Option<u32>) -> AppResult<()> {
     if !s.ascii_encoding {
         return Err(AppError::input(
             "The NTAG 424 DNA supports only ASCII encoding for SDM: enable ASCII encoding",
+        ));
+    }
+    // Table 71, PARAMETER_ERROR: the tag refuses these combinations, and the
+    // error would also end the authenticated session.
+    if s.meta_read != ACCESS_NEVER && !s.uid_mirror && !s.read_ctr_mirror {
+        return Err(AppError::input(
+            "SDMMetaRead must be Never (F) when neither UID nor SDMReadCtr mirroring is enabled",
+        ));
+    }
+    if s.meta_read == ACCESS_NEVER && s.uid_mirror {
+        return Err(AppError::input(
+            "UID mirroring needs SDMMetaRead set to Free (E, plain UID) or a key 0-4 (encrypted PICCData), not Never (F)",
+        ));
+    }
+    if s.ctr_ret != ACCESS_NEVER && !s.read_ctr_mirror {
+        return Err(AppError::input(
+            "SDMCtrRet must be Never (F) when SDMReadCtr is disabled",
         ));
     }
 
@@ -981,6 +1008,91 @@ mod tests {
         let mut i = base();
         i.sdm = None;
         assert!(encode_change_file_settings(&i).is_err());
+    }
+
+    /// Datasheet Table 71 (ChangeFileSettings, PARAMETER_ERROR 9Eh).
+    #[test]
+    fn table71_meta_read_and_ctr_ret_rules() {
+        let input = |s: SdmSettings| FileSettingsInput {
+            comm_mode: CommMode::Plain,
+            access: AccessRights {
+                read: 0xE,
+                write: 0,
+                read_write: 0,
+                change: 0,
+            },
+            sdm_enabled: true,
+            sdm: Some(s),
+        };
+        // MAC-only template: no UID, no counter.
+        let mac_only = SdmSettings {
+            uid_mirror: false,
+            read_ctr_mirror: false,
+            read_ctr_limit_enabled: false,
+            enc_file_data: false,
+            ascii_encoding: true,
+            meta_read: 0xF,
+            file_read: 2,
+            ctr_ret: 0xF,
+            uid_offset: None,
+            read_ctr_offset: None,
+            picc_data_offset: None,
+            mac_input_offset: Some(7),
+            enc_offset: None,
+            enc_length: None,
+            mac_offset: Some(30),
+            read_ctr_limit: None,
+        };
+        validate_file_settings_input(2, &input(mac_only.clone()), Some(256)).unwrap();
+
+        // SDMMetaRead != F while both UID and SDMReadCtr mirroring are disabled.
+        let s = SdmSettings {
+            meta_read: 1,
+            ..mac_only.clone()
+        };
+        let e = validate_file_settings_input(2, &input(s), Some(256)).unwrap_err();
+        assert_eq!(e.code(), "input");
+        assert!(e.to_string().contains("SDMMetaRead"));
+
+        // SDMMetaRead = F while enabling UID mirroring.
+        let s = SdmSettings {
+            uid_mirror: true,
+            ..mac_only.clone()
+        };
+        let e = validate_file_settings_input(2, &input(s), Some(256)).unwrap_err();
+        assert!(e.to_string().contains("UID mirroring"));
+
+        // SDMCtrRet != F while SDMReadCtr is disabled (UID-only, plain).
+        let s = SdmSettings {
+            uid_mirror: true,
+            meta_read: 0xE,
+            ctr_ret: 0xE,
+            uid_offset: Some(60),
+            ..mac_only.clone()
+        };
+        let e = validate_file_settings_input(2, &input(s.clone()), Some(256)).unwrap_err();
+        assert!(e.to_string().contains("SDMCtrRet"));
+        let s = SdmSettings { ctr_ret: 0xF, ..s };
+        validate_file_settings_input(2, &input(s), Some(256)).unwrap();
+    }
+
+    #[test]
+    fn free_change_access_is_dangerous() {
+        let mut i = FileSettingsInput {
+            comm_mode: CommMode::Plain,
+            access: AccessRights {
+                read: 0xE,
+                write: 0,
+                read_write: 0,
+                change: 0,
+            },
+            sdm_enabled: false,
+            sdm: None,
+        };
+        assert!(!opens_change_access(&i));
+        i.access.change = ACCESS_FREE;
+        assert!(opens_change_access(&i));
+        assert!(!is_irreversible(&i));
     }
 
     #[test]

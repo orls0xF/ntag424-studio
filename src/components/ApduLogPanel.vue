@@ -28,7 +28,7 @@ const filtered = computed<ApduLogEntry[]>(() => {
     if (dir.value !== 'all' && e.direction !== dir.value) return false;
     if (errorsOnly.value && (e.direction !== 'in' || isSuccessSw(e.sw) || isMoreFramesSw(e.sw))) return false;
     if (!qLabel) return true;
-    return e.hex.includes(q) || (e.label ?? '').toLowerCase().includes(qLabel);
+    return fullHex(e).includes(q) || (e.label ?? '').toLowerCase().includes(qLabel);
   });
 });
 
@@ -75,6 +75,13 @@ watch(
 
 const selected = computed(() => apduLog.value.find((e) => e.id === selectedId.value) ?? null);
 
+/** Response entries carry the data in `hex` and the status word in `sw`: show both. */
+function fullHex(e: ApduLogEntry): string {
+  return e.direction === 'in' && e.sw !== null ? e.hex + swHex(e.sw) : e.hex;
+}
+function duration(ms: number) {
+  return `${ms.toFixed(1)} ms`;
+}
 function time(ms: number) {
   const d = new Date(ms);
   return `${d.toLocaleTimeString('en-GB', { hour12: false })}.${String(d.getMilliseconds()).padStart(3, '0')}`;
@@ -86,7 +93,7 @@ function tone(e: ApduLogEntry) {
   return e.sw === null ? 'text-muted' : 'text-danger';
 }
 function line(e: ApduLogEntry) {
-  return `${time(e.timestampMs)} ${e.direction === 'out' ? '>>' : '<<'} ${spacedHex(e.hex)}${e.label ? `  [${e.label}]` : ''}`;
+  return `${time(e.timestampMs)} ${e.direction === 'out' ? '>>' : '<<'} ${spacedHex(fullHex(e))}${e.label ? `  [${e.label}]` : ''}`;
 }
 async function copyAll() {
   const text = filtered.value.map(line).join('\n');
@@ -169,30 +176,30 @@ function onListKey(e: KeyboardEvent) {
             <ArrowUpRight v-if="e.direction === 'out'" :size="13" class="shrink-0 text-accent" />
             <ArrowDownLeft v-else :size="13" class="shrink-0" :class="tone(e)" />
             <span class="w-44 shrink-0 truncate font-sans text-xs text-muted">{{ e.label ?? '' }}</span>
-            <span class="min-w-0 flex-1 truncate" :class="tone(e)">{{ spacedHex(e.hex) }}</span>
-            <span v-if="e.durationMs !== null" class="shrink-0 text-subtle">{{ e.durationMs }} ms</span>
+            <span class="min-w-0 flex-1 truncate" :class="tone(e)">{{ spacedHex(fullHex(e)) }}</span>
+            <span v-if="e.durationMs !== null" class="shrink-0 text-subtle">{{ duration(e.durationMs) }}</span>
           </div>
         </div>
       </div>
       <aside v-if="selected" class="w-[340px] shrink-0 overflow-y-auto border-l border-line p-3">
         <div class="mb-2 flex items-center justify-between">
           <span class="section-label">{{ selected.direction === 'out' ? 'Command' : 'Response' }} #{{ selected.id }}</span>
-          <CopyButton :value="selected.hex" label="Copy hex" />
+          <CopyButton :value="fullHex(selected)" label="Copy hex" />
         </div>
         <p v-if="selected.label" class="mb-2 font-medium">{{ selected.label }}</p>
-        <p class="hex rounded-lg bg-surface-2 p-2" :class="tone(selected)">{{ spacedHex(selected.hex) }}</p>
+        <p class="hex rounded-lg bg-surface-2 p-2" :class="tone(selected)">{{ spacedHex(fullHex(selected)) }}</p>
         <dl class="dl mt-3 text-xs">
           <dt>Time</dt>
           <dd class="mono">{{ time(selected.timestampMs) }}</dd>
           <dt>Length</dt>
-          <dd>{{ selected.hex.length / 2 }} bytes</dd>
+          <dd>{{ selected.hex.length / 2 }} bytes{{ selected.direction === 'in' && selected.sw !== null ? ' + 2-byte status word' : '' }}</dd>
           <template v-if="selected.sw !== null">
             <dt>Status</dt>
             <dd><span class="mono">{{ swHex(selected.sw) }}</span> {{ describeSw(selected.sw) ?? '' }}</dd>
           </template>
           <template v-if="selected.durationMs !== null">
             <dt>Duration</dt>
-            <dd>{{ selected.durationMs }} ms</dd>
+            <dd>{{ duration(selected.durationMs) }}</dd>
           </template>
         </dl>
       </aside>

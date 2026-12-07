@@ -39,7 +39,11 @@ export function errorTitle(code: AppError['code']): string {
   }
 }
 
-/** True when the error is likely due to the card having left the field. */
+/**
+ * True when the error is likely due to the tag having left the field. Matches
+ * the backend's reader messages ("No tag on the reader", "The connection to
+ * the tag was lost…", "The tag was reset", "…removed…", "…not responding…") and the demo mock's.
+ */
 export function isCardGone(err: AppError): boolean {
-  return err.code === 'reader' && /remov|no card|not present|absent/i.test(err.message);
+  return err.code === 'reader' && /no tag|no card|connection to the tag was lost|was reset|remov|not responding|moved away|not present|absent/i.test(err.message);
 }

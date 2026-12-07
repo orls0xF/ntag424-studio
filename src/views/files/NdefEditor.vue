@@ -9,6 +9,7 @@ import { encodeNdefFile } from '../../lib/ndef';
 import { bytesToHex } from '../../lib/hex';
 import { sdmRanges } from '../../lib/fileSettings';
 import { run } from '../../state/app';
+import { toast } from '../../state/toasts';
 import HexViewer from '../../components/HexViewer.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import CopyButton from '../../components/CopyButton.vue';
@@ -48,7 +49,9 @@ const sdmOverlap = computed(() => {
 async function readCurrent() {
   reading.value = true;
   try {
-    current.value = (await run(() => api.ndefRead(), { context: 'Read NDEF' })) ?? null;
+    const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
+    current.value = info ?? null;
+    if (info?.sessionDropped) toast('info', 'Session ended', 'The tag only mirrors SDM data outside a session, so the session was closed for this read.');
   } finally {
     reading.value = false;
   }

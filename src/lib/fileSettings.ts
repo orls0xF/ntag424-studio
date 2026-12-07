@@ -302,6 +302,22 @@ export function needsLockForever(input: FileSettingsInput): boolean {
   return input.access.change === NEVER;
 }
 
+/**
+ * True when applying `input` needs the `FREE CHANGE` phrase: with Change set to
+ * Free anyone with a phone can change the settings without a key, including
+ * locking them forever.
+ */
+export function needsFreeChange(input: FileSettingsInput): boolean {
+  return input.access.change === FREE;
+}
+
+/** The confirmation phrase `file_change_settings` needs for `input`, if any. */
+export function settingsPhrase(input: FileSettingsInput): string | null {
+  if (needsLockForever(input)) return 'LOCK FOREVER';
+  if (needsFreeChange(input)) return 'FREE CHANGE';
+  return null;
+}
+
 /** Sanity checks on SDM settings for a file of `fileSize` bytes. Returns warnings. */
 export function validateSdm(s: SdmSettings, fileSize: number): string[] {
   const w: string[] = [];
@@ -330,7 +346,11 @@ export function validateSdm(s: SdmSettings, fileSize: number): string[] {
   }
   if (p.encLength && s.encLength !== null && s.encLength % 32 !== 0) w.push('SDMENCLength must be a multiple of 32.');
   if (s.encFileData && !(s.uidMirror && s.readCtrMirror)) w.push('SDMENCFileData requires both UID and counter mirroring.');
-  if (s.metaRead === NEVER && (s.uidMirror || s.readCtrMirror)) w.push('UID/counter mirroring has no effect when MetaRead is Never.');
+  // Datasheet Table 71: the tag answers PARAMETER_ERROR (and the session ends).
+  if (s.metaRead !== NEVER && !s.uidMirror && !s.readCtrMirror) w.push('MetaRead must be Never when neither UID nor counter mirroring is enabled.');
+  if (s.metaRead === NEVER && s.uidMirror) w.push('UID mirroring needs MetaRead Free (plain UID) or a key (encrypted PICCData), not Never.');
+  if (s.metaRead === NEVER && !s.uidMirror && s.readCtrMirror) w.push('Counter mirroring has no effect when MetaRead is Never.');
+  if (s.ctrRet !== NEVER && !s.readCtrMirror) w.push('CtrRet must be Never when the read counter is disabled.');
   if (!s.asciiEncoding) w.push('Only ASCII encoding is supported by NTAG 424 DNA.');
   return w;
 }

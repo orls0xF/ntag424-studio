@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Configuration: failed-authentication counter (reversible) and the
 // irreversible Random ID and LRP switches in a "Danger zone".
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { CreditCard, Fingerprint, ShieldAlert, Shuffle, TriangleAlert } from '@lucide/vue';
 import * as api from '../lib/api';
 import { CONFIRM } from '../lib/api';
@@ -17,18 +17,21 @@ const fcLimit = ref(1000);
 const fcDecr = ref(10);
 const fcConfirm = ref(false);
 const fcBusy = ref(false);
+// When disabled, the tag ignores limit and decrement (the backend sends the factory values).
 const fcError = (): string | null => {
   if (!fcEnabled.value) return null;
-  if (!Number.isInteger(fcLimit.value) || fcLimit.value < 1 || fcLimit.value > 65535) return 'The limit must be between 1 and 65535.';
-  if (!Number.isInteger(fcDecr.value) || fcDecr.value < 0 || fcDecr.value > 65535) return 'The decrement must be between 0 and 65535.';
+  if (!Number.isInteger(fcLimit.value) || fcLimit.value < 1 || fcLimit.value > 65535) return 'The limit must be a whole number from 1 to 65535.';
+  if (!Number.isInteger(fcDecr.value) || fcDecr.value < 0 || fcDecr.value > 65535) return 'The decrement must be a whole number from 0 to 65535.';
   return null;
 };
-async function applyFailedCtr() {
+/** Same rule as the backend: a low limit or no decrement can block key 0 for good. */
+const fcRisky = computed(() => fcEnabled.value && !fcError() && (fcLimit.value < 10 || fcDecr.value === 0));
+async function applyFailedCtr(phrase: string | null) {
   fcBusy.value = true;
   try {
     const ok = await run(
       async () => {
-        await api.configFailedCtr(fcEnabled.value, fcLimit.value, fcDecr.value);
+        await api.configFailedCtr(fcEnabled.value, fcLimit.value, fcDecr.value, fcRisky.value ? phrase : null);
         return true;
       },
       { context: 'SetConfiguration', success: 'Failed-auth counter configured' },
@@ -112,7 +115,11 @@ async function enableLrp(phrase: string | null) {
             </div>
           </div>
           <p v-if="fcError()" class="field-error">{{ fcError() }}</p>
-          <p v-if="fcEnabled && fcLimit < 10" class="text-xs text-warn">A very low limit can block key 0 after a few typos.</p>
+          <p v-if="fcRisky" class="text-xs text-danger">
+            {{ fcDecr === 0 ? 'With decrement 0 failures add up for the life of the tag' : 'A limit below 10 can block key 0 after a few typos' }}:
+            a blocked key 0 can never be recovered. Applying requires typing {{ CONFIRM.keyLockout }}.
+          </p>
+          <p v-if="!fcEnabled" class="help mt-0">When disabled, the tag ignores the limit and the decrement.</p>
           <div class="flex justify-end">
             <button class="btn btn-primary" :disabled="!!fcError() || app.session?.keyNo !== 0" @click="fcConfirm = true">Apply…</button>
           </div>
@@ -159,7 +166,15 @@ async function enableLrp(phrase: string | null) {
       </section>
     </div>
 
-    <ConfirmDialog :open="fcConfirm" title="Configure failed-auth counter" confirm-label="Apply" :busy="fcBusy" @close="fcConfirm = false" @confirm="applyFailedCtr">
+    <ConfirmDialog
+      :open="fcConfirm"
+      title="Configure failed-auth counter"
+      :confirm-label="fcRisky ? 'Apply anyway' : 'Apply'"
+      :phrase="fcRisky ? CONFIRM.keyLockout : null"
+      :busy="fcBusy"
+      @close="fcConfirm = false"
+      @confirm="applyFailedCtr"
+    >
       <p>SetConfiguration option 0A will be sent with:</p>
       <dl class="dl mt-3">
         <dt>FailedCtrOption</dt>
@@ -171,6 +186,10 @@ async function enableLrp(phrase: string | null) {
           <dd class="mono">{{ fcDecr }}</dd>
         </template>
       </dl>
+      <p v-if="fcRisky" class="mt-3 font-medium text-danger">
+        With this configuration a few failed authentications with key 0 (a wrong key, a stale vault entry, a typo) block it permanently. Without
+        key 0 no key, file setting or configuration can ever be changed again.
+      </p>
     </ConfirmDialog>
 
     <ConfirmDialog

@@ -11,8 +11,10 @@ pub const BLOCK: usize = 16;
 pub type Key16 = [u8; 16];
 pub const ZERO_IV: [u8; 16] = [0u8; 16];
 
+/// Builds the cipher from a borrowed key: no unwiped copy of the key is made
+/// (the `aes` crate wipes its round keys on drop with the `zeroize` feature).
 fn cipher(key: &Key16) -> Aes128 {
-    Aes128::new(&Array::from(*key))
+    Aes128::new(key.into())
 }
 
 /// AES-128 encryption of a single block.

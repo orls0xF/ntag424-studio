@@ -143,12 +143,18 @@ export interface NdefInfo {
   fileHex: Hex; // NLEN + message
   records: NdefRecord[];
 }
+/** Result of ndef_read. */
+export interface NdefReadInfo extends NdefInfo {
+  /** The session was closed first so the tag applied SDM mirroring, as for a phone. */
+  sessionDropped: boolean;
+}
 
 // ---------- keys ----------
 export type KeyRef =
   | { kind: 'default' } // 16 × 00
   | { kind: 'hex'; hex: Hex }
-  | { kind: 'vault'; uid: Hex; keyNo: number }; // active key from the vault
+  /** A vault key: the record `id` when given (any status), else the active key, else the newest pending one. */
+  | { kind: 'vault'; uid: Hex; keyNo: number; id?: string | null };
 
 export type NewKeySource = { kind: 'random' } | { kind: 'hex'; hex: Hex };
 
@@ -167,6 +173,8 @@ export interface ChangeKeyResult {
   savedToVault: boolean;
   verified: boolean; // re-authenticated with the new key
   uid: Hex; // real UID used for the vault entry
+  /** Vault record id of the new key while it is still pending (not verified). */
+  pendingKeyId: string | null;
   message: string;
 }
 
@@ -191,12 +199,15 @@ export interface SunTemplateInput {
   access: AccessRights; // access rights to apply to file 02
   commMode: CommMode;
 }
+/** Names of the regions in SunTemplate.offsets (pinned by a test in sun.rs). */
+export type SunOffsetName = 'URIText' | 'PICCData' | 'UID' | 'SDMReadCtr' | 'SDMENCFileData' | 'SDMMACInput' | 'SDMMAC';
+
 export interface SunTemplate {
   urlPreview: string; // with zero placeholders
   ndefFileHex: Hex; // full T4T file content to write
   fileLength: number;
   settings: FileSettingsInput; // ready for file_change_settings(2, …)
-  offsets: { name: string; offset: number; length: number }[];
+  offsets: { name: SunOffsetName; offset: number; length: number }[];
   warnings: string[];
 }
 export interface SunVerifyInput {
@@ -232,6 +243,8 @@ export interface RawApduResult {
 // ---------- vault ----------
 export type KeyStatus = 'active' | 'pending' | 'retired';
 export interface VaultKeyMeta {
+  /** Stable record id: pass it to vault_reveal_key, KeyRef or vault_set_key_status. */
+  id: string;
   keyNo: number;
   version: number;
   status: KeyStatus;

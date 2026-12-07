@@ -22,7 +22,8 @@
 //!
 //! While unlocked, [`Vault`] keeps the derived key and the plaintext model in
 //! zeroizing buffers; [`Vault::lock`] (and the 15 minute idle auto-lock, which
-//! is checked on every call) wipes them. The password itself is never stored.
+//! is checked on every call and by a periodic task in the command layer) wipes
+//! them. The password itself is never stored.
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -33,7 +34,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use aes_gcm::Aes256Gcm;
 use aes_gcm::aead::{Aead, KeyInit, Nonce, Payload};
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Block, Params, Version};
 use serde::{Deserialize, Serialize};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -83,6 +84,9 @@ pub enum KeyStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultKeyMeta {
+    /// Stable identifier of this record inside its entry, used to reveal or
+    /// use a specific record (for example a pending key after a failed change).
+    pub id: String,
     /// Key slot on the tag (0..=4).
     pub key_no: u8,
     /// Key version written together with the key.
@@ -179,6 +183,9 @@ struct StoredEntry {
 #[derive(Clone, Serialize, Deserialize, Zeroize)]
 #[serde(rename_all = "camelCase")]
 struct StoredKey {
+    /// Record id (random hex; `legacy-<index>` for files written before ids existed).
+    #[serde(default)]
+    id: String,
     key_no: u8,
     key_hex: String,
     version: u8,
@@ -209,6 +216,7 @@ impl fmt::Debug for StoredEntry {
 impl fmt::Debug for StoredKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StoredKey")
+            .field("id", &self.id)
             .field("key_no", &self.key_no)
             .field("key_hex", &"<redacted>")
             .field("version", &self.version)
@@ -220,6 +228,7 @@ impl fmt::Debug for StoredKey {
 impl StoredKey {
     fn meta(&self) -> VaultKeyMeta {
         VaultKeyMeta {
+            id: self.id.clone(),
             key_no: self.key_no,
             version: self.version,
             status: self.status,
@@ -373,12 +382,51 @@ fn derive_key(
 ) -> AppResult<Zeroizing<[u8; KEY_LEN]>> {
     let params = Params::new(cost.m_kib, cost.t, cost.p, Some(KEY_LEN))
         .map_err(|_| AppError::Vault("Invalid key derivation parameters".into()))?;
+    // Caller-owned working memory, wiped on drop: its last block yields the
+    // derived key, and argon2 does not wipe its own allocation.
+    let blocks_len = params.block_count();
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut blocks: Zeroizing<Vec<Block>> = Zeroizing::new(Vec::new());
+    blocks
+        .try_reserve_exact(blocks_len)
+        .map_err(|_| AppError::Vault("Not enough memory for key derivation".into()))?;
+    blocks.resize(blocks_len, Block::default());
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
     argon
-        .hash_password_into(password.as_bytes(), salt, key.as_mut())
+        .hash_password_into_with_memory(
+            password.as_bytes(),
+            salt,
+            key.as_mut(),
+            blocks.as_mut_slice(),
+        )
         .map_err(|_| AppError::Vault("Key derivation failed".into()))?;
     Ok(key)
+}
+
+/// Counts the bytes written to it (used to size the plaintext buffer).
+struct CountingWriter(usize);
+
+impl Write for CountingWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Serialises the plaintext model into a buffer sized up front, so it is never
+/// reallocated: a growing `Vec` would free intermediate buffers holding key
+/// hex without wiping them.
+fn encode_plaintext(data: &VaultData) -> AppResult<Zeroizing<Vec<u8>>> {
+    let err = |e: serde_json::Error| AppError::Vault(format!("Cannot encode vault content: {e}"));
+    let mut counter = CountingWriter(0);
+    serde_json::to_writer(&mut counter, data).map_err(err)?;
+    let mut buf = Zeroizing::new(Vec::with_capacity(counter.0));
+    serde_json::to_writer(&mut *buf, data).map_err(err)?;
+    debug_assert_eq!(buf.len(), counter.0);
+    Ok(buf)
 }
 
 /// Encrypts `data` into a complete envelope (fresh nonce) and returns the file bytes.
@@ -388,10 +436,7 @@ fn seal(
     cost: KdfCost,
     data: &VaultData,
 ) -> AppResult<Vec<u8>> {
-    let plaintext = Zeroizing::new(
-        serde_json::to_vec(data)
-            .map_err(|e| AppError::Vault(format!("Cannot encode vault content: {e}")))?,
-    );
+    let plaintext = encode_plaintext(data)?;
     let mut nonce = [0u8; NONCE_LEN];
     rand::fill(&mut nonce[..]);
 
@@ -561,6 +606,18 @@ impl Vault {
         }
     }
 
+    /// A locked vault with a cheap Argon2id cost, for tests in other modules.
+    #[cfg(test)]
+    pub(crate) fn new_for_tests() -> Self {
+        let mut v = Self::new();
+        v.kdf_cost = KdfCost {
+            m_kib: 64,
+            t: 1,
+            p: 1,
+        };
+        v
+    }
+
     /// Remembers `path` as the vault to show in [`Vault::status`] while locked
     /// (e.g. the path loaded from `settings.json` at startup). Ignored while unlocked.
     pub fn set_last_path(&mut self, path: Option<PathBuf>) {
@@ -689,8 +746,21 @@ impl Vault {
     }
 
     /// Returns the key for `uid` / `key_no` as uppercase hex: the active key,
-    /// otherwise the newest pending key.
+    /// otherwise the newest pending key. Use [`Vault::reveal`] with a record
+    /// id to reach any other record (a newer pending key, a retired key).
     pub fn reveal_key(&mut self, uid: &str, key_no: u8) -> AppResult<Zeroizing<String>> {
+        self.reveal(uid, key_no, None)
+    }
+
+    /// Returns one key record as uppercase hex: the record with `id` when
+    /// given (any status), otherwise the default record of
+    /// [`Vault::reveal_key`].
+    pub fn reveal(
+        &mut self,
+        uid: &str,
+        key_no: u8,
+        id: Option<&str>,
+    ) -> AppResult<Zeroizing<String>> {
         let uid = normalise_uid(uid)?;
         check_key_no(key_no)?;
         let u = self.active()?;
@@ -698,21 +768,39 @@ impl Vault {
             .data
             .find(&uid)
             .ok_or_else(|| AppError::Vault(format!("No vault entry for UID {uid}")))?;
-        let slot = || entry.keys.iter().rev().filter(|k| k.key_no == key_no);
-        let key = slot()
-            .find(|k| k.status == KeyStatus::Active)
-            .or_else(|| slot().find(|k| k.status == KeyStatus::Pending))
-            .ok_or_else(|| {
-                AppError::Vault(format!(
-                    "No active or pending key {key_no} stored for UID {uid}"
-                ))
-            })?;
+        let key = match id {
+            Some(id) => entry
+                .keys
+                .iter()
+                .find(|k| k.key_no == key_no && k.id == id)
+                .ok_or_else(|| {
+                    AppError::Vault(format!(
+                        "Key record {id} of key {key_no} is not in the vault entry for UID {uid}"
+                    ))
+                })?,
+            None => {
+                let slot = || entry.keys.iter().rev().filter(|k| k.key_no == key_no);
+                slot()
+                    .find(|k| k.status == KeyStatus::Active)
+                    .or_else(|| slot().find(|k| k.status == KeyStatus::Pending))
+                    .ok_or_else(|| {
+                        AppError::Vault(format!(
+                            "No active or pending key {key_no} stored for UID {uid}"
+                        ))
+                    })?
+            }
+        };
         Ok(Zeroizing::new(key.key_hex.clone()))
     }
 
-    /// Same as [`Vault::reveal_key`], decoded to 16 bytes (for authentication).
-    pub fn reveal_key_bytes(&mut self, uid: &str, key_no: u8) -> AppResult<Zeroizing<[u8; 16]>> {
-        let hex_key = self.reveal_key(uid, key_no)?;
+    /// Same as [`Vault::reveal`], decoded to 16 bytes (for authentication).
+    pub fn reveal_key_bytes(
+        &mut self,
+        uid: &str,
+        key_no: u8,
+        id: Option<&str>,
+    ) -> AppResult<Zeroizing<[u8; 16]>> {
+        let hex_key = self.reveal(uid, key_no, id)?;
         let mut out = Zeroizing::new([0u8; 16]);
         hex::decode_to_slice(hex_key.as_bytes(), out.as_mut())
             .map_err(|_| AppError::Vault("Stored key is damaged".into()))?;
@@ -738,6 +826,7 @@ impl Vault {
         self.mutate(|data, now| {
             let entry = data.find_or_create(&uid, now);
             entry.keys.push(StoredKey {
+                id: new_record_id(),
                 key_no,
                 key_hex: key_hex.as_str().to_owned(),
                 version,
@@ -806,6 +895,57 @@ impl Vault {
         })
     }
 
+    /// Sets the status of the record `id` of `uid` / `key_no` and saves.
+    ///
+    /// Setting `Active` retires the other active records of that slot; use it
+    /// to promote a pending key once it has been proven on the tag (for
+    /// example after a key change whose verification failed). Does nothing
+    /// (and does not save) when the record already has that status.
+    pub fn set_key_status(
+        &mut self,
+        uid: &str,
+        key_no: u8,
+        id: &str,
+        status: KeyStatus,
+    ) -> AppResult<VaultEntry> {
+        let uid = normalise_uid(uid)?;
+        check_key_no(key_no)?;
+        let missing = || {
+            AppError::Vault(format!(
+                "Key record {id} of key {key_no} is not in the vault entry for UID {uid}"
+            ))
+        };
+        let unchanged = {
+            let u = self.active()?;
+            let entry = u.data.find(&uid).ok_or_else(missing)?;
+            let k = entry
+                .keys
+                .iter()
+                .find(|k| k.key_no == key_no && k.id == id)
+                .ok_or_else(missing)?;
+            k.status == status
+        };
+        if unchanged {
+            return self
+                .entry(&uid)?
+                .ok_or_else(|| AppError::Vault("Vault entry disappeared".into()));
+        }
+        self.mutate(|data, now| {
+            let entry = data.find_or_create(&uid, now);
+            let idx = entry
+                .keys
+                .iter()
+                .position(|k| k.key_no == key_no && k.id == id)
+                .ok_or_else(missing)?;
+            entry.keys[idx].status = status;
+            if status == KeyStatus::Active {
+                entry.retire_active(key_no, idx);
+            }
+            entry.updated_at = now.to_owned();
+            Ok(entry.to_public())
+        })
+    }
+
     /// Sets the label and notes of `uid` (creating the entry if needed) and saves.
     pub fn set_label(&mut self, uid: &str, label: &str, notes: &str) -> AppResult<VaultEntry> {
         let uid = normalise_uid(uid)?;
@@ -822,8 +962,10 @@ impl Vault {
 
     /// Re-encrypts the vault under `new_password` with a fresh salt.
     ///
-    /// Note: the `.bak` file then holds the previous version, which still
-    /// opens with the old password.
+    /// The `.bak` copy next to the vault is replaced with the re-encrypted
+    /// file too, so no copy that opens with the old (possibly leaked)
+    /// password is left there. Backups made earlier with
+    /// [`Vault::backup`] still use the old password.
     pub fn change_password(
         &mut self,
         old_password: &str,
@@ -840,20 +982,43 @@ impl Vault {
         rand::fill(&mut salt[..]);
         let key = derive_key(new_password, &salt, cost)?;
         let bytes = seal(&key, &salt, cost, &u.data)?;
-        atomic_write(&u.path, &bytes, true)?;
+        atomic_write(&u.path, &bytes, false)?;
         u.key = key;
         u.salt = salt;
         u.cost = cost;
+        let bak = bak_path(&u.path);
+        if bak.exists() && atomic_write(&bak, &bytes, false).is_err() {
+            let _ = fs::remove_file(&bak);
+            if bak.exists() {
+                return Err(AppError::Io(format!(
+                    "The password was changed, but {} still holds the previous vault, which opens with the old password. Delete that file.",
+                    bak.display()
+                )));
+            }
+        }
         Ok(self.status())
     }
 
     /// Writes an encrypted copy of the current vault (same password) to `dest`.
+    ///
+    /// The path comes from the UI, so as a defence in depth an existing file is
+    /// only replaced when it is itself a vault file.
     pub fn backup(&mut self, dest: &Path) -> AppResult<()> {
         let u = self.active()?;
         if same_file(dest, &u.path) || same_file(dest, &bak_path(&u.path)) {
             return Err(AppError::input(
                 "The backup must be written to a different file",
             ));
+        }
+        if dest.exists() {
+            let is_vault = read_limited(dest)
+                .ok()
+                .is_some_and(|b| parse_envelope(&b).is_ok());
+            if !is_vault {
+                return Err(AppError::input(
+                    "The backup destination exists and is not a vault file: choose a new file name",
+                ));
+            }
         }
         let bytes = seal(&u.key, &u.salt, u.cost, &u.data)?;
         atomic_write(dest, &bytes, false)
@@ -886,6 +1051,13 @@ impl Vault {
     }
 }
 
+/// A fresh random record id (16 uppercase hex characters).
+fn new_record_id() -> String {
+    let mut b = [0u8; 8];
+    rand::fill(&mut b[..]);
+    hex::encode_upper(b)
+}
+
 fn newest_matching(entry: &StoredEntry, key_no: u8, key_hex: &str) -> Option<usize> {
     entry
         .keys
@@ -898,8 +1070,17 @@ fn normalise_loaded(mut data: Zeroizing<VaultData>) -> AppResult<Zeroizing<Vault
     let damaged = || AppError::Vault("Vault content is damaged".into());
     for e in data.entries.iter_mut() {
         e.uid = normalise_uid(&e.uid).map_err(|_| damaged())?;
-        for k in e.keys.iter_mut() {
+        let mut seen = std::collections::HashSet::new();
+        for (i, k) in e.keys.iter_mut().enumerate() {
             if k.key_no > MAX_KEY_NO {
+                return Err(damaged());
+            }
+            // Records are only ever appended, so the index is a stable id
+            // for files written before ids existed.
+            if k.id.is_empty() {
+                k.id = format!("legacy-{i}");
+            }
+            if !seen.insert(k.id.clone()) {
                 return Err(damaged());
             }
             let norm = normalise_key_hex(&k.key_hex).map_err(|_| damaged())?;
@@ -1511,7 +1692,7 @@ mod tests {
         let st: Vec<_> = e.keys.iter().map(|k| k.status).collect();
         assert_eq!(st, [KeyStatus::Retired, KeyStatus::Active]);
         assert_eq!(&*v.reveal_key(UID, 1).expect("reveal"), K2);
-        assert_eq!(*v.reveal_key_bytes(UID, 1).expect("bytes"), {
+        assert_eq!(*v.reveal_key_bytes(UID, 1, None).expect("bytes"), {
             let mut b = [0u8; 16];
             hex::decode_to_slice(K2, &mut b).expect("hex");
             b
@@ -1561,6 +1742,147 @@ mod tests {
         let entry = v2.entry(UID).expect("entry").expect("exists");
         assert_eq!(entry.keys.len(), 6);
         assert_eq!(&*v2.reveal_key(UID, 1).expect("reveal"), K3);
+    }
+
+    /// Review finding: after a failed key change the pending key (possibly
+    /// the one on the tag) must stay reachable even when an older active key
+    /// exists, and must be promotable once proven.
+    #[test]
+    fn every_record_is_addressable_and_promotable() {
+        let dir = TempDir::new("records");
+        let path = dir.file("v.json");
+        let mut v = test_vault();
+        v.create(&path, PW).expect("create");
+        v.put_key(UID, 0, K1, 0, KeyStatus::Active, None)
+            .expect("active");
+        let e = v.mark_pending(UID, 0, K2, 1, None).expect("pending");
+        let (active_id, pending_id) = (e.keys[0].id.clone(), e.keys[1].id.clone());
+        assert_ne!(active_id, pending_id);
+        assert_eq!(pending_id.len(), 16);
+
+        // The default still prefers the active key...
+        assert_eq!(&*v.reveal_key(UID, 0).expect("default"), K1);
+        // ...but the pending one is reachable by id, as text and as bytes.
+        assert_eq!(&*v.reveal(UID, 0, Some(&pending_id)).expect("by id"), K2);
+        let mut k2 = [0u8; 16];
+        hex::decode_to_slice(K2, &mut k2).expect("hex");
+        assert_eq!(
+            *v.reveal_key_bytes(UID, 0, Some(&pending_id)).expect("bytes"),
+            k2
+        );
+        // Unknown ids or a record of another slot are errors.
+        assert!(v.reveal(UID, 0, Some("nope")).is_err());
+        assert!(v.reveal(UID, 1, Some(&pending_id)).is_err());
+
+        // Promote the pending key: the old active one is retired, still revealable.
+        let e = v
+            .set_key_status(UID, 0, &pending_id, KeyStatus::Active)
+            .expect("promote");
+        let st: Vec<_> = e.keys.iter().map(|k| k.status).collect();
+        assert_eq!(st, [KeyStatus::Retired, KeyStatus::Active]);
+        assert_eq!(&*v.reveal_key(UID, 0).expect("default"), K2);
+        assert_eq!(&*v.reveal(UID, 0, Some(&active_id)).expect("retired"), K1);
+        // Same status again: no change.
+        let e = v
+            .set_key_status(UID, 0, &pending_id, KeyStatus::Active)
+            .expect("noop");
+        assert_eq!(e.keys.len(), 2);
+        assert!(
+            v.set_key_status(UID, 0, "nope", KeyStatus::Retired)
+                .is_err()
+        );
+
+        // A manual active put retires the previous key, which stays reachable.
+        let e = v
+            .put_key(UID, 2, K1, 0, KeyStatus::Active, None)
+            .expect("a");
+        let first = e.keys.last().expect("record").id.clone();
+        v.put_key(UID, 2, K3, 0, KeyStatus::Active, None)
+            .expect("b");
+        assert_eq!(&*v.reveal_key(UID, 2).expect("default"), K3);
+        assert_eq!(&*v.reveal(UID, 2, Some(&first)).expect("retired"), K1);
+
+        // Ids survive reopening.
+        let mut v2 = test_vault();
+        v2.open(&path, PW).expect("open");
+        assert_eq!(&*v2.reveal(UID, 0, Some(&active_id)).expect("reopen"), K1);
+    }
+
+    #[test]
+    fn records_without_ids_get_stable_legacy_ids() {
+        let json = format!(
+            r#"{{"entries":[{{"uid":"{UID}","label":"","notes":"","createdAt":"x","updatedAt":"x",
+            "keys":[{{"keyNo":0,"keyHex":"{K1}","version":0,"status":"active","createdAt":"x","note":null}},
+                    {{"keyNo":0,"keyHex":"{K2}","version":1,"status":"pending","createdAt":"x","note":null}}]}}]}}"#
+        );
+        let data: VaultData = serde_json::from_str(&json).expect("legacy json");
+        let data = normalise_loaded(Zeroizing::new(data)).expect("normalise");
+        let ids: Vec<_> = data.entries[0].keys.iter().map(|k| k.id.clone()).collect();
+        assert_eq!(ids, ["legacy-0", "legacy-1"]);
+    }
+
+    #[test]
+    fn change_password_replaces_the_bak_copy() {
+        let dir = TempDir::new("chpw-bak");
+        let path = dir.file("v.json");
+        let bak = dir.file("v.json.bak");
+        let mut v = test_vault();
+        v.create(&path, PW).expect("create");
+        v.put_key(UID, 2, K2, 3, KeyStatus::Active, None)
+            .expect("put");
+        assert!(bak.exists());
+        v.change_password(PW, "another password").expect("change");
+        assert!(
+            test_vault().open(&bak, PW).is_err(),
+            "the .bak must not open with the old password"
+        );
+        let mut b = test_vault();
+        b.open(&bak, "another password").expect("bak with new password");
+        assert_eq!(&*b.reveal_key(UID, 2).expect("reveal"), K2);
+    }
+
+    #[test]
+    fn backup_refuses_to_replace_a_non_vault_file() {
+        let dir = TempDir::new("backup-victim");
+        let path = dir.file("v.json");
+        let mut v = test_vault();
+        v.create(&path, PW).expect("create");
+        let victim = dir.file("victim.txt");
+        fs::write(&victim, b"important user data").expect("write");
+        assert!(matches!(v.backup(&victim), Err(AppError::Input(_))));
+        assert_eq!(fs::read(&victim).expect("read"), b"important user data");
+        // Replacing an older backup (a vault file) is fine.
+        let dest = dir.file("backup.json");
+        v.backup(&dest).expect("first");
+        v.backup(&dest).expect("replace");
+    }
+
+    #[test]
+    fn plaintext_buffer_is_sized_exactly() {
+        let mut data = VaultData::default();
+        for i in 0..20u8 {
+            let mut e = StoredEntry {
+                uid: format!("04A1B2C3D4E5{i:02X}"),
+                label: "label".repeat(i as usize),
+                notes: String::new(),
+                created_at: "x".into(),
+                updated_at: "x".into(),
+                keys: Vec::new(),
+            };
+            e.keys.push(StoredKey {
+                id: new_record_id(),
+                key_no: 0,
+                key_hex: K1.into(),
+                version: i,
+                status: KeyStatus::Active,
+                created_at: "x".into(),
+                note: None,
+            });
+            data.entries.push(e);
+        }
+        let buf = encode_plaintext(&data).expect("encode");
+        assert_eq!(buf.len(), buf.capacity());
+        assert_eq!(&buf[..], &serde_json::to_vec(&data).expect("json")[..]);
     }
 
     #[test]

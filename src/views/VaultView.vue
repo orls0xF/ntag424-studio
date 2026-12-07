@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Vault: create/open/lock the encrypted key vault, list entries by UID with
 // labels and notes, per-key status and version, reveal (auto re-masked after
-// 20 s) and copy keys, add keys manually, change the password and back up.
+// 20 s) and copy any key record (active, pending or retired), mark a record
+// active, add keys manually, change the password and back up.
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import {
   Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Plus, Search, Vault,
@@ -18,6 +19,7 @@ import CopyButton from '../components/CopyButton.vue';
 import EmptyState from '../components/EmptyState.vue';
 import Modal from '../components/Modal.vue';
 import PageHeader from '../components/PageHeader.vue';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
 
 const REVEAL_SECONDS = 20;
 
@@ -130,7 +132,11 @@ const filtered = computed(() => {
   return list.filter((e) => e.uid.toLowerCase().includes(q) || e.label.toLowerCase().includes(q) || e.notes.toLowerCase().includes(q));
 });
 
-/** Rows grouped by key number, current key first; marks the row reveal/copy applies to. */
+/**
+ * Rows grouped by key number, current key first. `current` marks the record a
+ * plain vault reference resolves to (active, else newest pending); every row
+ * can be revealed and copied by its id.
+ */
 function keyRows(e: VaultEntry): (VaultKeyMeta & { current: boolean })[] {
   const out: (VaultKeyMeta & { current: boolean })[] = [];
   for (let n = 0; n < 5; n++) {
@@ -165,7 +171,7 @@ async function saveEdit() {
 // ---- Reveal / copy
 const revealed = ref<Record<string, { hex: string; left: number }>>({});
 let ticker: ReturnType<typeof setInterval> | undefined;
-const rk = (uid: string, n: number) => `${uid}/${n}`;
+const rk = (uid: string, id: string) => `${uid}/${id}`;
 function ensureTicker() {
   if (ticker) return;
   ticker = setInterval(() => {
@@ -183,22 +189,44 @@ function maskAll() {
   if (ticker) clearInterval(ticker);
   ticker = undefined;
 }
-async function reveal(uid: string, n: number) {
-  const k = rk(uid, n);
-  if (revealed.value[k]) {
+async function reveal(uid: string, k: VaultKeyMeta) {
+  const key = rk(uid, k.id);
+  if (revealed.value[key]) {
     const rest = { ...revealed.value };
-    delete rest[k];
+    delete rest[key];
     revealed.value = rest;
     return;
   }
-  const hex = await run(() => api.vaultRevealKey(uid, n), { context: 'Reveal key', noSessionSync: true });
+  const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Reveal key', noSessionSync: true });
   if (!hex) return;
-  revealed.value = { ...revealed.value, [k]: { hex, left: REVEAL_SECONDS } };
+  revealed.value = { ...revealed.value, [key]: { hex, left: REVEAL_SECONDS } };
   ensureTicker();
 }
-async function copyKey(uid: string, n: number) {
-  const hex = await run(() => api.vaultRevealKey(uid, n), { context: 'Copy key', noSessionSync: true });
-  if (hex && (await copyText(hex))) toast('ok', `Key ${n} copied`, 'The clipboard now holds key material: clear it when done.');
+async function copyKey(uid: string, k: VaultKeyMeta) {
+  const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Copy key', noSessionSync: true });
+  if (hex && (await copyText(hex))) toast('ok', `Key ${k.keyNo} (${k.status}) copied`, 'The clipboard now holds key material: clear it when done.');
+}
+
+// ---- Mark a record active
+const promote = ref<{ uid: string; key: VaultKeyMeta } | null>(null);
+const promoteBusy = ref(false);
+async function confirmPromote() {
+  const p = promote.value;
+  if (!p) return;
+  promoteBusy.value = true;
+  try {
+    const r = await run(() => api.vaultSetKeyStatus(p.uid, p.key.keyNo, p.key.id, 'active'), {
+      context: 'Vault',
+      success: `Key ${p.key.keyNo} record marked active`,
+      noSessionSync: true,
+    });
+    if (r) {
+      promote.value = null;
+      await refreshVault();
+    }
+  } finally {
+    promoteBusy.value = false;
+  }
 }
 onDeactivated(maskAll);
 onBeforeUnmount(maskAll);
@@ -213,7 +241,9 @@ const addKeyNo = ref(0);
 const addHex = ref('');
 const addShow = ref(false);
 const addVersion = ref(0);
-const addStatus = ref<KeyStatus>('active');
+// Pending by default: an active record retires the slot's current active key,
+// and a typo would then make the working key the non-default one.
+const addStatus = ref<KeyStatus>('pending');
 const addNote = ref('');
 const addBusy = ref(false);
 const addError = computed(() => {
@@ -228,7 +258,7 @@ function startAdd(uid?: string) {
   addHex.value = '';
   addShow.value = false;
   addVersion.value = 0;
-  addStatus.value = 'active';
+  addStatus.value = 'pending';
   addNote.value = '';
   addOpen.value = true;
 }
@@ -249,6 +279,12 @@ async function submitAdd() {
     addBusy.value = false;
   }
 }
+
+const addReplacesActive = computed(() => {
+  if (addStatus.value !== 'active') return false;
+  const e = app.vaultEntries.find((x) => x.uid === normalizeHex(addUid.value));
+  return !!e?.keys.some((k) => k.keyNo === addKeyNo.value && k.status === 'active');
+});
 
 function fmtDate(iso: string) {
   const d = new Date(iso);
@@ -361,23 +397,26 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
                 </thead>
                 <tbody>
                   <tr v-if="!e.keys.length"><td colspan="6" class="text-center text-muted">No keys stored.</td></tr>
-                  <tr v-for="k in keyRows(e)" :key="`${k.keyNo}-${k.createdAt}-${k.status}`" :class="k.current ? '' : 'opacity-60'">
+                  <tr v-for="k in keyRows(e)" :key="k.id">
                     <td class="font-medium">Key {{ k.keyNo }}</td>
                     <td class="mono">{{ k.version }}</td>
-                    <td><span class="chip" :class="STATUS_CHIP[k.status]">{{ k.status }}</span></td>
                     <td>
-                      <div v-if="k.current" class="flex items-center gap-1">
-                        <span class="hex min-w-[17rem]" :class="revealed[rk(e.uid, k.keyNo)] ? 'text-fg' : 'text-subtle'">
-                          {{ revealed[rk(e.uid, k.keyNo)]?.hex ?? '•'.repeat(32) }}
+                      <span class="chip" :class="STATUS_CHIP[k.status]">{{ k.status }}</span>
+                      <span v-if="k.current" class="ml-1 text-xs text-muted" title="Used when a vault key is selected without a specific record">default</span>
+                    </td>
+                    <td>
+                      <div class="flex items-center gap-1">
+                        <span class="hex min-w-[17rem]" :class="revealed[rk(e.uid, k.id)] ? 'text-fg' : 'text-muted'">
+                          {{ revealed[rk(e.uid, k.id)]?.hex ?? '•'.repeat(32) }}
                         </span>
-                        <button class="btn btn-ghost btn-sm btn-icon" :aria-label="revealed[rk(e.uid, k.keyNo)] ? 'Hide key' : 'Reveal key'" @click="reveal(e.uid, k.keyNo)">
-                          <EyeOff v-if="revealed[rk(e.uid, k.keyNo)]" :size="14" />
+                        <button class="btn btn-ghost btn-sm btn-icon" :aria-label="revealed[rk(e.uid, k.id)] ? `Hide key ${k.keyNo} (${k.status})` : `Reveal key ${k.keyNo} (${k.status})`" @click="reveal(e.uid, k)">
+                          <EyeOff v-if="revealed[rk(e.uid, k.id)]" :size="14" />
                           <Eye v-else :size="14" />
                         </button>
-                        <button class="btn btn-ghost btn-sm btn-icon" aria-label="Copy key" title="Copy key" @click="copyKey(e.uid, k.keyNo)"><Copy :size="14" /></button>
-                        <span v-if="revealed[rk(e.uid, k.keyNo)]" class="text-xs text-subtle tabular-nums">{{ revealed[rk(e.uid, k.keyNo)].left }} s</span>
+                        <button class="btn btn-ghost btn-sm btn-icon" :aria-label="`Copy key ${k.keyNo} (${k.status})`" title="Copy key" @click="copyKey(e.uid, k)"><Copy :size="14" /></button>
+                        <span v-if="revealed[rk(e.uid, k.id)]" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
+                        <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm ml-1" @click="promote = { uid: e.uid, key: k }">Mark active</button>
                       </div>
-                      <span v-else class="text-xs text-subtle">{{ k.status === 'retired' ? 'history' : 'superseded' }}</span>
                     </td>
                     <td class="text-xs text-muted">{{ fmtDate(k.createdAt) }}</td>
                     <td class="text-xs text-muted">{{ k.note ?? '' }}</td>
@@ -389,6 +428,24 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
         </section>
       </div>
     </template>
+
+    <ConfirmDialog
+      :open="!!promote"
+      :title="promote ? `Mark key ${promote.key.keyNo} record active` : ''"
+      confirm-label="Mark active"
+      :busy="promoteBusy"
+      @close="promote = null"
+      @confirm="confirmPromote"
+    >
+      <p v-if="promote">
+        The {{ promote.key.status }} record (version {{ promote.key.version }}, {{ fmtDate(promote.key.createdAt) }}) of key {{ promote.key.keyNo }}
+        for UID <span class="mono">{{ promote.uid }}</span> becomes the active key, and the current active record becomes retired.
+      </p>
+      <p class="mt-3 text-muted">
+        Nothing is sent to the tag. Do this only once you know the tag holds this key, for example after a successful authentication test with
+        this record (Keys view, Test auth, Vault source with this record selected), which marks it active by itself.
+      </p>
+    </ConfirmDialog>
 
     <!-- Password -->
     <Modal :open="pwOpen" :title="pwMode === 'create' ? 'Create vault' : 'Unlock vault'" :subtitle="pwPath" size="sm" :persistent="pwBusy" @close="pwOpen = false">
@@ -428,6 +485,10 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
           <label class="label" for="cp-new2">Repeat new password</label>
           <input id="cp-new2" v-model="cpNew2" type="password" class="input" autocomplete="off" />
         </div>
+        <p class="help">
+          The automatic <span class="mono">.bak</span> copy next to the vault is re-encrypted too. Backups you made earlier with Back up still open
+          with the old password: delete them if it may have leaked.
+        </p>
         <p v-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
@@ -481,7 +542,11 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
             <input id="add-note" v-model="addNote" class="input" />
           </div>
         </div>
-        <p v-if="addStatus === 'active'" class="help">An existing active key for this slot becomes retired.</p>
+        <p v-if="addReplacesActive" class="banner banner-warn py-2 text-xs">
+          The current active key {{ addKeyNo }} of this UID becomes retired, and this key becomes the default for authentication. Store it as
+          pending unless you are sure it is the key on the tag.
+        </p>
+        <p v-else-if="addStatus === 'pending'" class="help">Pending keys are kept and can be tested and marked active later.</p>
         <p v-if="(addUid || addHex) && addError" class="field-error">{{ addError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>

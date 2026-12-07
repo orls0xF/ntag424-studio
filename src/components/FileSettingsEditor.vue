@@ -63,14 +63,19 @@ function setOffset(key: (typeof SDM_OFFSET_FIELDS)[number][0], v: string) {
     <p v-if="model.access.change === NEVER" class="banner banner-danger py-2 text-xs">
       Change = Never locks these settings forever. Applying requires typing the LOCK FOREVER phrase.
     </p>
+    <p v-else-if="model.access.change === FREE" class="banner banner-danger py-2 text-xs">
+      Change = Free lets anyone with a phone change these settings without a key, including disabling SDM or locking them forever.
+      Applying requires typing the FREE CHANGE phrase.
+    </p>
 
-    <label class="flex cursor-pointer items-center gap-2">
+    <label v-if="fileNo === 2" class="flex cursor-pointer items-center gap-2">
       <input v-model="model.sdmEnabled" type="checkbox" class="checkbox" />
       <span class="font-medium">Secure Dynamic Messaging (SDM)</span>
       <span class="text-xs text-subtle">FileOption bit 6</span>
     </label>
+    <p v-else class="help mt-0">Secure Dynamic Messaging is only available on file 02 (the NDEF file).</p>
 
-    <div v-if="model.sdmEnabled && model.sdm" class="space-y-4 rounded-lg border border-line p-3">
+    <div v-if="fileNo === 2 && model.sdmEnabled && model.sdm" class="space-y-4 rounded-lg border border-line p-3">
       <div class="flex flex-wrap gap-x-5 gap-y-2">
         <label class="flex items-center gap-2"><input v-model="model.sdm.uidMirror" type="checkbox" class="checkbox" /> UID mirror</label>
         <label class="flex items-center gap-2"><input v-model="model.sdm.readCtrMirror" type="checkbox" class="checkbox" /> Read counter mirror</label>

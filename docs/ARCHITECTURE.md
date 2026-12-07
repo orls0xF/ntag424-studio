@@ -22,6 +22,8 @@ UI. If you need to change it, change it here first and keep every side aligned.
    | Operation | Phrase |
    |---|---|
    | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `LOCK FOREVER` |
+   | `file_change_settings` that sets Change to `E` (anyone could then change or lock the settings without a key) | `FREE CHANGE` |
+   | `config_failed_ctr` that enables the counter with a limit below 10 or a decrement of 0 (key 0 can be blocked for good) | `KEY LOCKOUT RISK` |
    | `config_set_random_id` | `RANDOM UID FOREVER` |
    | `config_enable_lrp` | `LRP FOREVER` |
    | `key_change` when the new key cannot be saved to an unlocked vault | `NO BACKUP` |
@@ -31,7 +33,9 @@ UI. If you need to change it, change it here first and keep every side aligned.
    written to the vault with status `pending`; after the tag accepts it, the app
    proves it by authenticating with the new key, then marks it `active` and the
    old one `retired` (kept in history). On any failure the pending entry stays,
-   so the key is never lost.
+   so the key is never lost: every record (active, pending, retired) has an
+   `id` and can be revealed, used (`KeyRef` with `id`) and promoted
+   (`vault_set_key_status`).
 5. Any raw APDU or any error inside secure messaging **invalidates the current
    session** (counters would be out of sync).
 
@@ -102,6 +106,7 @@ snake_case Rust params.
 ## Tauri commands
 
 Every command returns `Promise<T>`; errors reject with `{ code, message, sw }`.
+For `card` errors `message` is the bare text and the status word is only in `sw`.
 Types live in `src/lib/types.ts`, wrappers in `src/lib/api.ts` (both written
 first, by hand; keep in sync).
 
@@ -127,7 +132,7 @@ Files
 - `file_write(fileNo, offset, dataHex, commMode: CommMode | null) -> void`
 - `file_change_settings(fileNo, input: FileSettingsInput, confirm: string | null) -> FileSettings`
 - `file_get_counters(fileNo) -> number`
-- `ndef_read() -> NdefInfo`
+- `ndef_read() -> NdefReadInfo` (`NdefInfo` + `sessionDropped`)
 - `ndef_write(records: NdefRecordInput[]) -> NdefInfo` (writes NLEN=0, body, NLEN)
 
 Keys
@@ -137,7 +142,7 @@ Keys
 
 Configuration
 - `config_set_random_id(confirm)`, `config_enable_lrp(confirm)`,
-  `config_failed_ctr(enabled, limit, decrement)`.
+  `config_failed_ctr(enabled, limit, decrement, confirm: string | null)`.
 
 SUN
 - `sun_build_template(input: SunTemplateInput) -> SunTemplate` (pure)
@@ -150,11 +155,13 @@ Vault
 - `vault_status() -> VaultStatus`
 - `vault_create(path, password) -> VaultStatus`, `vault_open(path, password) -> VaultStatus`, `vault_lock() -> VaultStatus`
 - `vault_list() -> VaultEntry[]` (no key bytes)
-- `vault_reveal_key(uid, keyNo) -> string`
+- `vault_reveal_key(uid, keyNo, id: string | null) -> string` (null = active, else newest pending)
+- `vault_set_key_status(uid, keyNo, id, status) -> VaultEntry` (`active` retires the slot's other active record)
 - `vault_put_key(uid, keyNo, keyHex, version, status, note) -> VaultEntry`
 - `vault_set_label(uid, label, notes) -> VaultEntry`
 - `vault_change_password(oldPassword, newPassword) -> VaultStatus`
-- `vault_backup(destPath) -> void`
+- `vault_backup(destPath) -> void` (refuses to replace an existing file that is not a vault)
+- Event `vault-status` (payload `VaultStatus`) when the idle auto-lock (checked every 30 s) locks the vault.
 
 ## Command-layer behaviour (integration notes)
 
@@ -173,17 +180,35 @@ Vault
   file's mode when the session key grants access, Plain when only free (`E`)
   access does. `ChangeFileSettings` and `GetFileCounters` follow the same rule
   (Full when keyed). `length = 0` in `file_read` reads to the end of the file.
-- `ndef_read` reads the whole file 02 with one `ReadData` pass from offset 0.
+- `ndef_read` reads the whole file 02 with one `ReadData` pass from offset 0,
+  like a phone: when SDM is enabled and read access is free, an open session is
+  dropped and the application re-selected first, because the tag does not
+  mirror inside a session (§9.3); `sessionDropped` reports it. `file_read`
+  keeps the session, so inside a session it returns the static template.
+- `file_change_settings`: if `ChangeFileSettings` was accepted but the
+  read-back fails, the error says the new settings are active.
 - `key_change`: with the vault locked it needs `NO BACKUP` **and** a hex key
   (a random key is refused because it would be lost). The new key is saved as
   `pending` under the real UID from `GetCardUID`, then `ChangeKey`; verification
   authenticates with the new key (EV2First). For keys 1..4 the session is then
   re-authenticated with key 0 only if `masterKey` was given; otherwise it stays
-  on key N. A `KeyRef` of kind `vault` resolves to the active key, else the
-  newest pending one.
+  on key N. A `KeyRef` of kind `vault` resolves to the record `id` when given,
+  else to the active key, else the newest pending one. `ChangeKeyResult.pendingKeyId`
+  names the new record while it is still pending.
 - SetConfiguration data: Random ID = option `00`, data `02`; LRP = option `05`,
   data `00000000 02 000000 00 00`; failed-auth counter = option `0A`,
-  `enabled || limit (LE16, ≥ 1) || decrement (LE16)`.
+  `enabled || limit (LE16, ≥ 1) || decrement (LE16)`; when disabling, the tag
+  ignores limit and decrement and the factory values 1000/10 are sent.
+- SDM settings are checked against the Table 71 PARAMETER_ERROR rules before
+  sending: SDMMetaRead must be `F` when neither UID nor SDMReadCtr is mirrored,
+  must not be `F` with UID mirroring, and SDMCtrRet must be `F` without
+  SDMReadCtr. The SUN builder forces SDMCtrRet to `F` (with a warning) when the
+  template has no counter.
+- SUN template `offsets[].name` is one of `URIText`, `PICCData`, `UID`,
+  `SDMReadCtr`, `SDMENCFileData`, `SDMMACInput`, `SDMMAC` (`SunOffsetName`).
+- AuthenticateEV2First is always requested in AES mode (PCDCap2.1 = 00); a tag
+  in LRP mode rejects it, so part-1 card errors other than 91AE/91AD/9140 carry
+  an LRP hint.
 - SUN `{MACSTART}` default: the MAC input starts at the first byte of the URL
   text after the abbreviated NDEF URI prefix (e.g. after `https://www.`).
 - `apdu-log` `in` entries carry the response data in `hex` and the status word
@@ -202,10 +227,15 @@ as `<file>.bak`:
 ```
 
 Plaintext JSON: `{ "entries": [ { "uid", "label", "notes", "createdAt", "updatedAt",
-"keys": [ { "keyNo", "keyHex", "version", "status": "active|pending|retired", "createdAt", "note" } ] } ] }`.
+"keys": [ { "id", "keyNo", "keyHex", "version", "status": "active|pending|retired", "createdAt", "note" } ] } ] }`.
+`id` is 16 random hex characters; records written without one get `legacy-<index>`
+on load (records are only ever appended).
 New nonce on every save; AAD = the envelope header without ciphertext. Derived
-key and plaintext held in `Zeroizing` buffers; `vault_lock` wipes them; auto-lock
-after 15 minutes idle. Never store the password. The last vault path (not the
+key, Argon2 working memory and plaintext held in `Zeroizing` buffers (the
+plaintext buffer is sized up front, never reallocated; `aes`, `aes-gcm` and
+`argon2` use their `zeroize` features); `vault_lock` wipes them; auto-lock
+after 15 minutes idle. `vault_change_password` also rewrites `<file>.bak`
+under the new password. Never store the password. The last vault path (not the
 password) is remembered in the app config dir as `settings.json`.
 
 ## UI (`src`)

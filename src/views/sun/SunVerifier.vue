@@ -8,6 +8,7 @@ import type { KeyRef, SdmSettings, SunVerifyResult } from '../../lib/types';
 import { FREE, NEVER, accessLabel } from '../../lib/fileSettings';
 import { isDemo, loadMock } from '../../lib/bridge';
 import { app, cardReady, loadFileSettings, run } from '../../state/app';
+import { toast } from '../../state/toasts';
 import KeyRefPicker from '../../components/KeyRefPicker.vue';
 import CopyButton from '../../components/CopyButton.vue';
 import { lastTemplate } from './shared';
@@ -19,6 +20,17 @@ const metaValid = ref(true);
 const fileKey = ref<KeyRef | null>({ kind: 'default' });
 const fileValid = ref(true);
 const lastCounter = ref<number | null>(null);
+/** Raw text of the "last accepted counter" field; parsed into lastCounter when valid. */
+const lastCounterText = ref('');
+const lastCounterError = computed(() => {
+  const t = lastCounterText.value.trim();
+  if (!t) return null;
+  return /^\d+$/.test(t) && Number(t) <= 0xffffff ? null : 'Enter a whole number from 0 to 16777215, or leave it empty.';
+});
+watch(lastCounterText, (t) => {
+  const v = t.trim();
+  lastCounter.value = v && !lastCounterError.value ? Number(v) : null;
+});
 const result = ref<SunVerifyResult | null>(null);
 const verifying = ref(false);
 const reading = ref(false);
@@ -54,7 +66,10 @@ watch(
 async function readFromTag() {
   reading.value = true;
   try {
+    // ndef_read reads like a phone: with SDM on, the backend ends the session
+    // first so the tag mirrors fresh data instead of the static template.
     const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
+    if (info?.sessionDropped) toast('info', 'Session ended', 'The tag only mirrors SDM data outside a session, so the session was closed to read the link.');
     const uri = info?.records.find((r) => r.uri)?.uri;
     if (uri) url.value = uri;
     if (!app.fileSettings[2]) await loadTagSettings();
@@ -70,7 +85,7 @@ async function simulateTap() {
 }
 
 const canVerify = computed(
-  () => !!url.value.trim() && !!sdm.value && (metaKeyNo.value === null || metaValid.value) && (fileKeyNo.value === null || fileValid.value),
+  () => !!url.value.trim() && !lastCounterError.value && !!sdm.value && (metaKeyNo.value === null || metaValid.value) && (fileKeyNo.value === null || fileValid.value),
 );
 
 async function verify() {
@@ -91,7 +106,7 @@ async function verify() {
 }
 
 function acceptCounter() {
-  if (result.value?.counter != null) lastCounter.value = result.value.counter;
+  if (result.value?.counter != null) lastCounterText.value = String(result.value.counter);
 }
 
 const VERDICT = {
@@ -169,13 +184,14 @@ const VERDICT = {
             <label class="label" for="sv-last">Last accepted counter</label>
             <input
               id="sv-last"
+              v-model="lastCounterText"
               class="input mono"
-              :value="lastCounter ?? ''"
+              :class="{ invalid: !!lastCounterError }"
               placeholder="none"
               inputmode="numeric"
-              @input="lastCounter = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)"
             />
           </div>
+          <p v-if="lastCounterError" class="field-error mb-2">{{ lastCounterError }}</p>
           <div class="flex-1" />
           <button type="submit" class="btn btn-primary" :disabled="!canVerify || verifying">
             <LoaderCircle v-if="verifying" :size="14" class="spin" /> Verify

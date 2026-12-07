@@ -32,6 +32,12 @@ export const app = reactive({
   authKeyNo: 0,
   /** URL handed to the SUN verifier from another view. */
   verifyUrl: '',
+  /**
+   * Bumped whenever the tag state is cleared (tag removed, replaced, reader
+   * changed). Views kept alive by <KeepAlive> watch it to drop results that
+   * belong to the previous tag.
+   */
+  cardGeneration: 0,
   booted: false,
 });
 
@@ -94,7 +100,7 @@ export async function run<T>(fn: () => Promise<T>, opts: RunOptions = {}): Promi
   } catch (e) {
     const err = toAppError(e);
     if (!opts.silent) toastError(err, opts.context);
-    if (isCardGone(err)) void refreshReader();
+    afterError(err);
     return undefined;
   } finally {
     if (!opts.noSessionSync) void syncSession();
@@ -106,10 +112,18 @@ export async function call<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
-    throw toAppError(e);
+    const err = toAppError(e);
+    afterError(err);
+    throw err;
   } finally {
     void syncSession();
   }
+}
+
+/** Resyncs global state after a failed call: the tag may be gone, or the vault may have auto-locked. */
+function afterError(err: AppError): void {
+  if (isCardGone(err)) void refreshReader();
+  if (err.code === 'vault') void refreshVault();
 }
 
 /** Refreshes the session info (no APDU is sent). */
@@ -145,6 +159,7 @@ function clearCardState() {
   app.realUid = null;
   app.session = null;
   app.fileSettings = {};
+  app.cardGeneration += 1;
 }
 
 function applyReaderStatus(s: ReaderStatus) {
@@ -213,6 +228,11 @@ export async function loadFileSettings(fileNo: number, silent = false): Promise<
 export async function boot(): Promise<void> {
   await api.onApduLog((e) => pushApdu(e));
   await api.onReaderStatus((s) => applyReaderStatus(s));
+  await api.onVaultStatus((s) => {
+    const wasUnlocked = !!app.vault?.unlocked;
+    void refreshVault();
+    if (wasUnlocked && !s.unlocked) toast('info', 'Vault locked', `Locked automatically after ${s.autoLockMinutes} minutes without activity.`);
+  });
   await refreshVault();
   const s = await run(() => api.readerStatus(), { context: 'Reader', noSessionSync: true });
   if (s) {

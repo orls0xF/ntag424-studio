@@ -3,13 +3,15 @@
 import { invoke, listen, type UnlistenFn } from './bridge';
 import type {
   AccessCond, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData,
-  FileSettings, FileSettingsInput, Hex, KeyRef, KeyStatus, NdefInfo, NdefRecordInput,
+  FileSettings, FileSettingsInput, Hex, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecordInput,
   OriginalityResult, RawApduResult, ReaderInfo, ReaderStatus, SessionInfo, SunTemplate,
   SunTemplateInput, SunVerifyInput, SunVerifyResult, TagInfo, VaultEntry, VaultStatus,
 } from './types';
 
 export const CONFIRM = {
   lockForever: 'LOCK FOREVER',
+  freeChange: 'FREE CHANGE',
+  keyLockout: 'KEY LOCKOUT RISK',
   randomId: 'RANDOM UID FOREVER',
   lrp: 'LRP FOREVER',
   noBackup: 'NO BACKUP',
@@ -43,7 +45,7 @@ export const fileWrite = (fileNo: number, offset: number, dataHex: Hex, commMode
 export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, confirm: string | null = null) =>
   invoke<FileSettings>('file_change_settings', { fileNo, input, confirm });
 export const fileGetCounters = (fileNo: number) => invoke<number>('file_get_counters', { fileNo });
-export const ndefRead = () => invoke<NdefInfo>('ndef_read');
+export const ndefRead = () => invoke<NdefReadInfo>('ndef_read');
 export const ndefWrite = (records: NdefRecordInput[]) => invoke<NdefInfo>('ndef_write', { records });
 
 // keys
@@ -55,8 +57,8 @@ export const keyChange = (req: ChangeKeyRequest, confirm: string | null = null) 
 // configuration
 export const configSetRandomId = (confirm: string) => invoke<void>('config_set_random_id', { confirm });
 export const configEnableLrp = (confirm: string) => invoke<void>('config_enable_lrp', { confirm });
-export const configFailedCtr = (enabled: boolean, limit: number, decrement: number) =>
-  invoke<void>('config_failed_ctr', { enabled, limit, decrement });
+export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, confirm: string | null = null) =>
+  invoke<void>('config_failed_ctr', { enabled, limit, decrement, confirm });
 
 // SUN
 export const sunBuildTemplate = (input: SunTemplateInput) => invoke<SunTemplate>('sun_build_template', { input });
@@ -71,7 +73,12 @@ export const vaultCreate = (path: string, password: string) => invoke<VaultStatu
 export const vaultOpen = (path: string, password: string) => invoke<VaultStatus>('vault_open', { path, password });
 export const vaultLock = () => invoke<VaultStatus>('vault_lock');
 export const vaultList = () => invoke<VaultEntry[]>('vault_list');
-export const vaultRevealKey = (uid: Hex, keyNo: number) => invoke<Hex>('vault_reveal_key', { uid, keyNo });
+/** Reveals a vault key: record `id` when given, else the active key, else the newest pending one. */
+export const vaultRevealKey = (uid: Hex, keyNo: number, id: string | null = null) => invoke<Hex>('vault_reveal_key', { uid, keyNo, id });
+export const vaultSetKeyStatus = (uid: Hex, keyNo: number, id: string, status: KeyStatus) =>
+  invoke<VaultEntry>('vault_set_key_status', { uid, keyNo, id, status });
+export const onVaultStatus = (cb: (s: VaultStatus) => void): Promise<UnlistenFn> =>
+  listen<VaultStatus>('vault-status', (e) => cb(e.payload));
 export const vaultPutKey = (uid: Hex, keyNo: number, keyHex: Hex, version: number, status: KeyStatus, note: string | null) =>
   invoke<VaultEntry>('vault_put_key', { uid, keyNo, keyHex, version, status, note });
 export const vaultSetLabel = (uid: Hex, label: string, notes: string) =>

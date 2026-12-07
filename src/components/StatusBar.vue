@@ -53,7 +53,7 @@ async function toggleDemoCard() {
       <button
         class="btn btn-sm h-8 gap-2"
         :aria-expanded="readerMenu"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         :title="app.reader?.connected ?? 'Reader'"
         @click="readerMenu = !readerMenu"
       >
@@ -62,7 +62,7 @@ async function toggleDemoCard() {
         <span class="max-w-[90px] truncate xl:max-w-[150px] 2xl:max-w-[260px]">{{ readerName }}</span>
         <ChevronDown :size="13" class="text-subtle" />
       </button>
-      <div v-if="readerMenu" role="menu" class="absolute top-10 left-0 z-40 w-[380px] rounded-xl border border-line bg-surface p-2 shadow-pop">
+      <div v-if="readerMenu" role="dialog" aria-label="Readers" class="absolute top-10 left-0 z-40 w-[380px] rounded-xl border border-line bg-surface p-2 shadow-pop">
         <div class="flex items-center justify-between px-2 pt-1 pb-2">
           <span class="section-label">Readers</span>
           <button class="btn btn-ghost btn-sm" @click="refreshReader"><RefreshCw :size="13" /> Refresh</button>

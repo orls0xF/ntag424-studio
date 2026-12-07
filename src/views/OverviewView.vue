@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Overview: reader and tag identity, GetVersion details, originality check,
 // session state and the current NDEF message.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   BadgeCheck, CreditCard, FileText, KeyRound, Link, LoaderCircle, LogIn, LogOut, Plug, RefreshCw, ShieldCheck, ShieldX, Usb,
 } from '@lucide/vue';
@@ -9,6 +9,7 @@ import * as api from '../lib/api';
 import type { NdefInfo, OriginalityResult } from '../lib/types';
 import { app, cardReady, connectReader, goTo, loadTag, logout, openAuth, refreshReader, run, tagUid } from '../state/app';
 import { byteHex, spacedHex } from '../lib/hex';
+import { toast } from '../state/toasts';
 import CopyButton from '../components/CopyButton.vue';
 import EmptyState from '../components/EmptyState.vue';
 import PageHeader from '../components/PageHeader.vue';
@@ -16,6 +17,15 @@ import PageHeader from '../components/PageHeader.vue';
 const originality = ref<OriginalityResult | null>(null);
 const ndef = ref<NdefInfo | null>(null);
 const busy = ref<string | null>(null);
+
+// This view is kept alive: drop results that belong to a previous tag.
+watch(
+  () => app.cardGeneration,
+  () => {
+    originality.value = null;
+    ndef.value = null;
+  },
+);
 
 async function withBusy(name: string, fn: () => Promise<void>) {
   busy.value = name;
@@ -32,7 +42,9 @@ const checkOriginality = () =>
   });
 const readNdef = () =>
   withBusy('ndef', async () => {
-    ndef.value = (await run(() => api.ndefRead(), { context: 'Read NDEF' })) ?? null;
+    const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
+    ndef.value = info ?? null;
+    if (info?.sessionDropped) toast('info', 'Session ended', 'The tag only mirrors SDM data outside a session, so the session was closed for this read.');
   });
 const getRealUid = () =>
   withBusy('uid', async () => {
@@ -235,7 +247,7 @@ function ver(major: number, minor: number) {
             </button>
           </div>
           <div class="card-body">
-            <p v-if="!ndef" class="text-muted">Reads file 02 like a phone would. With SDM on, every read increments the counter.</p>
+            <p v-if="!ndef" class="text-muted">Reads file 02 like a phone would. With SDM on, every read increments the counter, and an open session is closed first (the tag does not mirror inside a session).</p>
             <div v-else class="space-y-2">
               <p v-if="!ndef.records.length" class="text-muted">Empty NDEF message (NLEN {{ ndef.nlen }}).</p>
               <div v-for="(r, i) in ndef.records" :key="i" class="flex items-start gap-2 rounded-lg bg-surface-2 p-2">

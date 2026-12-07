@@ -59,6 +59,7 @@ pub fn run() {
             api::vault_lock,
             api::vault_list,
             api::vault_reveal_key,
+            api::vault_set_key_status,
             api::vault_put_key,
             api::vault_set_label,
             api::vault_change_password,

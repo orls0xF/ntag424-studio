@@ -60,14 +60,36 @@ impl Serialize for AppError {
         use serde::ser::SerializeStruct;
         let mut st = s.serialize_struct("AppError", 3)?;
         st.serialize_field("code", self.code())?;
-        st.serialize_field("message", &self.to_string())?;
-        let sw = match self {
-            AppError::Card { sw, .. } => Some(*sw),
-            _ => None,
+        // The status word travels in its own field, so the UI message of a
+        // card error is the bare text (Display appends "(SW xxxx)" for logs).
+        let (message, sw) = match self {
+            AppError::Card { sw, message } => (message.clone(), Some(*sw)),
+            other => (other.to_string(), None),
         };
+        st.serialize_field("message", &message)?;
         st.serialize_field("sw", &sw)?;
         st.end()
     }
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn card_errors_serialise_the_status_word_once() {
+        let v = serde_json::to_value(AppError::card(0x91AE, "Authentication error")).unwrap();
+        assert_eq!(v["code"], "card");
+        assert_eq!(v["message"], "Authentication error");
+        assert_eq!(v["sw"], 0x91AE);
+        assert_eq!(
+            AppError::card(0x91AE, "Authentication error").to_string(),
+            "Authentication error (SW 91AE)"
+        );
+        let v = serde_json::to_value(AppError::input("bad")).unwrap();
+        assert_eq!(v["message"], "bad");
+        assert!(v["sw"].is_null());
+    }
+}

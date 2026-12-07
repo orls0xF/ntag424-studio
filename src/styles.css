@@ -3,7 +3,9 @@
 /* Class-based dark mode: <html class="dark">. Dark is the default. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Semantic colour tokens, switched by the theme class. */
+/* Semantic colour tokens, switched by the theme class. Text tokens (muted, subtle,
+   ok, warn, danger, info, violet, accent) keep at least 4.5:1 (WCAG AA) on the
+   surfaces and on their own -soft backgrounds. */
 :root {
   --c-bg: #f5f6f8;
   --c-surface: #ffffff;
@@ -13,17 +15,17 @@
   --c-border-strong: #c5cbd4;
   --c-fg: #11151b;
   --c-muted: #556070;
-  --c-subtle: #7b8594;
+  --c-subtle: #5f6876;
   --c-accent: #4c5bd4;
   --c-accent-fg: #ffffff;
   --c-accent-soft: #e8ebfc;
-  --c-ok: #0f8a5f;
+  --c-ok: #0b7a53;
   --c-ok-soft: #e2f5ec;
-  --c-warn: #a76200;
+  --c-warn: #955700;
   --c-warn-soft: #fdf1dc;
   --c-danger: #c72c3b;
   --c-danger-soft: #fde7e9;
-  --c-info: #0a78b4;
+  --c-info: #086ca2;
   --c-info-soft: #e1f1fa;
   --c-violet: #7a4fd0;
   --c-violet-soft: #efe8fc;
@@ -40,7 +42,7 @@
   --c-border-strong: #333b48;
   --c-fg: #e5e8ee;
   --c-muted: #9aa3b2;
-  --c-subtle: #6b7484;
+  --c-subtle: #8a93a3;
   --c-accent: #8193ff;
   --c-accent-fg: #0a0c10;
   --c-accent-soft: #1c2240;

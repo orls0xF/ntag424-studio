@@ -9,8 +9,8 @@ import { CONFIRM } from '../../lib/api';
 import type { AppError, ChangeKeyRequest, ChangeKeyResult, KeyRef } from '../../lib/types';
 import { normalizeHex } from '../../lib/hex';
 import { toAppError } from '../../lib/errors';
-import { call, app, goTo, refreshVault, tagUid } from '../../state/app';
-import { toastError } from '../../state/toasts';
+import { call, app, goTo, refreshVault, run, tagUid } from '../../state/app';
+import { toast, toastError } from '../../state/toasts';
 import Modal from '../../components/Modal.vue';
 import KeyRefPicker from '../../components/KeyRefPicker.vue';
 import CopyButton from '../../components/CopyButton.vue';
@@ -44,6 +44,8 @@ const showGenerated = ref(false);
 const busy = ref(false);
 const result = ref<ChangeKeyResult | null>(null);
 const error = ref<AppError | null>(null);
+const pendingTest = ref<'ok' | 'failed' | null>(null);
+const testingPending = ref(false);
 
 watch(
   () => props.open,
@@ -61,6 +63,7 @@ watch(
     showGenerated.value = false;
     result.value = null;
     error.value = null;
+    pendingTest.value = null;
     oldKey.value = { kind: 'default' };
     masterKey.value = app.session?.keyNo === 0 ? null : { kind: 'default' };
     void refreshVault();
@@ -120,7 +123,45 @@ function keySourceLabel(k: KeyRef | null, none: string) {
   if (!k) return none;
   if (k.kind === 'default') return 'Factory default (16 × 00)';
   if (k.kind === 'hex') return 'Typed hex key';
-  return `Vault: active key ${k.keyNo} of ${k.uid}`;
+  if (k.id) {
+    const rec = app.vaultEntries.find((e) => e.uid === k.uid)?.keys.find((x) => x.id === k.id);
+    return `Vault: ${rec?.status ?? 'selected'} record of key ${k.keyNo} of ${k.uid}${rec ? ` (v${rec.version})` : ''}`;
+  }
+  return `Vault: current key ${k.keyNo} of ${k.uid}`;
+}
+
+/**
+ * The pending vault record of the new key after a failed or unverified change:
+ * from the result, or (after an error) the newest pending record of the slot
+ * for the tag on the reader.
+ */
+const pendingRef = computed<{ uid: string; id: string } | null>(() => {
+  if (result.value?.pendingKeyId) return { uid: result.value.uid, id: result.value.pendingKeyId };
+  const uid = tagUid.value;
+  if (!error.value || !uid) return null;
+  const rec = app.vaultEntries
+    .find((e) => e.uid === uid)
+    ?.keys.filter((k) => k.keyNo === slot.value && k.status === 'pending')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return rec ? { uid, id: rec.id } : null;
+});
+
+/** Authenticates with the pending record; on success it is the key on the tag, so it is marked active. */
+async function testPending() {
+  const p = pendingRef.value;
+  if (!p) return;
+  const n = slot.value;
+  testingPending.value = true;
+  try {
+    const s = await run(() => api.auth(n, { kind: 'vault', uid: p.uid, keyNo: n, id: p.id }), { context: `Test pending key ${n}` });
+    pendingTest.value = s ? 'ok' : 'failed';
+    if (!s) return;
+    const entry = await run(() => api.vaultSetKeyStatus(p.uid, n, p.id, 'active'), { context: 'Vault', noSessionSync: true });
+    if (entry) toast('ok', `Key ${n} marked active in the vault`, 'The pending key authenticated on the tag, so the tag holds the new key.');
+    await refreshVault();
+  } finally {
+    testingPending.value = false;
+  }
 }
 
 function buildRequest(): ChangeKeyRequest {
@@ -235,7 +276,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <li>The new key is written to the vault <span class="font-medium text-fg">first</span>, with status <span class="chip chip-warn h-5">pending</span>.</li>
           <li>ChangeKey is sent to the tag.</li>
           <li>The app authenticates with the new key to prove it works, then marks it <span class="chip chip-ok h-5">active</span> and the old one <span class="chip chip-neutral h-5">retired</span>.</li>
-          <li>On any failure the pending entry stays, so the key is never lost.</li>
+          <li>On any failure the pending entry stays, so the key is never lost: it can be tested, revealed and marked active later.</li>
         </ol>
       </div>
       <div v-if="vaultUnlocked" class="banner banner-ok">
@@ -317,8 +358,23 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <dt>Key / version</dt>
           <dd>Key {{ result.keyNo }} · version {{ result.newKeyVersion }}</dd>
           <dt>Vault</dt>
-          <dd :class="result.savedToVault ? 'text-ok' : 'text-danger'">{{ result.savedToVault ? (result.verified ? 'Saved, now active' : 'Saved as pending') : 'Not saved' }}</dd>
+          <dd :class="result.savedToVault ? 'text-ok' : 'text-danger'">
+            {{ result.savedToVault ? (result.pendingKeyId ? 'Saved as pending' : 'Saved, now active') : 'Not saved' }}
+          </dd>
         </dl>
+        <div v-if="pendingRef" class="space-y-2 rounded-lg border border-warn/40 p-3">
+          <p class="text-muted">
+            The new key is in the vault as <span class="chip chip-warn h-5">pending</span>. Test it on the tag: if authentication succeeds, it is
+            marked active. A failed attempt counts towards the failed-authentication limit.
+          </p>
+          <div class="flex items-center gap-3">
+            <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
+              <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Test pending key {{ slot }}
+            </button>
+            <span v-if="pendingTest === 'ok'" class="text-ok">The tag holds the new key.</span>
+            <span v-else-if="pendingTest === 'failed'" class="text-danger">The pending key did not authenticate: the tag probably kept the old key.</span>
+          </div>
+        </div>
       </template>
       <template v-else-if="error">
         <div class="flex items-start gap-3 rounded-xl border border-danger/40 bg-danger-soft px-4 py-3">
@@ -330,9 +386,16 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           </div>
         </div>
         <p class="text-muted">
-          If the vault was unlocked, the new key is kept there as <span class="chip chip-warn h-5">pending</span>. Check the Vault view before retrying:
-          the tag may or may not have accepted the new key.
+          If the vault was unlocked, the new key is kept there as <span class="chip chip-warn h-5">pending</span>. The tag may or may not have
+          accepted it: test the pending key before retrying. Every vault record can be revealed, copied and marked active in the Vault view.
         </p>
+        <div v-if="pendingRef" class="flex items-center gap-3">
+          <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
+            <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Test pending key {{ slot }}
+          </button>
+          <span v-if="pendingTest === 'ok'" class="text-ok">The tag holds the new key; it is now active in the vault.</span>
+          <span v-else-if="pendingTest === 'failed'" class="text-danger">The pending key did not authenticate: the tag probably kept the old key.</span>
+        </div>
       </template>
     </div>
 

@@ -383,24 +383,38 @@ fn auth_part1(
 ) -> AppResult<Zeroizing<[u8; 16]>> {
     let r = t.transmit(&wrap_native(cmd, data))?;
     if !r.is_more() {
-        return Err(unexpected_status(r.sw(), "authentication"));
+        return Err(lrp_hint(unexpected_status(r.sw(), "authentication")));
     }
-    match r.data.len() {
-        16 => {}
-        17 if r.data[0] == 0x01 => {
-            return Err(AppError::protocol(
-                "The tag is in LRP mode; only AES secure messaging is supported",
-            ));
-        }
-        n => {
-            return Err(AppError::protocol(format!(
-                "Authentication part 1: expected 16 bytes, got {n}"
-            )));
-        }
+    // A 17-byte answer starting with AuthMode 01h only comes back when the PCD
+    // asks for LRP (PCDCap2.1 = 02h), which this app never does: an LRP tag
+    // rejects the AES request instead (see `lrp_hint`).
+    if r.data.len() != 16 {
+        return Err(AppError::protocol(format!(
+            "Authentication part 1: expected 16 bytes, got {}",
+            r.data.len()
+        )));
     }
     let mut rnd_b = Zeroizing::new([0u8; 16]);
     rnd_b.copy_from_slice(&aes_cbc_decrypt(key, &ZERO_IV, &r.data));
     Ok(rnd_b)
+}
+
+/// Adds a hint to a part-1 card error that may come from a tag switched to
+/// LRP mode. Such a tag rejects AES authentication requests (datasheet §9:
+/// PERMISSION_DENIED when PDCap2.1 bit 1 is set) and the status alone does
+/// not say why. Wrong-key, delay and missing-key statuses are left alone.
+fn lrp_hint(e: AppError) -> AppError {
+    match e {
+        AppError::Card { sw, message } if !matches!(sw, 0x91AE | 0x91AD | 0x9140) => {
+            AppError::Card {
+                sw,
+                message: format!(
+                    "{message}. If LRP mode was enabled on this tag, it refuses AES authentication: this app supports AES secure messaging only"
+                ),
+            }
+        }
+        other => other,
+    }
 }
 
 /// Part 2: sends `E(K, RndA || RndB')`, returns the decrypted card answer.
@@ -763,10 +777,25 @@ mod tests {
 
     #[test]
     fn auth_reports_lrp_and_card_errors() {
+        // An LRP tag rejects the AES request (PERMISSION_DENIED): the error says why.
+        let mut m = MockTransport::new(&[("9071000002000000", "919D")]);
+        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
+        match &err {
+            AppError::Card { sw, message } => {
+                assert_eq!(*sw, 0x919D);
+                assert!(message.contains("LRP"), "{message}");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // A wrong key (91AE) gets no LRP hint.
+        let mut m = MockTransport::new(&[("9071000002000000", "91AE")]);
+        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
+        assert!(!err.to_string().contains("LRP"));
+        // A malformed part-1 answer is a protocol error.
         let mut m =
             MockTransport::new(&[("9071000002000000", "0100112233445566778899AABBCCDDEEFF91AF")]);
         let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        assert!(err.to_string().contains("LRP"));
+        assert!(matches!(err, AppError::Protocol(_)), "{err:?}");
 
         let mut m = MockTransport::new(&[("9071000002010000", "9140")]);
         let err = authenticate_ev2_first_with_rnd_a(&mut m, 1, &[0u8; 16], &[0u8; 16]).unwrap_err();

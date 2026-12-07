@@ -63,11 +63,26 @@ pub struct SunTemplateInput {
     pub comm_mode: CommMode,
 }
 
+/// [`SunOffset::name`] of the URL text after the abbreviated URI prefix.
+pub const OFFSET_URI_TEXT: &str = "URIText";
+/// [`SunOffset::name`] of the encrypted PICCData mirror.
+pub const OFFSET_PICC_DATA: &str = "PICCData";
+/// [`SunOffset::name`] of the plain UID mirror.
+pub const OFFSET_UID: &str = "UID";
+/// [`SunOffset::name`] of the plain SDMReadCtr mirror.
+pub const OFFSET_READ_CTR: &str = "SDMReadCtr";
+/// [`SunOffset::name`] of the SDMENCFileData region.
+pub const OFFSET_ENC_FILE_DATA: &str = "SDMENCFileData";
+/// [`SunOffset::name`] of the bytes covered by SDMMAC (may be empty).
+pub const OFFSET_MAC_INPUT: &str = "SDMMACInput";
+/// [`SunOffset::name`] of the SDMMAC mirror.
+pub const OFFSET_MAC: &str = "SDMMAC";
+
 /// A named region of the NDEF file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SunOffset {
-    /// Field name, e.g. `PICCData`.
+    /// Field name: one of the `OFFSET_*` constants (`SunOffsetName` in types.ts).
     pub name: String,
     /// Offset in the file (including NLEN).
     pub offset: u32,
@@ -376,6 +391,10 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
         });
     };
 
+    let text_len = u32::try_from(file.bytes.len() - file.text_start)
+        .map_err(|_| AppError::input("URL is too long"))?;
+    add(OFFSET_URI_TEXT, to_u24(file.text_start)?, text_len);
+
     let meta_read = if picc.is_some() {
         input.meta_read_key
     } else if uid.is_some() || ctr.is_some() {
@@ -383,9 +402,16 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     } else {
         ACCESS_NEVER
     };
+    let read_ctr_mirror = picc.is_some() || ctr.is_some();
+    // Datasheet Table 71: SDMCtrRet must be F while SDMReadCtr is disabled.
+    let ctr_ret = if read_ctr_mirror {
+        input.ctr_ret_key
+    } else {
+        ACCESS_NEVER
+    };
     let mut sdm = SdmSettings {
         uid_mirror: picc.is_some() || uid.is_some(),
-        read_ctr_mirror: picc.is_some() || ctr.is_some(),
+        read_ctr_mirror,
         read_ctr_limit_enabled: input.read_ctr_limit.is_some(),
         enc_file_data: enc.is_some(),
         ascii_encoding: true,
@@ -395,7 +421,7 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
         } else {
             ACCESS_NEVER
         },
-        ctr_ret: input.ctr_ret_key,
+        ctr_ret,
         uid_offset: None,
         read_ctr_offset: None,
         picc_data_offset: None,
@@ -409,17 +435,17 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     if let Some((_, p)) = picc {
         let o = off(p)?;
         sdm.picc_data_offset = Some(o);
-        add("PICCData", o, PICC_DATA_ASCII_LEN);
+        add(OFFSET_PICC_DATA, o, PICC_DATA_ASCII_LEN);
     }
     if let Some((_, p)) = uid {
         let o = off(p)?;
         sdm.uid_offset = Some(o);
-        add("UID", o, UID_ASCII_LEN);
+        add(OFFSET_UID, o, UID_ASCII_LEN);
     }
     if let Some((_, p)) = ctr {
         let o = off(p)?;
         sdm.read_ctr_offset = Some(o);
-        add("SDMReadCtr", o, READ_CTR_ASCII_LEN);
+        add(OFFSET_READ_CTR, o, READ_CTR_ASCII_LEN);
     }
     let mut mac_input_len = None;
     if let Some((_, mac_pos)) = mac {
@@ -443,12 +469,12 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
             }
             sdm.enc_offset = Some(enc_off);
             sdm.enc_length = Some(n);
-            add("SDMENCFileData", enc_off, n);
+            add(OFFSET_ENC_FILE_DATA, enc_off, n);
         }
         sdm.mac_input_offset = Some(input_off);
         sdm.mac_offset = Some(mac_off);
-        add("SDMMACInput", input_off, mac_off - input_off);
-        add("SDMMAC", mac_off, MAC_ASCII_LEN);
+        add(OFFSET_MAC_INPUT, input_off, mac_off - input_off);
+        add(OFFSET_MAC, mac_off, MAC_ASCII_LEN);
         mac_input_len = Some(mac_off - input_off);
     }
     offsets.sort_by_key(|o| (o.offset, o.length));
@@ -470,6 +496,12 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     }
     if mac.is_none() {
         warnings.push("No {MAC}: the link is not authenticated, anyone can forge it.".to_string());
+    }
+    if !read_ctr_mirror && input.ctr_ret_key != ACCESS_NEVER {
+        warnings.push(
+            "No counter in the template ({PICC} or {CTR}): SDMReadCtr stays disabled, so SDMCtrRet is set to Never (F) as the tag requires."
+                .to_string(),
+        );
     }
     if mac_input_len == Some(0) {
         warnings.push(
@@ -918,6 +950,59 @@ mod tests {
         })
     }
 
+    /// The UI (SunBuilder.vue, `SunOffsetName` in types.ts) looks offsets up
+    /// by these exact names: keep them in sync.
+    #[test]
+    fn offset_names_are_pinned() {
+        let t = build_template(&input(
+            "https://example.com/?u={UID}&c={CTR}&e={MACSTART}{ENC:32}&m={MAC}",
+            0,
+            2,
+        ))
+        .unwrap();
+        let names: Vec<_> = t.offsets.iter().map(|o| o.name.as_str()).collect();
+        for n in [
+            "URIText",
+            "UID",
+            "SDMReadCtr",
+            "SDMENCFileData",
+            "SDMMACInput",
+            "SDMMAC",
+        ] {
+            assert!(names.contains(&n), "missing {n} in {names:?}");
+        }
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(v["offsets"][0]["name"], "URIText");
+        let t = build_template(&input("https://example.com/?p={PICC}&m={MAC}", 1, 2)).unwrap();
+        assert!(t.offsets.iter().any(|o| o.name == OFFSET_PICC_DATA));
+    }
+
+    /// Table 71: SDMCtrRet must be F while SDMReadCtr is disabled, whatever
+    /// the UI sends (its default is key 1).
+    #[test]
+    fn no_counter_forces_ctr_ret_never() {
+        let mut i = input("https://a.example/t?u={UID}&m={MAC}", 0, 2);
+        i.ctr_ret_key = 1;
+        let t = build_template(&i).unwrap();
+        let s = sdm_of(&t);
+        assert!(!s.read_ctr_mirror);
+        assert_eq!(s.ctr_ret, ACCESS_NEVER);
+        assert!(t.warnings.iter().any(|w| w.contains("SDMCtrRet")));
+        let data = crate::ntag::model::encode_change_file_settings(&t.settings).unwrap();
+        // SDMAccessRights = MetaRead E, FileRead 2, RFU F, CtrRet F.
+        assert_eq!(&data[4..6], &[0xFF, 0xE2]);
+
+        let mut i = input("https://a.example/t?m={MAC}", 0, 2);
+        i.ctr_ret_key = 1;
+        let s = sdm_of(&build_template(&i).unwrap());
+        assert_eq!((s.meta_read, s.ctr_ret), (ACCESS_NEVER, ACCESS_NEVER));
+
+        // With a counter the requested CtrRet is kept.
+        let mut i = input("https://a.example/t?p={PICC}&m={MAC}", 1, 2);
+        i.ctr_ret_key = 1;
+        assert_eq!(sdm_of(&build_template(&i).unwrap()).ctr_ret, 1);
+    }
+
     /// Real tag (all-zero keys): PICC 20, MACInput 55, MAC 55 (see crypto.rs test).
     #[test]
     fn real_tag_template_matches_card_settings() {
@@ -951,6 +1036,7 @@ mod tests {
         assert_eq!(
             names,
             vec![
+                ("URIText", 7, 64),
                 ("PICCData", 20, 32),
                 ("SDMMACInput", 55, 0),
                 ("SDMMAC", 55, 16)

@@ -6,12 +6,12 @@
 
 import type {
   AccessCond, AppError, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData, FileSettings,
-  FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefRecord, NdefRecordInput, OriginalityResult, RawApduResult,
+  FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecord, NdefRecordInput, OriginalityResult, RawApduResult,
   ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, VaultEntry, VaultStatus,
   VersionInfo,
 } from './types';
 import { CONFIRM } from './api';
-import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSettingsRaw, needsLockForever } from './fileSettings';
+import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSettingsRaw, needsFreeChange, needsLockForever } from './fileSettings';
 import { bytesToAscii, bytesToHex, hexToBytes, isHex, leBytes, normalizeHex } from './hex';
 import { randomBytes } from './mockCrypto';
 import { buildSunTemplate, mirrorSdm, verifySun } from './mockSun';
@@ -50,6 +50,7 @@ interface MockFile {
 }
 
 interface VaultKeyRow {
+  id: string;
   keyNo: number;
   keyHex: string;
   version: number;
@@ -110,6 +111,7 @@ const state = {
             createdAt: '2026-11-30T09:00:00.000Z',
             updatedAt: '2026-11-30T09:00:00.000Z',
             keys: [0, 1, 2, 3, 4].map((n) => ({
+              id: `legacy-${n}`,
               keyNo: n,
               keyHex: '00'.repeat(16),
               version: 0,
@@ -159,7 +161,8 @@ function log(direction: 'out' | 'in', hex: string, label: string | null, sw: num
 /** Logs one command/response pair. */
 function exchange(cmd: string, resp: string, sw: number, label: string) {
   log('out', normalizeHex(cmd), label);
-  log('in', normalizeHex(resp) + sw.toString(16).toUpperCase().padStart(4, '0'), label, sw, 3 + Math.round(Math.random() * 12));
+  // Same contract as the backend: response data in `hex`, status word in `sw`.
+  log('in', normalizeHex(resp), label, sw, 3 + Math.random() * 12);
 }
 
 function wrap(ins: number, data: string): string {
@@ -197,11 +200,7 @@ function parseKeyHex(hex: string): Uint8Array {
 function resolveKey(ref: KeyRef): Uint8Array {
   if (ref.kind === 'default') return new Uint8Array(16);
   if (ref.kind === 'hex') return parseKeyHex(ref.hex);
-  const v = requireVault();
-  const entry = v.entries.find((e) => e.uid === normalizeHex(ref.uid));
-  const k = entry?.keys.find((x) => x.keyNo === ref.keyNo && x.status === 'active');
-  if (!k) fail('vault', `No active key ${ref.keyNo} for UID ${ref.uid} in the vault`);
-  return hexToBytes(k.keyHex);
+  return hexToBytes(vaultKey(ref.uid, ref.keyNo, ref.id).keyHex);
 }
 
 function sameKey(a: Uint8Array, b: Uint8Array) {
@@ -257,7 +256,7 @@ function toEntry(r: VaultRow): VaultEntry {
     notes: r.notes,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
-    keys: r.keys.map((k) => ({ keyNo: k.keyNo, version: k.version, status: k.status, createdAt: k.createdAt, note: k.note })),
+    keys: r.keys.map((k) => ({ id: k.id, keyNo: k.keyNo, version: k.version, status: k.status, createdAt: k.createdAt, note: k.note })),
   };
 }
 
@@ -276,9 +275,21 @@ function putKey(uid: string, keyNo: number, keyHex: string, version: number, sta
   if (status === 'active') {
     for (const k of row.keys) if (k.keyNo === keyNo && k.status === 'active') k.status = 'retired';
   }
-  row.keys.push({ keyNo, keyHex, version, status, createdAt: now(), note });
+  row.keys.push({ id: bytesToHex(randomBytes(8)), keyNo, keyHex, version, status, createdAt: now(), note });
   row.updatedAt = now();
   return row;
+}
+
+/** A vault record: by id when given, else the active key, else the newest pending one. */
+function vaultKey(uid: string, keyNo: number, id: string | null | undefined): VaultKeyRow {
+  const v = requireVault();
+  const row = v.entries.find((e) => e.uid === normalizeHex(uid));
+  const keys = row?.keys.filter((k) => k.keyNo === keyNo) ?? [];
+  const k = id
+    ? keys.find((x) => x.id === id)
+    : (keys.find((x) => x.status === 'active') ?? [...keys].reverse().find((x) => x.status === 'pending'));
+  if (!k) fail('vault', id ? `Key record ${id} of key ${keyNo} is not in the vault entry for UID ${uid}` : `No active or pending key ${keyNo} stored for UID ${uid}`);
+  return k;
 }
 
 // ---------------------------------------------------------------- tag pieces
@@ -454,7 +465,8 @@ const handlers: Record<string, Handler> = {
       exchange(cmd, '', 0x919d, 'ReadData');
       fail('card', 'Permission denied: the read access condition is not satisfied', 0x919d);
     }
-    const image = offset === 0 ? await mirroredImage(n) : f.data;
+    // Like the tag: SDM mirroring only outside a session (datasheet §9.3).
+    const image = offset === 0 && !state.session ? await mirroredImage(n) : f.data;
     const data = image.slice(offset, offset + length);
     const free = f.settings.access.read === FREE || f.settings.access.readWrite === FREE;
     const used: CommMode = free && !state.session ? 'plain' : ((a.commMode as CommMode | null) ?? f.settings.commMode);
@@ -489,6 +501,9 @@ const handlers: Record<string, Handler> = {
     const confirm = (a.confirm as string | null) ?? null;
     if (needsLockForever(input) && confirm !== CONFIRM.lockForever) {
       fail('confirmation_required', `Setting Change access to Never is permanent. Type "${CONFIRM.lockForever}" to confirm.`);
+    }
+    if (needsFreeChange(input) && confirm !== CONFIRM.freeChange) {
+      fail('confirmation_required', `With Change access Free anyone can change or lock these settings. Type "${CONFIRM.freeChange}" to confirm.`);
     }
     const enc = encodeChangeFileSettings(input);
     if (enc.errors.length) fail('input', enc.errors.join(' '));
@@ -528,16 +543,23 @@ const handlers: Record<string, Handler> = {
     if (state.session) tick();
     return state.sdmCounter;
   },
-  ndef_read: async (): Promise<NdefInfo> => {
+  ndef_read: async (): Promise<NdefReadInfo> => {
     requireCard();
     const f = file(2);
     if (!canAccess([f.settings.access.read, f.settings.access.readWrite])) fail('card', 'Permission denied: NDEF file is not freely readable', 0x919d);
-    const image = await mirroredImage(2);
+    // Read like a phone: the tag mirrors SDM data only outside a session.
+    const free = f.settings.access.read === FREE || f.settings.access.readWrite === FREE;
+    const sessionDropped = !!state.session && f.settings.sdmEnabled && free;
+    if (sessionDropped) {
+      state.session = null;
+      exchange('00A4040007D276000085010100', '', 0x9000, 'ISOSelectFile NDEF application');
+    }
+    const image = state.session ? f.data.slice() : await mirroredImage(2);
     const nlen = (image[0] << 8) | image[1];
     exchange('00A4000C02E10400', '', 0x9000, 'ISOSelect NDEF file');
     exchange('00B0000002', bytesToHex(image.slice(0, 2)), 0x9000, 'ISOReadBinary NLEN');
     exchange(`00B00002${Math.min(nlen, 255).toString(16).padStart(2, '0')}`, bytesToHex(image.slice(2, 2 + nlen)), 0x9000, 'ISOReadBinary');
-    return ndefInfoFrom(image);
+    return { ...ndefInfoFrom(image), sessionDropped };
   },
   ndef_write: (a): NdefInfo => {
     requireCard();
@@ -586,8 +608,10 @@ const handlers: Record<string, Handler> = {
       }
     }
     const saved = !!state.vaultOpen;
+    let pendingId: string | null = null;
     if (saved) {
-      putKey(REAL_UID, n, bytesToHex(newKey), req.newKeyVersion, 'pending', req.note);
+      const row = putKey(REAL_UID, n, bytesToHex(newKey), req.newKeyVersion, 'pending', req.note);
+      pendingId = row.keys[row.keys.length - 1].id;
     } else if (confirm !== CONFIRM.noBackup) {
       fail('confirmation_required', `The vault is locked, so the new key cannot be backed up. Unlock the vault or type "${CONFIRM.noBackup}".`);
     }
@@ -614,6 +638,7 @@ const handlers: Record<string, Handler> = {
       savedToVault: saved,
       verified,
       uid: REAL_UID,
+      pendingKeyId: saved && !verified ? pendingId : null,
       message: verified
         ? `Key ${n} changed and verified by authenticating with the new key.`
         : `Key ${n} was sent but authentication with the new key failed. The pending vault entry was kept.`,
@@ -639,13 +664,17 @@ const handlers: Record<string, Handler> = {
   },
   config_failed_ctr: (a) => {
     requireCard();
-    requireSession(0);
-    const limit = num(a, 'limit');
-    const decrement = num(a, 'decrement');
+    const enabled = !!a.enabled;
+    const limit = enabled ? num(a, 'limit') : 1000;
+    const decrement = enabled ? num(a, 'decrement') : 10;
     if (!(limit >= 1 && limit <= 0xffff) || !(decrement >= 0 && decrement <= 0xffff)) fail('input', 'Limit must be 1..65535 and decrement 0..65535');
+    if (enabled && (limit < 10 || decrement === 0) && a.confirm !== CONFIRM.keyLockout) {
+      fail('confirmation_required', `With this limit or decrement a few failed authentications can block key 0 permanently. Type "${CONFIRM.keyLockout}" to confirm.`);
+    }
+    requireSession(0);
     exchange(wrap(0x5c, '0A' + bytesToHex(randomBytes(16))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
     tick();
-    state.failedCtr = { enabled: !!a.enabled, limit, decrement };
+    state.failedCtr = { enabled, limit, decrement };
   },
 
   // SUN
@@ -731,14 +760,19 @@ const handlers: Record<string, Handler> = {
     return vaultStatus();
   },
   vault_list: () => requireVault().entries.map(toEntry),
-  vault_reveal_key: (a) => {
-    const v = requireVault();
-    const row = v.entries.find((e) => e.uid === normalizeHex(str(a, 'uid')));
+  vault_reveal_key: (a) => vaultKey(str(a, 'uid'), num(a, 'keyNo'), (a.id as string | null) ?? null).keyHex,
+  vault_set_key_status: (a) => {
+    const uid = normalizeHex(str(a, 'uid'));
     const n = num(a, 'keyNo');
-    const keys = row?.keys.filter((k) => k.keyNo === n) ?? [];
-    const k = keys.find((x) => x.status === 'active') ?? [...keys].reverse().find((x) => x.status === 'pending');
-    if (!k) fail('vault', `No key ${n} stored for this UID`);
-    return k.keyHex;
+    const k = vaultKey(uid, n, str(a, 'id'));
+    const status = a.status as KeyStatus;
+    const row = vaultRow(uid);
+    if (k.status !== status) {
+      if (status === 'active') for (const x of row.keys) if (x !== k && x.keyNo === n && x.status === 'active') x.status = 'retired';
+      k.status = status;
+      row.updatedAt = now();
+    }
+    return toEntry(row);
   },
   vault_put_key: (a) => {
     const uid = normalizeHex(str(a, 'uid'));

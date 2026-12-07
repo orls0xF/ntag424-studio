@@ -37,6 +37,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -64,6 +65,11 @@ use crate::vault::{self, KeyStatus, Vault, VaultEntry, VaultStatus};
 pub const EVENT_READER_STATUS: &str = "reader-status";
 /// Event carrying an [`crate::reader::ApduLogEntry`] for every exchanged APDU.
 pub const EVENT_APDU_LOG: &str = "apdu-log";
+/// Event carrying a [`VaultStatus`] when the idle auto-lock locks the vault.
+pub const EVENT_VAULT_STATUS: &str = "vault-status";
+
+/// How often the background task applies the vault idle auto-lock.
+const AUTO_LOCK_CHECK: Duration = Duration::from_secs(30);
 
 /// Phrase required by `file_change_settings` when Change access becomes `F`.
 pub const CONFIRM_LOCK_FOREVER: &str = "LOCK FOREVER";
@@ -73,6 +79,18 @@ pub const CONFIRM_RANDOM_ID: &str = "RANDOM UID FOREVER";
 pub const CONFIRM_LRP: &str = "LRP FOREVER";
 /// Phrase required by `key_change` when the new key cannot be saved to the vault.
 pub const CONFIRM_NO_BACKUP: &str = "NO BACKUP";
+/// Phrase required by `file_change_settings` when Change access becomes `E`
+/// (anyone could then change or lock the file settings without a key).
+pub const CONFIRM_FREE_CHANGE: &str = "FREE CHANGE";
+/// Phrase required by `config_failed_ctr` for a configuration that can block
+/// key 0 for good (see [`failed_ctr_is_risky`]).
+pub const CONFIRM_KEY_LOCKOUT: &str = "KEY LOCKOUT RISK";
+/// A failed-auth limit below this, with the counter enabled, needs [`CONFIRM_KEY_LOCKOUT`].
+const FAILED_CTR_SAFE_LIMIT: u16 = 10;
+/// Factory TotFailCtrLimit, sent when the counter is disabled (the tag ignores it).
+const FAILED_CTR_DEFAULT_LIMIT: u16 = 1000;
+/// Factory TotFailCtrDecr, sent when the counter is disabled (the tag ignores it).
+const FAILED_CTR_DEFAULT_DECREMENT: u16 = 10;
 /// Phrase required by `apdu_raw` for native `ChangeKey`, `ChangeFileSettings`
 /// and `SetConfiguration`.
 pub const CONFIRM_RAW_RISK: &str = "RAW RISK";
@@ -112,13 +130,17 @@ pub enum KeyRef {
         /// The key, hex.
         hex: String,
     },
-    /// The active (or newest pending) key stored in the vault.
+    /// A key stored in the vault: the record `id` when given (any status),
+    /// otherwise the active key, else the newest pending one.
     Vault {
         /// Tag UID, hex.
         uid: String,
         /// Key slot 0..4.
         #[serde(rename = "keyNo")]
         key_no: u32,
+        /// Vault record id (`VaultKeyMeta.id`); `None` for the default record.
+        #[serde(default)]
+        id: Option<String>,
     },
 }
 
@@ -183,8 +205,23 @@ pub struct ChangeKeyResult {
     pub verified: bool,
     /// Real UID (from `GetCardUID`) used for the vault entry.
     pub uid: String,
+    /// Vault record id of the new key while it is still pending (not verified,
+    /// or marking it active failed); use it to test or promote that record.
+    pub pending_key_id: Option<String>,
     /// Human-readable summary.
     pub message: String,
+}
+
+/// Result of `ndef_read`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NdefReadInfo {
+    /// The decoded NDEF file.
+    #[serde(flatten)]
+    pub info: NdefInfo,
+    /// Whether the session was closed first so the tag applied SDM
+    /// mirroring, as it does for a phone.
+    pub session_dropped: bool,
 }
 
 /// The current secure-messaging session, as shown to the UI (no key bytes).
@@ -327,6 +364,29 @@ impl AppState {
             let _ = monitor_app.emit(EVENT_READER_STATUS, status);
         })?;
         *lock(&self.monitor) = Some(handle);
+
+        // The idle auto-lock is otherwise only applied when a command touches
+        // the vault: check it periodically so an idle app does not keep the
+        // key in memory, and tell the UI.
+        let lock_app = app.clone();
+        std::thread::Builder::new()
+            .name("vault-auto-lock".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(AUTO_LOCK_CHECK);
+                    let Some(state) = lock_app.try_state::<AppState>() else {
+                        continue;
+                    };
+                    let locked = {
+                        let mut vault = lock(&state.vault);
+                        vault.enforce_auto_lock().then(|| vault.status())
+                    };
+                    if let Some(status) = locked {
+                        let _ = lock_app.emit(EVENT_VAULT_STATUS, status);
+                    }
+                }
+            })
+            .map_err(|e| AppError::Io(format!("Cannot start the vault auto-lock timer: {e}")))?;
         Ok(())
     }
 
@@ -363,9 +423,9 @@ impl AppState {
         match key {
             KeyRef::Default => Ok(Zeroizing::new([0u8; 16])),
             KeyRef::Hex { hex } => parse_key_hex(hex),
-            KeyRef::Vault { uid, key_no } => {
+            KeyRef::Vault { uid, key_no, id } => {
                 let key_no = key_no_arg(*key_no)?;
-                lock(&self.vault).reveal_key_bytes(uid, key_no)
+                lock(&self.vault).reveal_key_bytes(uid, key_no, id.as_deref())
             }
         }
     }
@@ -605,6 +665,25 @@ fn require_phrase(confirm: Option<&str>, phrase: &str, what: &str) -> AppResult<
     }
 }
 
+/// The confirmation phrases of `file_change_settings` (architecture rule 3).
+fn check_settings_phrases(input: &FileSettingsInput, confirm: Option<&str>) -> AppResult<()> {
+    if model::is_irreversible(input) {
+        require_phrase(
+            confirm,
+            CONFIRM_LOCK_FOREVER,
+            "Setting the Change access condition to Never (F) makes these file settings permanent.",
+        )?;
+    }
+    if model::opens_change_access(input) {
+        require_phrase(
+            confirm,
+            CONFIRM_FREE_CHANGE,
+            "With Change access Free (E) anyone with a phone can change these file settings without a key, including locking them forever.",
+        )?;
+    }
+    Ok(())
+}
+
 /// Printable ASCII rendering of `data`, `.` for anything else.
 fn ascii_preview(data: &[u8]) -> String {
     data.iter()
@@ -818,13 +897,7 @@ fn op_file_change_settings(
     input: &FileSettingsInput,
     confirm: Option<&str>,
 ) -> AppResult<FileSettings> {
-    if model::is_irreversible(input) {
-        require_phrase(
-            confirm,
-            CONFIRM_LOCK_FOREVER,
-            "Setting the Change access condition to Never (F) makes these file settings permanent.",
-        )?;
-    }
+    check_settings_phrases(input, confirm)?;
     model::validate_file_settings_input(file_no, input, None)?;
     let current = card.get_file_settings(file_no)?;
     model::validate_file_settings_input(file_no, input, Some(current.size))?;
@@ -838,7 +911,14 @@ fn op_file_change_settings(
     card.label("ChangeFileSettings");
     let (t, s) = card.parts();
     session::command(t, s, mode, cmd::CHANGE_FILE_SETTINGS, &[file_no], &encoded)?;
-    card.get_file_settings(file_no)
+    // The tag holds the new settings from here on: a failed read-back must not
+    // look like a refused change.
+    card.get_file_settings(file_no).map_err(|e| {
+        annotate(
+            e,
+            "ChangeFileSettings was accepted by the tag (the new settings are active); only re-reading them failed. Read the file settings again.",
+        )
+    })
 }
 
 fn op_file_get_counters(card: &mut Card<'_>, file_no: u8) -> AppResult<u32> {
@@ -859,18 +939,38 @@ fn op_file_get_counters(card: &mut Card<'_>, file_no: u8) -> AppResult<u32> {
     }
 }
 
-fn op_ndef_read(card: &mut Card<'_>) -> AppResult<NdefInfo> {
+/// Whether `ndef_read` must end the session to read file 02 like a phone: the
+/// tag applies SDM mirroring only in the not-authenticated state (datasheet
+/// §9.3), and a phone can only read the file when read access is free.
+fn ndef_read_needs_unauthenticated(fs: &FileSettings, has_session: bool) -> bool {
+    has_session
+        && fs.sdm_enabled
+        && (fs.access.read == ACCESS_FREE || fs.access.read_write == ACCESS_FREE)
+}
+
+fn op_ndef_read(card: &mut Card<'_>) -> AppResult<NdefReadInfo> {
     let fs = card.get_file_settings(NDEF_FILE_NO)?;
+    let session_dropped = ndef_read_needs_unauthenticated(&fs, card.session.is_some());
+    if session_dropped {
+        // Inside a session the tag returns the static template (zero
+        // placeholders, no counter increment). Selecting the application
+        // without a session resets the authentication.
+        *card.session = None;
+        card.prepare()?;
+    }
     let mode = file_access_mode(
         fs.comm_mode,
         card.session_key_no(),
         &[fs.access.read, fs.access.read_write],
     );
-    // One pass from offset 0 so SDM mirroring is applied consistently.
+    // One pass from offset 0 so SDM mirroring (outside a session) is applied consistently.
     card.label("ReadData NDEF file");
     let (t, s) = card.parts();
     let file = commands::read_data(t, s, NDEF_FILE_NO, 0, fs.size as usize, mode)?;
-    ndef::decode_t4t_file(&file)
+    Ok(NdefReadInfo {
+        info: ndef::decode_t4t_file(&file)?,
+        session_dropped,
+    })
 }
 
 fn op_ndef_write(card: &mut Card<'_>, records: &[NdefRecordInput]) -> AppResult<NdefInfo> {
@@ -996,6 +1096,9 @@ fn annotate(e: AppError, note: &str) -> AppError {
     }
 }
 
+/// Appended to key-change failures after the new key was saved as pending.
+const PENDING_NOTE: &str = "The new key stays in the vault as pending. The tag may hold either key: authenticate with the pending record (Vault or Keys view) and, if that works, mark it active.";
+
 /// The save-first key change (architecture rule 4).
 fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeKeyResult> {
     let key_no = plan.key_no;
@@ -1012,9 +1115,13 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
     let new_hex = Zeroizing::new(hex::encode_upper(&plan.new_key[..]));
 
     // 3. Save first.
-    if plan.save_to_vault {
-        lock(card.vault).mark_pending(&uid, key_no, &new_hex, plan.version, plan.note.clone())?;
-    }
+    let pending_id = if plan.save_to_vault {
+        let entry =
+            lock(card.vault).mark_pending(&uid, key_no, &new_hex, plan.version, plan.note.clone())?;
+        entry.keys.last().map(|k| k.id.clone())
+    } else {
+        None
+    };
 
     // 4. ChangeKey.
     card.label("ChangeKey");
@@ -1029,7 +1136,7 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
     )
     .map_err(|e| {
         if plan.save_to_vault {
-            annotate(e, "The new key stays in the vault as pending.")
+            annotate(e, PENDING_NOTE)
         } else {
             e
         }
@@ -1069,18 +1176,20 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
             plan.version
         ),
         (false, true) => format!(
-            "The tag accepted the new key {key_no}, but authentication with it failed. The new key stays in the vault as pending."
+            "The tag accepted the new key {key_no}, but authentication with it failed. {PENDING_NOTE}"
         ),
         (false, false) => format!(
             "The tag accepted the new key {key_no}, but authentication with it failed. The key was not saved to a vault."
         ),
     };
+    let mut still_pending = !verified;
     if verified
         && plan.save_to_vault
         && let Err(e) = lock(card.vault).mark_active(&uid, key_no, &new_hex)
     {
+        still_pending = true;
         message.push_str(&format!(
-            " Marking it active in the vault failed ({e}); it stays pending."
+            " Marking it active in the vault failed ({e}); it stays pending: mark that record active in the Vault view."
         ));
     }
     message.push_str(&extra);
@@ -1091,6 +1200,7 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
         saved_to_vault: plan.save_to_vault,
         verified,
         uid,
+        pending_key_id: if still_pending { pending_id } else { None },
         message,
     })
 }
@@ -1255,7 +1365,8 @@ pub async fn file_write(
     .await
 }
 
-/// `ChangeFileSettings`; `confirm` must be `LOCK FOREVER` when Change becomes `F`.
+/// `ChangeFileSettings`; `confirm` must be `LOCK FOREVER` when Change becomes
+/// `F` and `FREE CHANGE` when it becomes `E`.
 /// Returns the settings read back from the tag.
 #[tauri::command]
 pub async fn file_change_settings(
@@ -1267,13 +1378,7 @@ pub async fn file_change_settings(
     blocking(app, move |st| {
         let file_no = file_no_arg(file_no)?;
         // Checked here too, so a missing phrase never even touches the reader.
-        if model::is_irreversible(&input) {
-            require_phrase(
-                confirm.as_deref(),
-                CONFIRM_LOCK_FOREVER,
-                "Setting the Change access condition to Never (F) makes these file settings permanent.",
-            )?;
-        }
+        check_settings_phrases(&input, confirm.as_deref())?;
         st.with_card(|card| op_file_change_settings(card, file_no, &input, confirm.as_deref()))
     })
     .await
@@ -1289,9 +1394,11 @@ pub async fn file_get_counters(app: AppHandle, file_no: u32) -> AppResult<u32> {
     .await
 }
 
-/// Reads and decodes the NDEF file (file 02).
+/// Reads and decodes the NDEF file (file 02) the way a phone does: with SDM
+/// enabled and free read access, an open session is closed first so the tag
+/// applies mirroring (`sessionDropped` tells the UI).
 #[tauri::command]
-pub async fn ndef_read(app: AppHandle) -> AppResult<NdefInfo> {
+pub async fn ndef_read(app: AppHandle) -> AppResult<NdefReadInfo> {
     blocking(app, |st| st.with_card(op_ndef_read)).await
 }
 
@@ -1382,16 +1489,25 @@ pub async fn config_enable_lrp(app: AppHandle, confirm: Option<String>) -> AppRe
     .await
 }
 
-/// Configures the failed authentication counter (needs key 0).
+/// Configures the failed authentication counter (needs key 0). A limit below
+/// 10 or a decrement of 0 can block key 0 for good and needs `KEY LOCKOUT RISK`.
 #[tauri::command]
 pub async fn config_failed_ctr(
     app: AppHandle,
     enabled: bool,
     limit: u32,
     decrement: u32,
+    confirm: Option<String>,
 ) -> AppResult<()> {
     blocking(app, move |st| {
         let data = failed_ctr_data(enabled, limit, decrement)?;
+        if failed_ctr_is_risky(&data) {
+            require_phrase(
+                confirm.as_deref(),
+                CONFIRM_KEY_LOCKOUT,
+                "With this limit or decrement a few failed authentications can block key 0 permanently, and a blocked key 0 can never be recovered.",
+            )?;
+        }
         st.with_card(|card| {
             card.label("SetConfiguration failed-auth counter");
             op_set_configuration(
@@ -1406,7 +1522,14 @@ pub async fn config_failed_ctr(
 }
 
 /// Option `0A` data: `FailedCtrOption || TotFailCtrLimit (LE) || TotFailCtrDecr (LE)`.
+/// When disabling, the tag ignores limit and decrement, so the factory values
+/// are sent whatever the UI passed.
 fn failed_ctr_data(enabled: bool, limit: u32, decrement: u32) -> AppResult<[u8; 5]> {
+    if !enabled {
+        let [l0, l1] = FAILED_CTR_DEFAULT_LIMIT.to_le_bytes();
+        let [d0, d1] = FAILED_CTR_DEFAULT_DECREMENT.to_le_bytes();
+        return Ok([0, l0, l1, d0, d1]);
+    }
     let limit = u16::try_from(limit)
         .ok()
         .filter(|&l| l > 0)
@@ -1415,7 +1538,16 @@ fn failed_ctr_data(enabled: bool, limit: u32, decrement: u32) -> AppResult<[u8; 
         u16::try_from(decrement).map_err(|_| AppError::input("The decrement must be 0..65535"))?;
     let [l0, l1] = limit.to_le_bytes();
     let [d0, d1] = decrement.to_le_bytes();
-    Ok([u8::from(enabled), l0, l1, d0, d1])
+    Ok([1, l0, l1, d0, d1])
+}
+
+/// True when the encoded option `0A` data enables the counter with a limit
+/// below 10 or a decrement of 0 (failures then accumulate forever): both can
+/// block key 0 permanently (datasheet §8.2.3).
+fn failed_ctr_is_risky(data: &[u8; 5]) -> bool {
+    let limit = u16::from_le_bytes([data[1], data[2]]);
+    let decrement = u16::from_le_bytes([data[3], data[4]]);
+    data[0] & 1 == 1 && (limit < FAILED_CTR_SAFE_LIMIT || decrement == 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -1516,13 +1648,36 @@ pub async fn vault_list(app: AppHandle) -> AppResult<Vec<VaultEntry>> {
     blocking(app, |st| lock(&st.vault).list()).await
 }
 
-/// The active (or newest pending) key of `uid` / `key_no`, as hex.
+/// One key of `uid` / `key_no`, as hex: the record `id` when given (any
+/// status), otherwise the active key, else the newest pending one.
 #[tauri::command]
-pub async fn vault_reveal_key(app: AppHandle, uid: String, key_no: u32) -> AppResult<String> {
+pub async fn vault_reveal_key(
+    app: AppHandle,
+    uid: String,
+    key_no: u32,
+    id: Option<String>,
+) -> AppResult<String> {
     blocking(app, move |st| {
         let key_no = key_no_arg(key_no)?;
-        let key = lock(&st.vault).reveal_key(&uid, key_no)?;
+        let key = lock(&st.vault).reveal(&uid, key_no, id.as_deref())?;
         Ok(key.as_str().to_owned())
+    })
+    .await
+}
+
+/// Sets the status of one key record (e.g. promotes a pending key proven on
+/// the tag to active, which retires the previous active key of the slot).
+#[tauri::command]
+pub async fn vault_set_key_status(
+    app: AppHandle,
+    uid: String,
+    key_no: u32,
+    id: String,
+    status: KeyStatus,
+) -> AppResult<VaultEntry> {
+    blocking(app, move |st| {
+        let key_no = key_no_arg(key_no)?;
+        lock(&st.vault).set_key_status(&uid, key_no, &id, status)
     })
     .await
 }
@@ -1601,20 +1756,70 @@ mod tests {
         session: Option<ActiveSession>,
         f: impl FnOnce(&mut Card<'_>) -> AppResult<R>,
     ) -> (AppResult<R>, Option<ActiveSession>, MockTransport) {
-        let mut t = MockTransport::new(script);
-        let mut slot = session;
         let vault = Mutex::new(Vault::new());
+        run_mock_with(MockTransport::new(script), session, &vault, f)
+    }
+
+    /// Runs `f` over the given mock transport, session and vault.
+    fn run_mock_with<R>(
+        mut t: MockTransport,
+        session: Option<ActiveSession>,
+        vault: &Mutex<Vault>,
+        f: impl FnOnce(&mut Card<'_>) -> AppResult<R>,
+    ) -> (AppResult<R>, Option<ActiveSession>, MockTransport) {
+        let mut slot = session;
         let r = {
             let mut card = Card {
                 t: &mut t,
                 session: &mut slot,
                 generation: 1,
-                vault: &vault,
+                vault,
             };
             card.run(f)
         };
         (r, slot, t)
     }
+
+    /// A unique temporary directory, removed on drop.
+    struct TempDir(PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static N: AtomicU64 = AtomicU64::new(0);
+            let dir = std::env::temp_dir().join(format!(
+                "ntag424-api-test-{tag}-{}-{}",
+                std::process::id(),
+                N.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&dir).expect("create temp dir");
+            TempDir(dir)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// AN12196 Table 28: key-0 session in which GetCardUID returns 04958CAA5C5E80.
+    fn an12196_key0_session() -> ActiveSession {
+        let k = |s: &str| -> [u8; 16] { hex::decode(s).unwrap().try_into().unwrap() };
+        ActiveSession {
+            session: Session::from_parts(
+                k("2B4D963C014DC36F24F69A50A394F875"),
+                k("379D32130CE61705DD5FD8C36B95D764"),
+                [0xDF, 0x05, 0x55, 0x22],
+                0,
+                0,
+            ),
+            generation: 1,
+        }
+    }
+    const AN12196_GET_CARD_UID: (&str, &str) = (
+        "90510000088E2C155ADDA99BE300",
+        "70756055688505B52A5E26E59E329CD6595F672298EA41B79100",
+    );
+    const AN12196_UID: &str = "04958CAA5C5E80";
 
     fn fake_session(key_no: u8) -> ActiveSession {
         ActiveSession {
@@ -1706,6 +1911,24 @@ mod tests {
         );
         assert!(failed_ctr_data(true, 0, 10).is_err());
         assert!(failed_ctr_data(true, 70000, 10).is_err());
+        // Disabling ignores limit and decrement: factory values are sent.
+        assert_eq!(
+            failed_ctr_data(false, 0, 99_999).unwrap(),
+            [0, 0xE8, 0x03, 0x0A, 0x00]
+        );
+    }
+
+    /// Review finding: a one-shot limit or a zero decrement can block key 0
+    /// for good, so it needs the KEY LOCKOUT RISK phrase.
+    #[test]
+    fn risky_failed_ctr_configurations() {
+        let risky = |e, l, d| failed_ctr_is_risky(&failed_ctr_data(e, l, d).unwrap());
+        assert!(risky(true, 1, 0));
+        assert!(risky(true, 9, 10));
+        assert!(risky(true, 1000, 0));
+        assert!(!risky(true, 10, 1));
+        assert!(!risky(true, 1000, 10));
+        assert!(!risky(false, 1, 0));
     }
 
     #[test]
@@ -1772,6 +1995,44 @@ mod tests {
     }
 
     #[test]
+    fn free_change_access_needs_its_phrase_before_any_apdu() {
+        let (r, s, _) = run_mock(&[], Some(fake_session(0)), |c| {
+            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), None)
+        });
+        match r {
+            Err(AppError::ConfirmationRequired(m)) => assert!(m.contains(CONFIRM_FREE_CHANGE)),
+            other => panic!("unexpected {other:?}"),
+        }
+        assert!(s.is_some());
+        let (r, _, _) = run_mock(&[], None, |c| {
+            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), Some(CONFIRM_LOCK_FOREVER))
+        });
+        assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
+        assert!(check_settings_phrases(&sdm_lock_input(ACCESS_FREE), Some(CONFIRM_FREE_CHANGE)).is_ok());
+        assert!(check_settings_phrases(&sdm_lock_input(0), None).is_ok());
+    }
+
+    /// Review finding: once ChangeFileSettings is accepted, a failed read-back
+    /// must say that the new settings are active.
+    #[test]
+    fn change_settings_read_back_failure_says_settings_were_applied() {
+        let (r, _, t) = run_mock(
+            &[
+                SELECT_APP,
+                ("90F50000010200", "0000E0EE0001009100"),
+                ("905F000004020000E000", "9100"),
+                // The tag leaves the field: no response to the read-back.
+                ("00A4040007D276000085010100", ""),
+            ],
+            None,
+            |c| op_file_change_settings(c, 2, &sdm_lock_input(0), None),
+        );
+        let e = r.unwrap_err();
+        assert!(e.to_string().contains("was accepted"), "{e}");
+        assert!(t.script.is_empty());
+    }
+
+    #[test]
     fn change_file_settings_plain_without_session() {
         // File 02: Plain, Read E, Write E, ReadWrite E, Change 0, 256 bytes.
         let (r, s, t) = run_mock(
@@ -1810,6 +2071,124 @@ mod tests {
         assert_eq!(fd.comm_mode_used, CommMode::Plain);
         assert!(s.is_none());
         assert!(t.script.is_empty());
+    }
+
+    #[test]
+    fn ndef_read_policy() {
+        let fs = |sdm: bool, read: u8| FileSettings {
+            file_no: 2,
+            file_type: 0,
+            comm_mode: CommMode::Plain,
+            access: model::AccessRights {
+                read,
+                write: 0,
+                read_write: 0,
+                change: 0,
+            },
+            size: 256,
+            sdm_enabled: sdm,
+            sdm: None,
+            raw: String::new(),
+        };
+        assert!(ndef_read_needs_unauthenticated(&fs(true, ACCESS_FREE), true));
+        assert!(!ndef_read_needs_unauthenticated(&fs(true, ACCESS_FREE), false));
+        assert!(!ndef_read_needs_unauthenticated(&fs(false, ACCESS_FREE), true));
+        // A keyed read: a phone cannot read it anyway, keep the session.
+        assert!(!ndef_read_needs_unauthenticated(&fs(true, 1), true));
+    }
+
+    /// Review finding: inside a session the tag returns the static template,
+    /// so ndef_read on an SDM file ends the session and reads like a phone.
+    #[test]
+    fn ndef_read_on_sdm_file_drops_the_session_and_reads_plain() {
+        let k = |s: &str| -> [u8; 16] { hex::decode(s).unwrap().try_into().unwrap() };
+        // AN12196 Table 7: GetFileSettings in MAC mode (SDM on, read E, 256 bytes).
+        let session = ActiveSession {
+            session: Session::from_parts(
+                [0u8; 16],
+                k("8248134A386E86EB7FAF54A52E536CB6"),
+                [0x7A, 0x21, 0x08, 0x5E],
+                0,
+                0,
+            ),
+            generation: 1,
+        };
+        let mut file = "0000".to_string();
+        file.push_str(&"00".repeat(254));
+        file.push_str("9100");
+        let (r, s, t) = run_mock(
+            &[
+                (
+                    "90F5000009026597A457C8CD442C00",
+                    "0040EEEE000100D1FE001F00004400004400002000006A00002A474282E7A479869100",
+                ),
+                SELECT_APP,
+                ("90AD0000070200000000010000", file.as_str()),
+            ],
+            Some(session),
+            op_ndef_read,
+        );
+        let r = r.unwrap();
+        assert!(r.session_dropped);
+        assert_eq!(r.info.nlen, 0);
+        assert!(s.is_none());
+        assert!(t.script.is_empty());
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["sessionDropped"], true);
+        assert_eq!(v["nlen"], 0);
+    }
+
+    #[test]
+    fn vault_key_ref_accepts_a_record_id() {
+        let k: KeyRef = serde_json::from_str(
+            r#"{"kind":"vault","uid":"04AB374AB41790","keyNo":0,"id":"0011223344556677"}"#,
+        )
+        .unwrap();
+        assert!(matches!(k, KeyRef::Vault { id: Some(ref i), .. } if i == "0011223344556677"));
+    }
+
+    /// Review finding: ChangeKey reached the tag but the response was lost.
+    /// The new key stays pending; it must stay reachable (by id) and
+    /// promotable even though an older active key exists.
+    #[test]
+    fn lost_change_key_response_keeps_the_new_key_reachable() {
+        const OLD: &str = "A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0";
+        const NEW: [u8; 16] = [0xB1; 16];
+        let dir = TempDir::new("lost-changekey");
+        let mut v = Vault::new_for_tests();
+        v.create(&dir.0.join("v.json"), "correct horse battery").unwrap();
+        v.put_key(AN12196_UID, 1, OLD, 0, KeyStatus::Active, None).unwrap();
+        let vault = Mutex::new(v);
+        let plan = KeyChangePlan {
+            key_no: 1,
+            version: 1,
+            new_key: Zeroizing::new(NEW),
+            old_key: Some(Zeroizing::new([0xA0; 16])),
+            master_key: None,
+            save_to_vault: true,
+            note: None,
+        };
+        let mut t = MockTransport::new(&[AN12196_GET_CARD_UID]);
+        t.strict = false;
+        // ChangeKey: the command reaches the tag, the answer is lost.
+        t.script.push_back((vec![], vec![]));
+        let (r, s, t) = run_mock_with(t, Some(an12196_key0_session()), &vault, |c| {
+            op_key_change(c, &plan)
+        });
+        let e = r.unwrap_err();
+        assert!(e.to_string().contains("pending"), "{e}");
+        assert!(s.is_none());
+        assert!(t.script.is_empty());
+
+        let mut v = lock(&vault);
+        let entry = v.entry(AN12196_UID).unwrap().unwrap();
+        let st: Vec<_> = entry.keys.iter().map(|k| k.status).collect();
+        assert_eq!(st, [KeyStatus::Active, KeyStatus::Pending]);
+        let pending = entry.keys[1].id.clone();
+        // The new key is reachable by id and can be promoted.
+        assert_eq!(*v.reveal_key_bytes(AN12196_UID, 1, Some(&pending)).unwrap(), NEW);
+        v.set_key_status(AN12196_UID, 1, &pending, KeyStatus::Active).unwrap();
+        assert_eq!(*v.reveal_key_bytes(AN12196_UID, 1, None).unwrap(), NEW);
     }
 
     #[test]

@@ -5,11 +5,11 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { Check, CircleX, LoaderCircle, Send, TriangleAlert, Wand } from '@lucide/vue';
 import * as api from '../../lib/api';
-import { CONFIRM } from '../../lib/api';
-import type { AccessCond, AccessRights, CommMode, SunTemplate, SunTemplateInput } from '../../lib/types';
-import { FREE, NEVER, accessLabel, needsLockForever, settingsToInput, type HexRange } from '../../lib/fileSettings';
+import type { AccessCond, AccessRights, AppError, CommMode, SunOffsetName, SunTemplate, SunTemplateInput } from '../../lib/types';
+import { FREE, NEVER, accessLabel, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
 import { toAppError } from '../../lib/errors';
-import { app, cardReady, loadFileSettings, run } from '../../state/app';
+import { app, call, cardReady, loadFileSettings, run } from '../../state/app';
+import { toastError } from '../../state/toasts';
 import AccessSelect from '../../components/AccessSelect.vue';
 import HexViewer from '../../components/HexViewer.vue';
 import SettingsDiff from '../../components/SettingsDiff.vue';
@@ -26,6 +26,11 @@ const fileReadKey = ref<AccessCond>(2);
 const ctrRetKey = ref<AccessCond>(1);
 const limitOn = ref(false);
 const limit = ref(100000);
+const limitError = computed(() => {
+  if (!limitOn.value) return null;
+  const v = limit.value as unknown;
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? null : 'The counter limit must be a whole number from 0 to 16777215.';
+});
 const access = ref<AccessRights>({ read: FREE, write: 0, readWrite: 0, change: 0 });
 const commMode = ref<CommMode>('plain');
 
@@ -56,7 +61,7 @@ const request = computed<SunTemplateInput>(() => ({
   metaReadKey: metaReadKey.value,
   fileReadKey: fileReadKey.value,
   ctrRetKey: ctrRetKey.value,
-  readCtrLimit: limitOn.value ? limit.value : null,
+  readCtrLimit: limitOn.value && !limitError.value ? limit.value : null,
   access: { ...access.value },
   commMode: commMode.value,
 }));
@@ -95,7 +100,8 @@ onMounted(() => {
 });
 
 // URL preview with highlighted dynamic parts.
-const TONE: Record<string, string> = { PICCData: 'sky', UID: 'sky', ReadCtr: 'violet', ENCFileData: 'amber', SDMMAC: 'emerald' };
+// Offset names come from the backend (SunOffsetName, pinned by a test in sun.rs).
+const TONE: Partial<Record<SunOffsetName, string>> = { PICCData: 'sky', UID: 'sky', SDMReadCtr: 'violet', SDMENCFileData: 'amber', SDMMAC: 'emerald' };
 const TONE_CLASS: Record<string, string> = {
   sky: 'bg-info-soft text-info',
   violet: 'bg-violet-soft text-violet',
@@ -104,13 +110,20 @@ const TONE_CLASS: Record<string, string> = {
 };
 const SWATCH: Record<string, string> = { sky: 'bg-info', violet: 'bg-violet', amber: 'bg-warn', emerald: 'bg-ok' };
 const ranges = computed<HexRange[]>(() =>
-  (template.value?.offsets ?? []).filter((o) => TONE[o.name]).map((o) => ({ name: o.name, start: o.offset, len: o.length, tone: TONE[o.name] })),
+  (template.value?.offsets ?? []).flatMap((o) => {
+    const tone = TONE[o.name];
+    return tone ? [{ name: o.name, start: o.offset, len: o.length, tone }] : [];
+  }),
 );
-const macInput = computed(() => template.value?.offsets.find((o) => o.name === 'MAC input') ?? null);
+const macInput = computed(() => template.value?.offsets.find((o) => o.name === 'SDMMACInput') ?? null);
+/** File offset where the URL text (after the abbreviated URI prefix) starts. */
+function textStartOf(t: SunTemplate): number {
+  return t.offsets.find((o) => o.name === 'URIText')?.offset ?? 7;
+}
 const urlSegments = computed(() => {
   const t = template.value;
   if (!t) return [];
-  const textStart = t.offsets.find((o) => o.name === 'URI text')?.offset ?? 7;
+  const textStart = textStartOf(t);
   const prefixLen = t.urlPreview.length - (t.fileLength - textStart);
   const toUrl = (off: number) => prefixLen + (off - textStart);
   const marks = ranges.value.map((r) => ({ from: toUrl(r.start), to: toUrl(r.start + r.len), tone: r.tone, name: r.name })).sort((a, b) => a.from - b.from);
@@ -128,7 +141,7 @@ const macInputText = computed(() => {
   const t = template.value;
   const mi = macInput.value;
   if (!t || !mi) return '';
-  const textStart = t.offsets.find((o) => o.name === 'URI text')?.offset ?? 7;
+  const textStart = textStartOf(t);
   const from = t.urlPreview.length - (t.fileLength - textStart) + (mi.offset - textStart);
   return t.urlPreview.slice(from, from + mi.length);
 });
@@ -137,9 +150,12 @@ const macInputText = computed(() => {
 const current = computed(() => app.fileSettings[2] ?? null);
 const before = computed(() => (current.value ? settingsToInput(current.value) : null));
 const lockForever = computed(() => !!template.value && needsLockForever(template.value.settings));
+const freeChange = computed(() => !!template.value && needsFreeChange(template.value.settings));
+const phraseNeeded = computed(() => (template.value ? settingsPhrase(template.value.settings) : null));
+const notWritable = computed(() => !!current.value && current.value.access.write === NEVER && current.value.access.readWrite === NEVER);
 const writeKey = computed<number | null>(() => {
   const a = current.value?.access;
-  if (!a || a.write === FREE || a.readWrite === FREE) return null;
+  if (!a || notWritable.value || a.write === FREE || a.readWrite === FREE) return null;
   return a.write !== NEVER ? a.write : a.readWrite;
 });
 const changeKey = computed<number | null>(() => {
@@ -152,6 +168,7 @@ const applyBlocked = computed(() => {
   if (!cardReady.value) return 'No tag on the reader.';
   if (!current.value) return 'Read the current settings of file 02 first.';
   if (current.value.access.change === NEVER) return 'File 02 settings are locked forever.';
+  if (notWritable.value) return 'File 02 is not writable: Write and Read & Write are Never.';
   if (template.value.fileLength > current.value.size) return 'The NDEF file does not fit in file 02.';
   return null;
 });
@@ -191,17 +208,29 @@ async function apply() {
   }
   steps.value = { write: 'done', settings: 'running' };
   const settings = JSON.parse(JSON.stringify(t.settings)) as typeof t.settings;
-  const fs = await run(() => api.fileChangeSettings(2, settings, lockForever.value ? phrase.value : null), { context: 'Step 2 · ChangeFileSettings' });
+  let fs: Awaited<ReturnType<typeof api.fileChangeSettings>> | undefined;
+  let err: AppError | null = null;
+  try {
+    fs = await call(() => api.fileChangeSettings(2, settings, phraseNeeded.value ? phrase.value : null));
+  } catch (e) {
+    err = toAppError(e);
+    toastError(err, 'Step 2 · ChangeFileSettings');
+  }
   if (!fs) {
     steps.value.settings = 'failed';
-    stepError.value = 'The NDEF file was written but ChangeFileSettings failed: the old SDM settings are still active and may not match the new URL.';
+    // Input, confirmation and vault errors are raised before anything is sent.
+    const nothingSent = !!err && ['input', 'confirmation_required', 'vault'].includes(err.code);
+    stepError.value = nothingSent
+      ? 'The NDEF file was written but ChangeFileSettings was not sent: the old SDM settings are still active and may not match the new URL.'
+      : 'The NDEF file was written but the state of ChangeFileSettings is unknown: the tag may hold the old or the new SDM settings. Re-read the settings of file 02 before retrying.';
+    void loadFileSettings(2, true);
     return;
   }
   app.fileSettings = { ...app.fileSettings, 2: fs };
   steps.value.settings = 'done';
 }
 
-const canRun = computed(() => !running.value && !finished.value && (!lockForever.value || phrase.value === CONFIRM.lockForever));
+const canRun = computed(() => !running.value && !finished.value && (!phraseNeeded.value || phrase.value === phraseNeeded.value));
 </script>
 
 <template>
@@ -236,8 +265,9 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
             <label class="label" for="sun-limit">Read counter limit</label>
             <div class="flex items-center gap-2">
               <input v-model="limitOn" type="checkbox" class="checkbox" aria-label="Enable counter limit" />
-              <input id="sun-limit" v-model.number="limit" type="number" min="1" max="16777215" class="input mono" :disabled="!limitOn" />
+              <input id="sun-limit" v-model.number="limit" type="number" min="0" max="16777215" class="input mono" :class="{ invalid: !!limitError }" :disabled="!limitOn" />
             </div>
+            <p v-if="limitError" class="field-error">{{ limitError }}</p>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-3 xl:grid-cols-5">
@@ -303,7 +333,7 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
                 <tbody>
                   <tr v-for="o in template.offsets" :key="o.name">
                     <td class="font-medium">
-                      <span v-if="TONE[o.name]" class="mr-1.5 inline-block size-2.5 rounded-sm" :class="SWATCH[TONE[o.name]]" />{{ o.name }}
+                      <span v-if="TONE[o.name]" class="mr-1.5 inline-block size-2.5 rounded-sm" :class="SWATCH[TONE[o.name] ?? '']" />{{ o.name }}
                     </td>
                     <td class="mono">{{ o.offset }} <span class="text-subtle">0x{{ o.offset.toString(16).toUpperCase() }}</span></td>
                     <td class="mono">{{ o.length }}</td>
@@ -325,7 +355,7 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
           <SettingsDiff :file-no="2" :before="before" :after="template.settings" />
           <div class="flex items-center justify-end gap-3">
             <span v-if="applyBlocked" class="text-xs text-subtle">{{ applyBlocked }}</span>
-            <button class="btn" :class="lockForever ? 'btn-danger' : 'btn-primary'" :disabled="!!applyBlocked" @click="openApply">
+            <button class="btn" :class="phraseNeeded ? 'btn-danger' : 'btn-primary'" :disabled="!!applyBlocked" @click="openApply">
               <Send :size="14" /> Apply to tag…
             </button>
           </div>
@@ -333,7 +363,7 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
       </section>
     </template>
 
-    <Modal :open="applyOpen" title="Apply SUN template to file 02" :tone="lockForever ? 'danger' : 'default'" size="lg" :persistent="running" @close="applyOpen = false">
+    <Modal :open="applyOpen" title="Apply SUN template to file 02" :tone="phraseNeeded ? 'danger' : 'default'" size="lg" :persistent="running" @close="applyOpen = false">
       <div v-if="template" class="space-y-4">
         <p>Two commands are sent, in this order. If step 1 fails, step 2 is not sent.</p>
         <ol class="space-y-3">
@@ -368,25 +398,32 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
           </p>
         </div>
         <p class="text-muted">The SDM read counter restarts from 0 when SDM is (re)enabled.</p>
-        <div v-if="lockForever" class="space-y-3">
+        <div v-if="phraseNeeded" class="space-y-3">
           <div class="banner banner-danger">
             <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-danger" />
-            <div>
+            <div v-if="lockForever">
               <p class="font-semibold text-danger">This cannot be undone.</p>
               <p class="text-muted">Change access becomes {{ accessLabel(NEVER) }}: the settings of file 02 can never be changed again.</p>
             </div>
+            <div v-else-if="freeChange">
+              <p class="font-semibold text-danger">Anyone will be able to change these settings.</p>
+              <p class="text-muted">
+                Change access becomes {{ accessLabel(FREE) }}: anyone with a phone can send ChangeFileSettings without a key, disable SDM, or set
+                Change to Never and lock file 02 forever.
+              </p>
+            </div>
           </div>
           <div>
-            <label class="label" for="sun-phrase">Type <span class="mono font-semibold text-danger">{{ CONFIRM.lockForever }}</span> to confirm</label>
+            <label class="label" for="sun-phrase">Type <span class="mono font-semibold text-danger">{{ phraseNeeded }}</span> to confirm</label>
             <input id="sun-phrase" v-model="phrase" class="input mono" autocomplete="off" spellcheck="false" :disabled="running || finished" />
           </div>
         </div>
         <p v-if="stepError" class="banner banner-danger">{{ stepError }}</p>
-        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied. Tap the tag with a phone or use the Verifier tab.</p>
+        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied. Tap the tag with a phone, or use the Verifier tab: its "Read from tag" ends the session so the tag mirrors fresh data.</p>
       </div>
       <template #footer>
         <button class="btn" :disabled="running" @click="applyOpen = false">{{ finished ? 'Close' : 'Cancel' }}</button>
-        <button v-if="!finished" class="btn" :class="lockForever ? 'btn-danger' : 'btn-primary'" :disabled="!canRun || keyConflict" @click="apply">
+        <button v-if="!finished" class="btn" :class="phraseNeeded ? 'btn-danger' : 'btn-primary'" :disabled="!canRun || keyConflict" @click="apply">
           <LoaderCircle v-if="running" :size="14" class="spin" />
           {{ steps.write === 'failed' || steps.settings === 'failed' ? 'Retry' : 'Write and apply' }}
         </button>
