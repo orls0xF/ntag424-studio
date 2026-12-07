@@ -1,5 +1,5 @@
 // Task id -> task view. Each task lives in its own file, so it can be replaced
-// without touching this map, App.vue or Home.
+// without touching this map or the chip screen.
 
 import type { Component } from 'vue';
 import type { TaskId } from '../../state/app';

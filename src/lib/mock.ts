@@ -6,7 +6,7 @@
 
 import type {
   AccessCond, AppError, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData, FileSettings,
-  FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecord, NdefRecordInput, OriginalityResult, RawApduResult,
+  FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecordInput, OriginalityResult, RawApduResult,
   ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, VaultEntry, VaultStatus,
   VersionInfo,
 } from './types';
@@ -15,7 +15,7 @@ import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSe
 import { bytesToAscii, bytesToHex, hexToBytes, isHex, leBytes, normalizeHex } from './hex';
 import { randomBytes } from './mockCrypto';
 import { buildSunTemplate, mirrorSdm, verifySun } from './mockSun';
-import { URI_PREFIXES, encodeNdefFile, parseNdef, uriFile } from './ndef';
+import { encodeNdefFile, ndefInfoFromFile, uriFile } from './ndef';
 
 // ---------------------------------------------------------------- events
 
@@ -93,6 +93,13 @@ function ndefImage(uri: string | null): Uint8Array {
   return ndef;
 }
 
+/** File 03 content: empty on a new tag, a short private note otherwise (readable with key 2 or key 3). */
+function privateData(preset: DemoPreset): Uint8Array {
+  const data = new Uint8Array(128);
+  if (preset !== 'blank') data.set(new TextEncoder().encode('Batch 2611-A / Serial 000427 / Owner: Demo Shop, Milan'));
+  return data;
+}
+
 function initialFiles(preset: DemoPreset = 'secure-link'): Map<number, MockFile> {
   const cc = hexToBytes('001720010000FF0406E10401000000' + '0506E105008082830000');
   const ccData = new Uint8Array(32);
@@ -110,7 +117,7 @@ function initialFiles(preset: DemoPreset = 'secure-link'): Map<number, MockFile>
   return new Map<number, MockFile>([
     [1, { fileType: 0, size: 32, settings: { commMode: 'plain', access: { read: FREE, write: 0, readWrite: 0, change: 0 }, sdmEnabled: false, sdm: null }, data: ccData }],
     [2, { fileType: 0, size: 256, settings: { commMode: f2.commMode, access: f2.access, sdmEnabled: f2.sdmEnabled, sdm: f2.sdm }, data: ndefImage(uri) }],
-    [3, { fileType: 0, size: 128, settings: { commMode: 'full', access: { read: 2, write: 3, readWrite: 3, change: 0 }, sdmEnabled: false, sdm: null }, data: new Uint8Array(128) }],
+    [3, { fileType: 0, size: 128, settings: { commMode: 'full', access: { read: 2, write: 3, readWrite: 3, change: 0 }, sdmEnabled: false, sdm: null }, data: privateData(preset) }],
   ]);
 }
 
@@ -357,23 +364,7 @@ function versionInfo(): VersionInfo {
   };
 }
 
-function ndefInfoFrom(image: Uint8Array): NdefInfo {
-  const nlen = (image[0] << 8) | image[1];
-  const msg = image.slice(2, 2 + nlen);
-  const records: NdefRecord[] = parseNdef(msg).map((r) => {
-    const type = bytesToAscii(r.type);
-    let uri: string | null = null;
-    let text: string | null = null;
-    if (r.tnf === 1 && type === 'U' && r.payload.length) {
-      uri = (URI_PREFIXES[r.payload[0]] ?? '') + new TextDecoder().decode(r.payload.slice(1));
-    } else if (r.tnf === 1 && type === 'T' && r.payload.length) {
-      const langLen = r.payload[0] & 0x3f;
-      text = new TextDecoder().decode(r.payload.slice(1 + langLen));
-    }
-    return { tnf: r.tnf, typeHex: bytesToHex(r.type), payloadHex: bytesToHex(r.payload), uri, text };
-  });
-  return { nlen, fileHex: bytesToHex(image.slice(0, 2 + nlen)), records };
-}
+const ndefInfoFrom = ndefInfoFromFile;
 
 function encodeRecords(records: NdefRecordInput[]): Uint8Array {
   try {

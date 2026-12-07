@@ -23,17 +23,52 @@ export const CONFIRM = {
  * configuration) or 'keys' (the master key, or anything when unsure).
  */
 export type TagChange = 'content' | 'keys';
-const changeListeners = new Set<(change: TagChange) => void>();
+/** Extra facts about a change: `keyNo` names the one key slot a key change touched. */
+export interface TagChangeDetail {
+  keyNo?: number;
+}
+const changeListeners = new Set<(change: TagChange, detail: TagChangeDetail) => void>();
 
 /** Calls `cb` after every command that may have changed the tag (whether it succeeded or not). Returns an unsubscribe function. */
-export function onTagChange(cb: (change: TagChange) => void): () => void {
+export function onTagChange(cb: (change: TagChange, detail: TagChangeDetail) => void): () => void {
   changeListeners.add(cb);
   return () => changeListeners.delete(cb);
 }
 
 /** Runs a command that may change the tag and tells the listeners when it ends (a failed write may still have changed something). */
-function changing<T>(change: TagChange, p: Promise<T>): Promise<T> {
-  return p.finally(() => changeListeners.forEach((cb) => cb(change)));
+function changing<T>(change: TagChange, p: Promise<T>, detail: TagChangeDetail = {}): Promise<T> {
+  return p.finally(() => changeListeners.forEach((cb) => cb(change, detail)));
+}
+
+/**
+ * What one authentication attempt taught about a key slot. `factory` says
+ * whether the key tried was the factory key (all zeros): true / false, or null
+ * when not known here (a vault key: its bytes never reach the UI).
+ * No key bytes are ever part of it.
+ */
+export interface AuthOutcome {
+  keyNo: number;
+  ok: boolean;
+  factory: boolean | null;
+  /** Status word of a failed attempt (0x91AE = wrong key), null otherwise. */
+  sw: number | null;
+}
+const authListeners = new Set<(o: AuthOutcome) => void>();
+
+/** Calls `cb` after every authentication attempt (including the check that ends a key change). Returns an unsubscribe function. */
+export function onAuthOutcome(cb: (o: AuthOutcome) => void): () => void {
+  authListeners.add(cb);
+  return () => authListeners.delete(cb);
+}
+function tellAuth(o: AuthOutcome) {
+  authListeners.forEach((cb) => cb(o));
+}
+const ZERO_KEY = /^0{32}$/;
+/** True / false when the reference is / is not the factory key, null when it cannot be told without the key bytes. */
+function isFactoryRef(key: KeyRef): boolean | null {
+  if (key.kind === 'default') return true;
+  if (key.kind === 'hex') return ZERO_KEY.test(key.hex.replace(/\s+/g, ''));
+  return null;
 }
 
 // reader
@@ -48,7 +83,18 @@ export const onApduLog = (cb: (e: ApduLogEntry) => void): Promise<UnlistenFn> =>
 
 // tag
 export const tagInfo = () => invoke<TagInfo>('tag_info');
-export const auth = (keyNo: number, key: KeyRef) => invoke<SessionInfo>('auth', { keyNo, key });
+export const auth = (keyNo: number, key: KeyRef) =>
+  invoke<SessionInfo>('auth', { keyNo, key }).then(
+    (s) => {
+      tellAuth({ keyNo, ok: true, factory: isFactoryRef(key), sw: null });
+      return s;
+    },
+    (e: unknown) => {
+      const sw = typeof e === 'object' && e !== null && typeof (e as { sw?: unknown }).sw === 'number' ? (e as { sw: number }).sw : null;
+      tellAuth({ keyNo, ok: false, factory: isFactoryRef(key), sw });
+      throw e;
+    },
+  );
 export const authLogout = () => invoke<void>('auth_logout');
 export const sessionInfo = () => invoke<SessionInfo | null>('session_info');
 export const tagGetCardUid = () => invoke<Hex>('tag_get_card_uid');
@@ -70,7 +116,11 @@ export const ndefWrite = (records: NdefRecordInput[]) => changing('content', inv
 export const keyGetVersion = (keyNo: number) => invoke<number>('key_get_version', { keyNo });
 export const keyGenerate = () => invoke<Hex>('key_generate');
 export const keyChange = (req: ChangeKeyRequest, confirm: string | null = null) =>
-  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, confirm }));
+  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, confirm }), { keyNo: req.keyNo }).then((r) => {
+    // The change ends by authenticating with the new key: when it worked, the slot holds that key.
+    if (r.verified) tellAuth({ keyNo: r.keyNo, ok: true, factory: req.newKey.kind === 'hex' ? ZERO_KEY.test(req.newKey.hex.replace(/\s+/g, '')) : false, sw: null });
+    return r;
+  });
 
 // configuration
 export const configSetRandomId = (confirm: string) => changing('content', invoke<void>('config_set_random_id', { confirm }));

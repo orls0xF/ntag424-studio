@@ -89,13 +89,13 @@ export function fileBlocker(fs: FileSettings | null): string | null {
   const { write, readWrite, change } = fs.access;
   if (change === NEVER) return 'This tag is locked forever, so its link can never be changed.';
   if (change !== FREE && change !== LINK_KEYS.master) {
-    return 'The link on this tag is protected by a key other than the master key. Use Advanced → Secure link builder to change it.';
+    return 'The link on this tag is protected by a key other than the master key. Use the expert tools of the Link file on the chip to change it.';
   }
   const canWrite = [write, readWrite].some((c) => c === FREE || c === LINK_KEYS.master);
   if (!canWrite) {
     return write === NEVER && readWrite === NEVER
       ? 'The link on this tag can never be rewritten.'
-      : 'The link on this tag can only be rewritten with a key other than the master key. Use Advanced → Secure link builder to change it.';
+      : 'The link on this tag can only be rewritten with a key other than the master key. Use the expert tools of the Link file on the chip to change it.';
   }
   return null;
 }

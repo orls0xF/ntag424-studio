@@ -1,6 +1,6 @@
 // Hands a link from one guided task to "Check a link" (e.g. "Check this link"
-// in "Read the tag"). Kept apart from app.verifyUrl, which the Advanced
-// verifier consumes.
+// in "Read the tag"). Kept apart from app.verifyUrl, which the expert
+// verifier (Secure link builder) consumes.
 
 import { openTask } from '../../../state/app';
 

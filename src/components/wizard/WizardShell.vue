@@ -22,18 +22,20 @@
 //   back(step)       Back pressed on step `step`; it is followed by update:step(step - 1)
 //   update:step(n)   for v-model:step (emitted only by Back; Continue never changes the step)
 //   dismiss-error    the error's close button was pressed
-//   finish           "Back to Home" pressed in the Done state (the shell then calls goHome({ refresh: true }))
+//   finish           "Close" pressed in the Done state (the shell then calls goHome({ refresh: true }): back to the chip, tag re-read)
 // Slots
 //   <step id>        content of each step, e.g. <template #url>…</template> for { id: 'url' }
 //   done             content of the Done state (default: a check mark, doneTitle and doneText)
-//   done-actions     extra buttons next to "Back to Home" in the Done state
+//   done-actions     extra buttons next to "Close" in the Done state
 //   footer-start     extra content at the left of the button row (e.g. a secondary action)
 // Keyboard
 //   Enter continues when canContinue && !busy && !done, unless focus is in a textarea, a button, a link
 //   or a select, or a dialog is open.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ArrowLeft, Check, CircleAlert, CircleCheck, House, LoaderCircle, X } from '@lucide/vue';
+// Inside a dialog over the chip, `busy` also keeps the dialog from being closed.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ArrowLeft, Check, CircleAlert, CircleCheck, LoaderCircle, X } from '@lucide/vue';
 import { goHome } from '../../views/tasks/tasks';
+import { useEmbed } from '../../chip/embed';
 
 /** One wizard step. */
 export interface WizardStep {
@@ -77,6 +79,13 @@ const emit = defineEmits<{
 }>();
 
 const root = ref<HTMLElement | null>(null);
+const embed = useEmbed();
+watch(
+  () => props.busy,
+  (b) => embed?.setBusy(b),
+  { immediate: true },
+);
+onBeforeUnmount(() => embed?.setBusy(false));
 const current = computed(() => props.steps[Math.min(Math.max(props.step, 0), props.steps.length - 1)]);
 const showBack = computed(() => props.canGoBack && props.step > 0 && !props.done);
 
@@ -105,8 +114,11 @@ function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null;
   if (!t || !root.value) return;
   const inside = t === document.body || root.value.contains(t);
-  if (!inside || t.closest(SKIP)) return;
-  if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+  if (!inside) return;
+  const skip = t.closest(SKIP);
+  if (skip && !(skip.getAttribute('role') === 'dialog' && skip.contains(root.value))) return;
+  // Another dialog open over this one (the dialog that holds the wizard itself does not count).
+  if ([...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((d) => !d.contains(root.value))) return;
   e.preventDefault();
   next();
 }
@@ -180,7 +192,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
       <div class="flex-1" />
       <template v-if="done">
         <slot name="done-actions" />
-        <button type="button" class="btn btn-primary" @click="finish"><House :size="14" /> Back to Home</button>
+        <button type="button" class="btn btn-primary" @click="finish">Close</button>
       </template>
       <template v-else>
         <button v-if="showBack" type="button" class="btn" :disabled="busy" @click="back"><ArrowLeft :size="14" /> Back</button>

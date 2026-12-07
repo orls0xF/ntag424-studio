@@ -284,7 +284,7 @@ watch(step, (s) => {
             Nothing on it can ever be changed, so a new link cannot be written. You can still read it and check its links.
           </RiskNotice>
           <RiskNotice v-else-if="access.kind === 'off'" variant="warning" title="Rewriting is switched off on this tag">
-            A new link cannot be written. Someone with the master key can switch rewriting back on in Advanced → Files.
+            A new link cannot be written. Someone with the master key can switch rewriting back on: click the Link file on the chip, then Change rules.
           </RiskNotice>
 
           <template v-else>
@@ -295,7 +295,7 @@ watch(step, (s) => {
             </RiskNotice>
             <RiskNotice v-if="overlap > 0" variant="warning" title="This address is too long for this tag as it is set up">
               The tag is still set up to add a secure code at a fixed place, and that place falls inside this address, which would break it.
-              Make the address {{ overlap }} characters shorter, or switch the secure link off first in Advanced → Files.
+              Make the address {{ overlap }} characters shorter, or switch the secure link off first (click the Link file on the chip, then Change rules).
             </RiskNotice>
 
             <!-- Key -->

@@ -7,27 +7,36 @@ import type { AppError, FileSettings, ReaderStatus, SessionInfo, TagInfo, VaultE
 import { isCardGone, toAppError } from '../lib/errors';
 import { toast, toastError } from './toasts';
 import { pushApdu } from './apduLog';
-import { loadPref, savePref } from './storage';
 
-/** Identifiers of the guided tasks opened from Home (see src/views/tasks/tasks.ts). */
+/** Identifiers of the guided tasks (see src/views/tasks/tasks.ts). */
 export type TaskId = 'read' | 'write-link' | 'secure-link' | 'protect-keys' | 'lock-forever' | 'check-link';
 
-/** Identifiers of the advanced (expert) views, grouped under "Advanced" in the sidebar. */
-export type AdvancedViewId = 'overview' | 'files' | 'sun' | 'keys' | 'config' | 'console';
+/**
+ * Everything that opens as a dialog over the chip: the guided tasks plus the
+ * expert tools (see src/chip/modals.ts for the component of each id).
+ */
+export type ModalId = TaskId | 'change-key' | 'file-expert' | 'chip-config' | 'sun-builder';
 
-/** Identifiers of every view: Home, the vault ("Your keys"), the advanced views and the task views. */
-export type ViewId = 'home' | 'vault' | AdvancedViewId | `task-${TaskId}`;
+/** Side drawers: the vault ("Your keys"), the command log and the raw command console. */
+export type DrawerId = 'vault' | 'log' | 'console';
+
+/** The dialog open over the chip. */
+export interface OpenModal {
+  id: ModalId;
+  /** Props passed to the dialog's component (see src/chip/modals.ts). */
+  props: Record<string, unknown>;
+  /** The dialog is talking to the tag: it cannot be closed until it ends. */
+  busy: boolean;
+}
 
 /** Reactive application state. */
 export const app = reactive({
-  /** The app always opens on Home. */
-  view: 'home' as ViewId,
-  /** Bumped every time a task is opened, so each opening starts a fresh instance. */
+  /** Dialog open over the chip (a guided task or an expert tool), or null. */
+  modal: null as OpenModal | null,
+  /** Bumped every time a dialog is opened, so each opening starts a fresh instance. */
   taskRun: 0,
-  /** "Advanced" sidebar group expanded (remembered). */
-  advancedOpen: loadPref('advancedOpen') === '1',
-  /** Command (APDU) log turned on from the Advanced group (remembered). Shown only while Advanced is open. */
-  logVisible: loadPref('logVisible') === '1',
+  /** Side drawer open, or null. */
+  drawer: null as DrawerId | null,
   reader: null as ReaderStatus | null,
   tag: null as TagInfo | null,
   /** Real UID obtained with GetCardUID (needed when Random ID is on). */
@@ -38,55 +47,54 @@ export const app = reactive({
   /** Cache of file settings read in this card session, by file number. */
   fileSettings: {} as Record<number, FileSettings>,
   tagLoading: false,
-  /** The command log panel is expanded (as opposed to collapsed to its title bar). */
-  logOpen: loadPref('logOpen') !== '0',
   authOpen: false,
   authKeyNo: 0,
   /** URL handed to the SUN verifier from another view. */
   verifyUrl: '',
   /**
    * Bumped whenever the tag state is cleared (tag removed, replaced, reader
-   * changed). Views kept alive by <KeepAlive> watch it to drop results that
-   * belong to the previous tag.
+   * changed). Components watch it to drop results that belong to the previous tag.
    */
   cardGeneration: 0,
   booted: false,
 });
 
-/** Navigates to a view. */
-export function goTo(view: ViewId): void {
-  app.view = view;
-}
-
-/** Opens a guided task with a fresh state (see also `goHome` in src/views/tasks/tasks.ts). */
-export function openTask(id: TaskId): void {
+/**
+ * Opens a guided task or an expert tool as a dialog over the chip, with a
+ * fresh state. `props` go to its component (see src/chip/modals.ts).
+ * Close it with `goHome()` from src/views/tasks/tasks.ts (it re-reads the tag).
+ */
+export function openTask(id: ModalId, props: Record<string, unknown> = {}): void {
   app.taskRun += 1;
-  app.view = `task-${id}`;
+  app.modal = { id, props, busy: false };
 }
 
-/** True when the current view is a guided task. */
-export const inTask = computed(() => app.view.startsWith('task-'));
-
-/** Expands or collapses the "Advanced" sidebar group. */
-export function setAdvancedOpen(open: boolean): void {
-  app.advancedOpen = open;
-  savePref('advancedOpen', open ? '1' : '0');
+/** Closes the dialog over the chip (no re-read; see `goHome` in src/views/tasks/tasks.ts). */
+export function closeModal(): void {
+  app.modal = null;
 }
 
-/** Turns the command (APDU) log panel on or off. Turning it on also expands it. */
-export function setLogVisible(visible: boolean): void {
-  app.logVisible = visible;
-  savePref('logVisible', visible ? '1' : '0');
-  if (visible) setLogOpen(true);
+/** True while a dialog (guided task or expert tool) is open. */
+export const inTask = computed(() => app.modal !== null);
+
+/** Opens a side drawer. */
+export function openDrawer(id: DrawerId): void {
+  app.drawer = id;
 }
 
-/** True when the command log panel is on screen: turned on and the Advanced group is open. */
-export const logShown = computed(() => app.advancedOpen && app.logVisible);
+/** Closes the side drawer. */
+export function closeDrawer(): void {
+  app.drawer = null;
+}
 
-/** Expands or collapses the bottom APDU log. */
-export function setLogOpen(open: boolean): void {
-  app.logOpen = open;
-  savePref('logOpen', open ? '1' : '0');
+/** Opens the drawer, or closes it when it is the one already open. */
+export function toggleDrawer(id: DrawerId): void {
+  app.drawer = app.drawer === id ? null : id;
+}
+
+/** Opens "Your keys" (the vault drawer). It shows above any open dialog. */
+export function openVault(): void {
+  openDrawer('vault');
 }
 
 /** Opens the authentication dialog, preselecting a key number. */

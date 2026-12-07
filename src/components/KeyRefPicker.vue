@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
-import { app, goTo, tagUid } from '../state/app';
+import { app, openVault, tagUid } from '../state/app';
 
 const props = withDefaults(
   defineProps<{
@@ -167,7 +167,7 @@ const kinds = computed(() => {
       </template>
       <p v-else class="help mt-0">
         The vault is locked.
-        <button type="button" class="text-accent underline-offset-2 hover:underline" @click="goTo('vault')">Open the vault</button>
+        <button type="button" class="text-accent underline-offset-2 hover:underline" @click="openVault()">Open the vault</button>
         to use stored keys.
       </p>
     </div>

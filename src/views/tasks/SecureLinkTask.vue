@@ -48,7 +48,7 @@ const stepId = computed(() => STEPS[step.value]?.id);
 const done = ref(false);
 const error = ref<string | null>(null);
 const busy = ref(false);
-/** Something was written to the tag: Home re-reads it when the user goes back. */
+/** Something was written to the tag: the chip re-reads it when the dialog closes. */
 const wrote = ref(false);
 
 // ---------------------------------------------------------------- step 1: intro
@@ -199,7 +199,7 @@ async function apply(): Promise<boolean> {
   } catch {
     /* the test read closes the session anyway */
   }
-  // Home and the other tasks show the new link from now on.
+  // The chip and the other tasks show the new link from now on.
   await refresh();
   return true;
 }
