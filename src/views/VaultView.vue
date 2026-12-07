@@ -295,7 +295,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
 
 <template>
   <div>
-    <PageHeader title="Vault" subtitle="Encrypted key store (Argon2id + AES-256-GCM). Keys are only revealed on request and re-masked after 20 seconds.">
+    <PageHeader title="Your keys" subtitle="The keys of your tags, kept in an encrypted file on this computer and protected by your password. A key is shown only when you ask, and hidden again after 20 seconds.">
       <template v-if="unlocked">
         <button class="btn" @click="startAdd()"><Plus :size="14" /> Add key</button>
         <button class="btn" @click="backup"><DatabaseBackup :size="14" /> Back up…</button>

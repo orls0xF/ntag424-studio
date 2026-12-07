@@ -242,16 +242,33 @@ password) is remembered in the app config dir as `settings.json`.
 
 Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
 `@lucide/vue` icons. Modern dark-first design, light mode supported.
-Layout: left sidebar navigation, top bar with reader/card/session/vault status
-chips, main panel, collapsible bottom APDU log.
+Layout: left sidebar navigation, top bar with reader / tag / vault status chips
+(plus the session chip in Advanced), main panel, optional bottom command log.
 
-Views: **Overview** (reader, tag info, version, UID, originality, quick actions),
+Navigation (simple first): **Home** (the default and start view) shows the tag
+in plain words (`src/state/summary.ts`, `useTagSummary()`) and six guided tasks
+(`src/views/tasks/*Task.vue`, metadata and hints in `tasks.ts`, id → view map in
+`views.ts`); **Your keys** is the vault view. Every expert view sits in the
+collapsible **Advanced** sidebar group (collapsed by default, remembered):
+Tag details (formerly Overview), Files, Secure link builder (SUN / SDM), Keys,
+Configuration, Command console (APDU). The command (APDU) log panel and the
+session chip are shown only while Advanced is open, and the log only after
+"Show command log" is ticked.
+
+Simple-UI building blocks: `components/wizard/WizardShell.vue` (stepper frame),
+`components/Explain.vue` + `lib/glossary.ts` ("?" with a one-sentence
+explanation), `components/RiskNotice.vue` (info / warning / irreversible),
+`components/TaskPage.vue` (task frame with "Back to Home"),
+`components/SummaryRow.vue`, `lib/plainErrors.ts` (`plainError()`). On the
+main path the copy avoids chip jargon (SDM, SUN, APDU, PICC, …).
+
+Advanced views: **Tag details** (reader, tag info, version, UID, originality, quick actions),
 **Files** (per-file settings decoded into a readable grid, hex + ASCII viewer,
-editor), **SUN / SDM** (template builder with live offset preview and the
+editor), **Secure link builder** (template builder with live offset preview and the
 resulting ChangeFileSettings, verifier for a pasted link), **Keys** (5 slots,
 auth test, key version, change-key wizard tied to the vault), **Configuration**
-(Random ID, LRP, failed-auth counter; danger zone), **Vault** (create/open/lock,
-entries, reveal/copy keys, backup), **APDU Console**.
+(Random ID, LRP, failed-auth counter; danger zone), **Command console**.
+GetVersion versions are shown as the datasheet bytes (`30h.00h`).
 
 Danger UX: irreversible actions are in red "Danger zone" cards, show exactly
 what will change, and require typing the exact phrase (the same phrase is sent

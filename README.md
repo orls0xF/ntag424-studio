@@ -47,7 +47,10 @@ use it on tags you own or are authorised to manage.
 
 ## Features
 
-- **Overview**: reader and tag status, UID, GetVersion decoding, NXP
+- **Home**: the tag on the reader in plain words (keys, link, rewrite
+  protection, genuine chip) and six guided tasks. The expert views below live in
+  the collapsible **Advanced** group of the sidebar.
+- **Tag details**: reader and tag status, UID, GetVersion decoding, NXP
   originality signature check, NDEF message.
 - **Files**: decoded settings of files 01/02/03 (access rights, communication
   mode, SDM offsets), hex + ASCII viewer, data editor, ChangeFileSettings editor
