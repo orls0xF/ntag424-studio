@@ -10,11 +10,11 @@ import type {
 } from './types';
 
 export const CONFIRM = {
-  lockForever: 'BLOCCA PER SEMPRE',
-  randomId: 'UID CASUALE PER SEMPRE',
-  lrp: 'LRP PER SEMPRE',
-  noBackup: 'SENZA BACKUP',
-  console: 'CONSOLE RISCHIO',
+  lockForever: 'LOCK FOREVER',
+  randomId: 'RANDOM UID FOREVER',
+  lrp: 'LRP FOREVER',
+  noBackup: 'NO BACKUP',
+  console: 'RAW RISK',
 } as const;
 
 // reader

@@ -2,7 +2,7 @@
 
 Desktop developer tool (Tauri 2 + Vue 3 + TypeScript) to inspect and manipulate
 NXP **NTAG 424 DNA** tags through a PC/SC reader (tested reader: ACS ACR1252,
-PICC interface). UI language: **Italian**. Code, comments, identifiers: English.
+PICC interface). Everything is in **English**: UI text, messages, errors, code, comments, docs.
 
 This file is the contract between the Rust core, the Tauri command layer and the
 UI. If you need to change it, change it here first and keep every side aligned.
@@ -21,11 +21,11 @@ UI. If you need to change it, change it here first and keep every side aligned.
 
    | Operation | Phrase |
    |---|---|
-   | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `BLOCCA PER SEMPRE` |
-   | `config_set_random_id` | `UID CASUALE PER SEMPRE` |
-   | `config_enable_lrp` | `LRP PER SEMPRE` |
-   | `key_change` when the new key cannot be saved to an unlocked vault | `SENZA BACKUP` |
-   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `CONSOLE RISCHIO` |
+   | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `LOCK FOREVER` |
+   | `config_set_random_id` | `RANDOM UID FOREVER` |
+   | `config_enable_lrp` | `LRP FOREVER` |
+   | `key_change` when the new key cannot be saved to an unlocked vault | `NO BACKUP` |
+   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `RAW RISK` |
 
 4. **Key change is save-first**: before sending `ChangeKey`, the new key is
    written to the vault with status `pending`; after the tag accepts it, the app
@@ -182,14 +182,14 @@ Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
 Layout: left sidebar navigation, top bar with reader/card/session/vault status
 chips, main panel, collapsible bottom APDU log.
 
-Views: **Panoramica** (reader, tag info, version, UID, originality, quick actions),
-**File** (per-file settings decoded into a readable grid, hex + ASCII viewer,
+Views: **Overview** (reader, tag info, version, UID, originality, quick actions),
+**Files** (per-file settings decoded into a readable grid, hex + ASCII viewer,
 editor), **SUN / SDM** (template builder with live offset preview and the
-resulting ChangeFileSettings, verifier for a pasted link), **Chiavi** (5 slots,
-auth test, key version, change-key wizard tied to the vault), **Configurazione**
+resulting ChangeFileSettings, verifier for a pasted link), **Keys** (5 slots,
+auth test, key version, change-key wizard tied to the vault), **Configuration**
 (Random ID, LRP, failed-auth counter; danger zone), **Vault** (create/open/lock,
-entries, reveal/copy keys, backup), **Console APDU**.
+entries, reveal/copy keys, backup), **APDU Console**.
 
-Danger UX: irreversible actions are in red "zona pericolosa" cards, show exactly
+Danger UX: irreversible actions are in red "Danger zone" cards, show exactly
 what will change, and require typing the exact phrase (the same phrase is sent
 to Rust as `confirm`).
