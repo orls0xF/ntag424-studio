@@ -219,8 +219,8 @@ export const keyOpens = computed<Record<KeyNo, Opening[]>>(() => {
     }
     if (n === 2 && fs.sdmEnabled && fs.sdm) {
       const s = fs.sdm;
-      if (isKeyNo(s.metaRead)) out[s.metaRead].push({ id: 'file:2:picc', label: 'Encrypted UID + count (p=)', part: 'file:2' });
-      if (isKeyNo(s.fileRead)) out[s.fileRead].push({ id: 'file:2:mac', label: 'Signature (c=)', part: 'file:2' });
+      if (isKeyNo(s.metaRead)) out[s.metaRead].push({ id: 'file:2:picc', label: 'Encrypted UID + count', part: 'file:2' });
+      if (isKeyNo(s.fileRead)) out[s.fileRead].push({ id: 'file:2:mac', label: 'Signature', part: 'file:2' });
       if (isKeyNo(s.ctrRet)) out[s.ctrRet].push({ id: 'counter:read', label: 'Read counter', part: 'counter' });
     }
   }

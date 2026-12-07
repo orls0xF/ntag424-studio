@@ -14,7 +14,7 @@ import { LoaderCircle, LockOpen, RefreshCcw, RotateCw, ShieldCheck } from '@luci
 import { app, openTask } from '../../state/app';
 import Explain from '../../components/Explain.vue';
 import { activeKey, hoverKey, keyStates, present, summary, type KeyNo } from '../chipState';
-import { keyColor, keyInk, keyLabel, keyShort } from '../keys';
+import { keyColor, keyInk, keyShort } from '../keys';
 import ActionButton from '../ActionButton.vue';
 import KeyGlyph from '../KeyGlyph.vue';
 import UnlockKey from '../UnlockKey.vue';
@@ -74,11 +74,7 @@ function replace() {
           <KeyGlyph :key-no="keyNo" :state="state" :height="78" :glow="isOpen" />
         </div>
         <div class="min-w-0 flex-1 pt-0.5">
-          <p class="text-[15px] font-semibold tracking-tight" :style="{ color: keyInk(keyNo) }">
-            <template v-if="keyNo === 0"><Explain term="master key">Master key</Explain></template>
-            <template v-else>{{ keyLabel(keyNo) }}</template>
-          </p>
-          <div class="mt-2 flex flex-wrap items-center gap-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
             <span class="pill" :class="`tone-${status.tone}`">
               <LoaderCircle v-if="state === 'checking'" :size="11" class="spin" />
               <template v-if="state === 'factory'"><Explain term="factory keys">{{ status.label }}</Explain></template>

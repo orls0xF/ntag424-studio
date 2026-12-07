@@ -238,7 +238,9 @@ watch(
       clearAll();
       return;
     }
-    intent = setTimeout(schedule, INTENT_MS);
+    // Measured straight from the timeout (not the next animation frame): reads come
+    // before writes anyway, and a paused frame loop can never leave a hover without traces.
+    intent = setTimeout(measure, INTENT_MS);
   },
 );
 watch(present, invalidate);

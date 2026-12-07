@@ -73,7 +73,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
         <p class="text-[12px] font-semibold" :style="activeKey !== null ? { color: keyInk(activeKey) } : undefined">
           {{ activeKey === null ? 'Locked' : activeKey === 0 ? 'Master key' : keyShort(activeKey) }}
         </p>
-        <p class="text-[10.5px] text-subtle">One key at a time</p>
+        <p class="whitespace-nowrap text-[10.5px] text-subtle" title="One key at a time">One at a time</p>
       </div>
     </div>
 

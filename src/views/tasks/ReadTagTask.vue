@@ -115,7 +115,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
         <div class="card-body space-y-3">
           <template v-if="summary.link.status === 'link' && summary.link.url">
             <BigLink :url="summary.link.url" />
-            <p v-if="summary.link.dynamic" class="text-muted">From the last read. Each read: <Explain term="tap counter">tap counter</Explain> +1.</p>
+            <p v-if="summary.link.dynamic" class="text-muted">From the last read. Each read adds 1 to the <Explain term="tap counter">tap counter</Explain>.</p>
             <div v-if="summary.link.dynamic">
               <button class="btn btn-sm" @click="checkThisLink(summary.link.url)"><SearchCheck :size="13" /> Check this link</button>
             </div>

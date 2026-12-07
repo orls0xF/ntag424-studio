@@ -85,7 +85,7 @@ const isOpen = computed(() => activeKey.value === props.keyNo);
                 <template v-else>{{ o.tag }}</template>
                 <template v-if="o.icon && o.tag">&nbsp;{{ o.tag }}</template>
               </span>
-              <span class="min-w-0 flex-1 text-left">{{ o.label }}</span>
+              <span v-if="o.icon || !o.tag" class="min-w-0 flex-1 text-left">{{ o.label }}</span>
             </button>
           </li>
         </ul>
