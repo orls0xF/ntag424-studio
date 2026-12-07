@@ -82,7 +82,7 @@ const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl
       leave-active-class="transition duration-100 ease-in"
       leave-to-class="opacity-0"
     >
-      <div v-if="open" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 p-6 pt-[8vh] backdrop-blur-[2px]" @mousedown.self="!persistent && emit('close')">
+      <div v-if="open" class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-6 pt-[8vh]" @mousedown.self="!persistent && emit('close')">
         <div
           ref="panel"
           role="dialog"

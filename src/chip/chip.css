@@ -1,6 +1,6 @@
 /* Chip screen design system: key colours, "Anyone" / "Never", and the
    materials of the drawing (board, copper coil, silicon die, gold contacts,
-   etched text, frosted glass, sealed metal). Dark is the default theme.
+   etched text, locked plates, sealed metal). Dark is the default theme.
    Fills (--key-N) are the same hues in both themes; inks (--key-N-ink) are the
    readable text colours on each theme's surfaces. */
 
@@ -53,6 +53,8 @@
   --etch-dark: rgb(0 0 0 / 0.12);
   --caption: #6b7584;
   --frost: rgb(236 240 245 / 0.72);
+  --locked-bg: #eef1f5;
+  --locked-hatch: rgb(30 50 80 / 0.07);
   --metal-1: #d9dee5;
   --metal-2: #c3cad4;
   --metal-3: #eef1f4;
@@ -100,6 +102,8 @@
   --etch-dark: rgb(0 0 0 / 0.9);
   --caption: #7d8797;
   --frost: rgb(14 18 25 / 0.62);
+  --locked-bg: #0d1118;
+  --locked-hatch: rgb(150 180 220 / 0.06);
   --metal-1: #343c48;
   --metal-2: #232a34;
   --metal-3: #4a5361;
@@ -136,18 +140,28 @@
   text-shadow: 0 1px 0 var(--etch-light);
 }
 
-/* Things a hovered key does not open fade back while its traces are shown. */
-[data-tracing] .cx-dimmable {
-  transition: opacity 0.18s ease, filter 0.18s ease;
-}
+/* Things a hovered key does not open fade back while its traces are shown.
+   One attribute on the screen root switches it; opacity only, no transitions
+   (cheap in WKWebView). */
 [data-tracing] .cx-dimmable:not(.cx-hit) {
   opacity: var(--dim);
-  filter: saturate(0.4);
 }
 .cx-hit {
   position: relative;
   z-index: 1;
-  box-shadow: 0 0 0 1.5px var(--hit-color, var(--c-accent)), 0 0 14px 1px color-mix(in srgb, var(--hit-color, var(--c-accent)) 55%, transparent);
+  box-shadow: 0 0 0 1.5px var(--hit-color, var(--c-accent));
+}
+
+/* Paint and layout containment for the chip's regions and drawers. */
+.cx-contain {
+  contain: layout paint;
+}
+
+/* Locked content: a static, opaque plate with a faint diagonal hatch (no blur). */
+.cx-locked {
+  background:
+    repeating-linear-gradient(135deg, var(--locked-hatch) 0 1px, transparent 1px 7px),
+    var(--locked-bg);
 }
 
 @media (prefers-reduced-motion: reduce) {

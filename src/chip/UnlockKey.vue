@@ -206,10 +206,10 @@ async function relock() {
   background: var(--kc);
   box-shadow: 0 6px 18px -8px var(--kc), inset 0 1px 0 rgb(255 255 255 / 0.35);
   cursor: pointer;
-  transition: filter 0.15s, opacity 0.15s;
+  transition: opacity 0.15s;
 }
 .unlock-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
+  opacity: 0.9;
 }
 .unlock-btn:disabled {
   opacity: 0.45;

@@ -22,7 +22,7 @@ function pick() {
 </script>
 
 <template>
-  <section class="region" :class="{ selectable: !!part, selected }" @click="pick">
+  <section class="region cx-contain" :class="{ selectable: !!part, selected }" @click="pick">
     <header class="mb-2 flex min-h-5 items-center gap-2">
       <button v-if="part" type="button" class="cx-caption cursor-pointer rounded hover:text-fg" :aria-pressed="selected" @click.stop="pick">{{ caption }}</button>
       <span v-else class="cx-caption">{{ caption }}</span>
@@ -42,7 +42,7 @@ function pick() {
   border-radius: 14px;
   border: 1px solid var(--region-border);
   background: var(--region-bg);
-  transition: border-color 0.15s ease, box-shadow 0.2s ease;
+  transition: border-color 0.15s ease;
 }
 .region.selectable {
   cursor: pointer;

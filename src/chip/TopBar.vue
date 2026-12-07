@@ -12,7 +12,7 @@ import { toast } from '../state/toasts';
 import * as api from '../lib/api';
 import { isDemo, loadMock } from '../lib/bridge';
 import type { DemoPreset } from '../lib/mock';
-import { activeKey, chip, lockAgain, readTapCounter, select, summary } from './chipState';
+import { activeKey, lockAgain, readTapCounter, select, summary } from './chipState';
 import { safetyIssues } from './safety';
 import { keyColor, keyInk, keyShort } from './keys';
 
@@ -112,7 +112,7 @@ async function phoneTap() {
 
     <!-- Tag -->
     <div class="pill is-static shrink-0">
-      <span class="dot" :class="[cardReady ? 'bg-ok' : 'bg-subtle', { live: cardReady }]" :key="chip.wave" />
+      <span class="dot" :class="cardReady ? 'bg-ok' : 'bg-subtle'" />
       {{ !app.reader?.connected ? 'No tag' : cardReady ? (summary.loading ? 'Reading the tag…' : 'Tag on the reader') : 'No tag on the reader' }}
     </div>
 
@@ -225,14 +225,9 @@ async function phoneTap() {
   height: 7px;
   border-radius: 99px;
 }
-.dot.live {
-  box-shadow: 0 0 0 0 rgb(34 197 94 / 0.6);
-  animation: ping 0.9s ease-out;
-}
 .key-pill.on {
   border-color: color-mix(in srgb, var(--kc) 55%, transparent);
   background: color-mix(in srgb, var(--kc) 12%, transparent);
-  box-shadow: 0 0 14px -6px var(--kc);
 }
 .relock {
   display: flex;
@@ -273,15 +268,5 @@ async function phoneTap() {
   border-radius: 9px;
   color: var(--c-violet);
   background: var(--c-violet-soft);
-}
-@keyframes ping {
-  to {
-    box-shadow: 0 0 0 6px rgb(34 197 94 / 0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot.live {
-    animation: none;
-  }
 }
 </style>

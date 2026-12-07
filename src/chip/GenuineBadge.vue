@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Result of the originality check: a holographic "Genuine NXP" seal once the
+// Result of the originality check: a static holographic "Genuine NXP" seal once the
 // chip's NXP signature checked out, a red badge when it did not, otherwise a
 // dashed "Not checked yet".
 import { computed } from 'vue';
@@ -50,39 +50,7 @@ const state = computed(() => (summary.checkingGenuine ? 'checking' : summary.gen
   border-radius: 10px;
   color: #1b1530;
   background: linear-gradient(115deg, #ffd6f5, #c8f7ff, #fff6c2, #d9c6ff, #b9ffe1, #ffd6f5);
-  background-size: 320% 100%;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5) inset, 0 4px 18px -4px rgb(180 140 255 / 0.55);
-  overflow: hidden;
-  animation: holo 6s linear infinite;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5) inset;
   white-space: nowrap;
-}
-.holo::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.75) 48%, transparent 60%);
-  background-size: 250% 100%;
-  animation: sheen 3.2s ease-in-out infinite;
-  mix-blend-mode: soft-light;
-}
-@keyframes holo {
-  to {
-    background-position: 320% 0;
-  }
-}
-@keyframes sheen {
-  0% {
-    background-position: 130% 0;
-  }
-  60%,
-  100% {
-    background-position: -120% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .holo,
-  .holo::after {
-    animation: none;
-  }
 }
 </style>

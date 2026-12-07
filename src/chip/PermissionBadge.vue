@@ -71,12 +71,10 @@ const title = computed(() => {
   background: color-mix(in srgb, var(--pc) var(--perm-tint, 11%), transparent);
   line-height: 1.15;
   white-space: nowrap;
-  transition: background 0.25s, border-color 0.25s, box-shadow 0.25s;
 }
 .perm.granted {
   background: color-mix(in srgb, var(--pc) 22%, transparent);
   border-color: var(--pc);
-  box-shadow: 0 0 12px -5px var(--pc);
 }
 .perm.unknown {
   border-style: dashed;

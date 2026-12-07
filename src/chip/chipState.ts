@@ -132,7 +132,7 @@ export interface FileView {
    * How the content stands:
    *  'loading'  not read yet
    *  'open'     read and shown (free, or with the unlocked key)
-   *  'locked'   reading needs a key that is not unlocked (frosted)
+   *  'locked'   reading needs a key that is not unlocked (locked plate)
    *  'never'    nobody can ever read it
    *  'error'    could not be read (see snapshot.dataNote)
    *  'absent'   no tag

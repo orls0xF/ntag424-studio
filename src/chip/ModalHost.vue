@@ -52,7 +52,7 @@ function close() {
     <component :is="def.component" v-if="def.frame === 'self'" :key="app.taskRun" v-bind="props" :open="selfOpen" @close="close" />
     <Teleport v-else to="body">
       <Transition appear enter-active-class="transition duration-200 ease-out" enter-from-class="opacity-0" leave-active-class="transition duration-150" leave-to-class="opacity-0">
-        <div class="modal-host fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 p-6 pt-[5vh] backdrop-blur-[3px]">
+        <div class="modal-host fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/60 p-6 pt-[5vh]">
           <div
             ref="panel"
             role="dialog"

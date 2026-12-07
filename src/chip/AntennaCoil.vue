@@ -1,15 +1,16 @@
 <script setup lang="ts">
 // The NFC antenna: copper turns around the chip die, with a bridge and two
-// leads into the die. While a tag is on the reader the coil glows softly
-// (breathing); each time a command is sent (`wave` changes) a bright pulse runs
-// along every turn, outer to inner. Reduced motion: a steady glow, no pulse.
+// leads into the die. While a tag is on the reader the coil is brighter, with a
+// static faint glow (a wider stroke, no filter); each time a command is sent
+// (`wave` changes) the turns flash once (a short opacity pulse on its own
+// layer). Reduced motion: no pulse.
 //
 // Props
 //   width, height:  size of the board in px (the coil is drawn in its margin)
 //   active:         a tag is in the field
 //   wave:           bump it to run a pulse
 //   inset?:         distance of the die from the board edge (default 46)
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = withDefaults(defineProps<{ width: number; height: number; active: boolean; wave: number; inset?: number }>(), { inset: 30 });
 
@@ -22,6 +23,16 @@ const turns = computed(() =>
     const d = START.value + i * STEP.value;
     return { i, x: d, y: d, w: Math.max(0, props.width - 2 * d), h: Math.max(0, props.height - 2 * d), r: 28 - i * 6 };
   }),
+);
+/** The pulse on each command: a separate svg, only mounted while it runs (opacity animation, composited). */
+const pulse = ref(0);
+const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)');
+watch(
+  () => props.wave,
+  (w) => {
+    if (!props.active || w <= 0 || (reduced && reduced.matches)) return;
+    pulse.value = w;
+  },
 );
 /** Leads from the inner turn into the die, and the bridge from the outer turn across the others. */
 const leads = computed(() => {
@@ -46,12 +57,9 @@ const leads = computed(() => {
         <stop offset="0.5" style="stop-color: var(--coil)" />
         <stop offset="1" style="stop-color: var(--coil-hi)" />
       </linearGradient>
-      <filter id="coil-blur" x="-10%" y="-10%" width="120%" height="120%">
-        <feGaussianBlur stdDeviation="4" />
-      </filter>
     </defs>
-    <!-- Soft field glow (breathes while a tag is present) -->
-    <g class="glow" filter="url(#coil-blur)">
+    <!-- Field glow while a tag is present: a wide faint stroke, static -->
+    <g v-if="active" class="glow">
       <rect v-for="t in turns" :key="`g${t.i}`" :x="t.x" :y="t.y" :width="t.w" :height="t.h" :rx="t.r" />
     </g>
     <!-- Copper turns -->
@@ -66,23 +74,22 @@ const leads = computed(() => {
       <rect :x="leads.padA.x" :y="leads.padA.y" width="8" height="5" rx="1" class="pad" />
       <rect :x="leads.padB.x" :y="leads.padB.y" width="8" height="5" rx="1" class="pad" />
     </g>
-    <!-- Command pulse -->
-    <g v-if="active && wave > 0" :key="wave" class="wave">
-      <rect
-        v-for="t in turns"
-        :key="`w${t.i}`"
-        :x="t.x"
-        :y="t.y"
-        :width="t.w"
-        :height="t.h"
-        :rx="t.r"
-        pathLength="1000"
-        :style="{ animationDelay: `${t.i * 70}ms` }"
-      />
-    </g>
+  </svg>
+  <!-- Command pulse: one short flash of the turns -->
+  <svg
+    v-if="active && pulse"
+    :key="pulse"
+    class="coil pulse"
+    data-no-layout
+    :width="width"
+    :height="height"
+    :viewBox="`0 0 ${width} ${height}`"
+    aria-hidden="true"
+    @animationend="pulse = 0"
+  >
+    <rect v-for="t in turns" :key="`p${t.i}`" :x="t.x" :y="t.y" :width="t.w" :height="t.h" :rx="t.r" />
   </svg>
 </template>
-
 <style scoped>
 .coil {
   position: absolute;
@@ -95,7 +102,6 @@ const leads = computed(() => {
   stroke: url(#coil-grad);
   stroke-width: 2.4;
   opacity: var(--coil-idle, 0.3);
-  transition: opacity 0.4s ease;
 }
 .leads .bridge-under {
   stroke: var(--board-bg);
@@ -113,51 +119,29 @@ const leads = computed(() => {
 .glow rect {
   fill: none;
   stroke: var(--coil-hi);
-  stroke-width: 5;
+  stroke-width: 7;
+  opacity: 0.1;
+}
+.pulse {
   opacity: 0;
+  will-change: opacity;
+  animation: pulse 0.5s ease-out;
 }
-.active .glow rect {
-  animation: breathe 2.8s ease-in-out infinite;
-}
-.wave rect {
+.pulse rect {
   fill: none;
   stroke: var(--coil-hi);
   stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 60 940;
-  stroke-dashoffset: 1000;
-  filter: drop-shadow(0 0 4px var(--coil-hi));
-  opacity: 0;
-  animation: run 1.05s cubic-bezier(0.35, 0, 0.25, 1) forwards;
 }
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.06;
-  }
-  50% {
-    opacity: 0.26;
-  }
-}
-@keyframes run {
-  0% {
-    stroke-dashoffset: 1000;
-    opacity: 1;
-  }
-  85% {
-    opacity: 1;
+@keyframes pulse {
+  30% {
+    opacity: 0.85;
   }
   100% {
-    stroke-dashoffset: 0;
     opacity: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .active .glow rect {
-    animation: none;
-    opacity: 0.25;
-  }
-  .wave {
+  .pulse {
     display: none;
   }
 }

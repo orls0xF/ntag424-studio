@@ -4,9 +4,9 @@
 //            per-tap codes as tiles, text, or a note for raw data) or as hex
 //            with offsets (the whole file on request); shared text / hex choice
 //            with the drawer on the chip (chip.view)
-//   locked   frosted glass with a big padlock ("Read needs Key 2 or Key 3") and
-//            the Unlock control, preset to the key that grants reading; when it
-//            is unlocked the padlock opens, the frost clears and the content appears
+//   locked   an opaque hatched plate with a big padlock ("Read needs Key 2 or Key 3")
+//            and the Unlock control, preset to the key that grants reading; when it
+//            is unlocked the padlock opens, the plate fades and the content appears
 //   never    nobody can read it
 //   loading / error / absent
 //
@@ -78,15 +78,14 @@ async function readAgain() {
 <template>
   <div>
     <Transition name="ifrost" mode="out-in">
-      <!-- Locked: frosted glass, then the Unlock control -->
+      <!-- Locked: an opaque plate (the content is not rendered), then the Unlock control -->
       <div v-if="view.contentState === 'locked'" key="locked">
         <div
           class="frost cx-dimmable"
           :style="{ '--lc': readColor, '--hit-color': readColor }"
           :data-opens="opensAttr(view.readConds)"
         >
-          <div class="fake" aria-hidden="true"><span /><span /><span /><span /></div>
-          <div class="frost-msg">
+          <div class="frost-msg cx-locked">
             <span class="padlock">
               <Lock :size="24" :stroke-width="2.1" class="pl-closed" /><LockOpen :size="24" :stroke-width="2.1" class="pl-open" />
               <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
@@ -207,24 +206,6 @@ async function readAgain() {
   border: 1px solid color-mix(in srgb, var(--lc) 35%, var(--region-border, var(--c-border)));
   background: var(--drawer-inset, var(--c-surface-2));
 }
-.fake {
-  position: absolute;
-  inset: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  filter: blur(6px);
-  opacity: 0.85;
-}
-.fake span {
-  height: 9px;
-  border-radius: 5px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 60%, transparent), color-mix(in srgb, var(--c-fg) 25%, transparent));
-}
-.fake span:nth-child(1) { width: 86%; }
-.fake span:nth-child(2) { width: 62%; }
-.fake span:nth-child(3) { width: 74%; }
-.fake span:nth-child(4) { width: 40%; }
 .frost-msg {
   position: relative;
   display: flex;
@@ -232,10 +213,6 @@ async function readAgain() {
   gap: 14px;
   min-height: 92px;
   padding: 12px 16px;
-  background: var(--frost);
-  backdrop-filter: blur(7px) saturate(1.2);
-  -webkit-backdrop-filter: blur(7px) saturate(1.2);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 .padlock {
   display: inline-flex;
@@ -364,15 +341,13 @@ async function readAgain() {
 .skeleton span {
   height: 9px;
   border-radius: 5px;
-  background: linear-gradient(90deg, var(--c-border), var(--c-border-strong), var(--c-border));
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--c-border-strong);
 }
 .skeleton span:nth-child(1) { width: 72%; }
 .skeleton span:nth-child(2) { width: 54%; }
 .skeleton span:nth-child(3) { width: 38%; }
 
-/* Unlock: the padlock opens and lifts, then the frost clears */
+/* Unlock: the padlock opens and lifts, then the plate fades out (opacity only) */
 .ifrost-leave-active .pl-open {
   display: block;
 }
@@ -380,7 +355,7 @@ async function readAgain() {
   display: none;
 }
 .ifrost-leave-active {
-  transition: opacity 0.45s ease 0.25s, filter 0.45s ease 0.25s;
+  transition: opacity 0.3s ease 0.25s;
 }
 .ifrost-leave-active .padlock {
   animation: padlock-open 0.65s ease-in 0.1s forwards;
@@ -391,14 +366,12 @@ async function readAgain() {
 }
 .ifrost-leave-to {
   opacity: 0;
-  filter: blur(6px);
 }
 .ifrost-enter-active {
-  transition: opacity 0.35s ease, filter 0.35s ease;
+  transition: opacity 0.2s ease;
 }
 .ifrost-enter-from {
   opacity: 0;
-  filter: blur(4px);
 }
 @keyframes padlock-open {
   0% { transform: scale(1.12); }
@@ -409,9 +382,6 @@ async function readAgain() {
   0% { transform: scale(1.6) rotate(-12deg); }
   100% { transform: none; }
 }
-@keyframes shimmer {
-  to { background-position: -200% 0; }
-}
 @media (prefers-reduced-motion: reduce) {
   .ifrost-leave-active,
   .ifrost-enter-active,
@@ -419,8 +389,7 @@ async function readAgain() {
     transition: none;
   }
   .ifrost-leave-active .padlock,
-  .pop,
-  .skeleton span {
+  .pop {
     animation: none;
   }
 }

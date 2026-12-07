@@ -127,11 +127,10 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   background: color-mix(in srgb, var(--etch) 4%, transparent);
   border: 1px solid var(--region-border);
   --kc: var(--brass);
-  transition: border-color 0.3s, box-shadow 0.3s;
+  transition: border-color 0.3s;
 }
 .hole-row.on {
   border-color: color-mix(in srgb, var(--kc) 45%, transparent);
-  box-shadow: 0 0 18px -8px var(--kc);
 }
 .slot {
   position: relative;
@@ -149,7 +148,6 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   fill: var(--keyhole-plate);
   stroke: var(--brass);
   stroke-width: 1.6;
-  transition: stroke 0.3s;
 }
 .hole {
   fill: var(--keyhole);
@@ -158,7 +156,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
 }
 .on .plate-ring {
   stroke: var(--kc);
-  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--kc) 80%, transparent));
+  stroke-width: 2.4;
 }
 .on .hole {
   fill: color-mix(in srgb, var(--kc) 40%, var(--keyhole));

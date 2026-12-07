@@ -41,7 +41,7 @@ const model = defineModel<AccessCond>({ required: true });
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--pc) 50%, transparent);
   background: color-mix(in srgb, var(--pc) 11%, var(--c-surface));
-  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
 .picker:hover:not(.disabled) {
   border-color: var(--pc);
