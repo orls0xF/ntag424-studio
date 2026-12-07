@@ -101,15 +101,14 @@ function setMode(m: 'text' | 'hex') {
                 Read needs
                 <template v-for="(k, i) in readKeys" :key="k"><template v-if="i"> or </template><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
               </span>
-              <span v-if="activeKey === 0" class="block text-[11.5px] text-muted">The master key changes the rules, but cannot read this. Unlock {{ readKeys.map(keyShort).join(' or ') }}.</span>
-              <span v-else class="block text-[11.5px] text-muted">The rules above are public; the content is not.</span>
+              <span v-if="activeKey === 0" class="block text-[11.5px] text-muted">Key 0 cannot read it.</span>
             </span>
           </div>
         </div>
 
         <!-- Never readable -->
         <div v-else-if="view.contentState === 'never'" key="never" class="empty-msg text-[color:var(--access-never-ink)]">
-          <SealIcon :size="16" /> Nobody can ever read this file.
+          <SealIcon :size="16" /> Never readable
         </div>
 
         <!-- Open -->
@@ -126,7 +125,7 @@ function setMode(m: 'text' | 'hex') {
 
         <!-- Error -->
         <div v-else-if="view.contentState === 'error'" key="error" class="empty-msg text-warn">
-          {{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'Could not be read.' }}
+          {{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'Unreadable' }}
         </div>
 
         <!-- Loading / no tag -->

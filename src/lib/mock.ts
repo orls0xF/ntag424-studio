@@ -77,7 +77,7 @@ export type DemoPreset = 'secure-link' | 'blank' | 'simple-link' | 'protected' |
 /** Demo presets, in menu order. */
 export const DEMO_PRESETS: { id: DemoPreset; label: string }[] = [
   { id: 'secure-link', label: 'Secure link, factory keys' },
-  { id: 'blank', label: 'New tag (empty, factory keys)' },
+  { id: 'blank', label: 'Empty, factory keys' },
   { id: 'simple-link', label: 'Simple link, factory keys' },
   { id: 'protected', label: 'Secure link, own keys' },
   { id: 'locked', label: 'Locked forever, own keys' },

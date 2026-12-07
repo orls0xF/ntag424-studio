@@ -4,9 +4,8 @@
 //   Factory key   the key every new tag ships with (all zeros)
 //   Your keys     the key saved for this tag in the vault (unlocked in place when needed)
 //   Paste         typed or pasted by hand (32 hex characters; hidden unless shown, cleared after the try)
-// It says, in plain words, that a refused key counts as a wrong try on the tag
-// and that only one key can be unlocked at a time (unlocking this one locks the
-// other). When this key is the unlocked one it shows "Lock again" instead.
+// It says that failed attempts are counted by the tag, and which unlocked key
+// this locks. When this key is the unlocked one it shows "Lock again" instead.
 //
 // Props
 //   keyNo:  0..4
@@ -105,9 +104,8 @@ async function relock() {
     <div v-if="isActive" class="active-box">
       <div class="flex items-center gap-2.5">
         <span class="badge"><LockOpen :size="16" :stroke-width="2.4" /></span>
-        <p class="font-semibold" :style="{ color: keyInk(keyNo) }">{{ keyLabel(keyNo) }} is unlocked</p>
+        <p class="font-semibold" :style="{ color: keyInk(keyNo) }">{{ keyLabel(keyNo) }} unlocked</p>
       </div>
-      <p class="mt-2 text-[12px] text-muted">Everything it opens is shown on the chip. Only one key can be unlocked at a time.</p>
       <button type="button" class="btn btn-sm mt-2.5 w-full" :disabled="busy" @click="relock">
         <LoaderCircle v-if="busy" :size="13" class="spin" /><Lock v-else :size="13" /> Lock again
       </button>
@@ -122,17 +120,16 @@ async function relock() {
 
       <div class="mt-2.5 text-[12.5px]">
         <p v-if="factoryWillFail" class="text-warn" role="note">
-          {{ ownSaved ? 'Your keys says this key was changed.' : 'This tag already refused the factory key here.' }}
-          The factory key will most likely be refused, and that counts as a <Explain term="wrong try">wrong try</Explain>.
+          {{ ownSaved ? 'Saved key is not the factory key.' : 'Factory key already refused.' }}
         </p>
         <p v-else-if="source === 'factory'" class="text-muted">
-          Tries the <Explain term="factory keys">factory key</Explain>, the one every new tag ships with.
+          <Explain term="factory keys">Factory key</Explain> (all zeros)
         </p>
         <template v-else-if="source === 'vault'">
-          <VaultUnlock v-if="!app.vault?.unlocked" reason="Unlock your keys file to use the key saved for this tag." boxed />
-          <p v-else-if="!tagUid" class="text-warn">This tag hides its serial number, so the app cannot find its saved keys. Paste the key instead.</p>
-          <p v-else-if="!saved" class="text-muted">No {{ keyShort(keyNo) }} is saved for this tag in your keys file.</p>
-          <p v-else class="text-muted">Uses {{ keyShort(keyNo) }} saved for this tag in your keys file.</p>
+          <VaultUnlock v-if="!app.vault?.unlocked" reason="Unlock to use the saved key." boxed />
+          <p v-else-if="!tagUid" class="text-warn">Random ID: saved keys not found. Paste instead.</p>
+          <p v-else-if="!saved" class="text-muted">No saved {{ keyShort(keyNo) }} for this tag.</p>
+          <p v-else class="text-muted">Saved {{ keyShort(keyNo) }}</p>
         </template>
         <div v-else>
           <label class="sr-only" :for="inputId">{{ keyShort(keyNo) }}, 32 hex characters</label>
@@ -152,22 +149,21 @@ async function relock() {
               <EyeOff v-if="reveal" :size="13" /><Eye v-else :size="13" />
             </button>
           </div>
-          <p v-if="hex.length > 0 && !hexValid" class="field-error">A key is 32 hex characters (0-9, A-F).</p>
+          <p v-if="hex.length > 0 && !hexValid" class="field-error">32 hex characters (0-9, A-F).</p>
         </div>
       </div>
 
       <button type="button" class="unlock-btn mt-3" :disabled="!canTry" @click="attempt">
         <LoaderCircle v-if="busy" :size="14" class="spin" />
         <KeyRound v-else :size="14" :stroke-width="2.4" />
-        {{ factoryWillFail ? 'Try the factory key anyway' : `Unlock ${keyLabel(keyNo)}` }}
+        {{ factoryWillFail ? 'Try factory key anyway' : `Unlock ${keyLabel(keyNo)}` }}
       </button>
 
       <p v-if="message" class="mt-2 text-[12.5px]" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>
 
       <ul class="notes">
-        <li>One try per press. A key the tag refuses counts as a <Explain term="wrong try">wrong try</Explain> on the tag.</li>
-        <li v-if="activeKey !== null">Only one key can be unlocked at a time: this locks {{ keyShort(activeKey) }}.</li>
-        <li v-else>Only one key can be unlocked at a time.</li>
+        <li>One try per press. Failed attempts are counted by the tag.</li>
+        <li v-if="activeKey !== null">Locks {{ keyShort(activeKey) }}.</li>
       </ul>
     </template>
   </div>

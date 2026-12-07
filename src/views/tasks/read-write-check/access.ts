@@ -34,7 +34,7 @@ export function protectionAccess(fs: FileSettings | null): 'anyone' | 'never' | 
   return isKey(c) ? c : null;
 }
 
-/** "the master key" for key 0, else "key N". */
+/** "Key N". */
 export function keyName(keyNo: number): string {
-  return keyNo === 0 ? 'the master key' : `key ${keyNo}`;
+  return `Key ${keyNo}`;
 }

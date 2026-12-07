@@ -6,7 +6,7 @@
 // CONFIRM, checked again by the backend). A risky failed-try limit asks for
 // CONFIRM.keyLockout. The logic lives in ../chipConfig.ts.
 import { computed, ref } from 'vue';
-import { Binary, Fingerprint, ShieldAlert, Shuffle, SlidersHorizontal, TriangleAlert } from '@lucide/vue';
+import { Binary, Fingerprint, ShieldAlert, Shuffle, SlidersHorizontal } from '@lucide/vue';
 import { CONFIRM } from '../../lib/api';
 import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
@@ -21,19 +21,19 @@ type Pill = { text: string; tone: 'on' | 'off' | 'unknown' | 'warn' };
 const rid = computed<Pill>(() => {
   const f = configFacts.value.randomId;
   if (f.state === 'unknown') return { text: present.value ? 'Reading…' : '–', tone: 'unknown' };
-  return f.state === 'on' ? { text: 'On, forever', tone: 'warn' } : { text: 'Off', tone: 'off' };
+  return f.state === 'on' ? { text: 'On', tone: 'warn' } : { text: 'Off', tone: 'off' };
 });
 const lrp = computed<Pill>(() => {
   const f = configFacts.value.lrp;
   if (!present.value) return { text: '–', tone: 'unknown' };
-  if (f.state === 'on') return { text: 'On, forever', tone: 'warn' };
+  if (f.state === 'on') return { text: 'On', tone: 'warn' };
   if (f.state === 'off') return { text: 'Off', tone: 'off' };
-  return { text: 'Not known yet', tone: 'unknown' };
+  return { text: 'Unknown', tone: 'unknown' };
 });
 const ctr = computed<Pill>(() => {
   const c = configFacts.value.failedCtr;
   if (!present.value) return { text: '–', tone: 'unknown' };
-  if (!c) return { text: 'Not shown by the tag', tone: 'unknown' };
+  if (!c) return { text: 'Not readable', tone: 'unknown' };
   return c.enabled ? { text: `Limit ${c.limit}`, tone: 'on' } : { text: 'Off', tone: 'off' };
 });
 
@@ -49,7 +49,7 @@ async function confirmRandomId(phrase: string | null) {
   ridError.value = null;
   const r = await setRandomId(phrase);
   ridBusy.value = false;
-  done(r, ridError, ridOpen, 'Random ID is on', 'From the next tap the tag shows a new made-up serial number every time.');
+  done(r, ridError, ridOpen, 'Random ID on', 'Active from the next tap.');
 }
 
 // ---- LRP
@@ -62,7 +62,7 @@ async function confirmLrp(phrase: string | null) {
   lrpError.value = null;
   const r = await enableLrp(phrase);
   lrpBusy.value = false;
-  done(r, lrpError, lrpOpen, 'LRP mode is on', 'This app can no longer unlock keys on this tag.');
+  done(r, lrpError, lrpOpen, 'LRP mode on', '');
 }
 
 // ---- Failed-try counter
@@ -76,8 +76,8 @@ const ctrError = ref<string | null>(null);
 const ctrValue = computed<FailedCtr>(() => ({ enabled: ctrEnabled.value, limit: ctrLimit.value, decrement: ctrDecr.value }));
 const ctrInvalid = computed<string | null>(() => {
   if (!ctrEnabled.value) return null;
-  if (!Number.isInteger(ctrLimit.value) || ctrLimit.value < 1 || ctrLimit.value > 65535) return 'The limit must be a whole number from 1 to 65535.';
-  if (!Number.isInteger(ctrDecr.value) || ctrDecr.value < 0 || ctrDecr.value > 65535) return 'The amount must be a whole number from 0 to 65535.';
+  if (!Number.isInteger(ctrLimit.value) || ctrLimit.value < 1 || ctrLimit.value > 65535) return 'Limit: 1 to 65535';
+  if (!Number.isInteger(ctrDecr.value) || ctrDecr.value < 0 || ctrDecr.value > 65535) return 'Decrement: 0 to 65535';
   return null;
 });
 const ctrRisky = computed(() => !ctrInvalid.value && failedCtrRisky(ctrValue.value));
@@ -120,7 +120,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
 
 <template>
   <div>
-    <Section title="What is set">
+    <Section title="Current">
       <ul class="space-y-2.5">
         <li class="setting">
           <span class="ic"><Shuffle :size="15" /></span>
@@ -129,8 +129,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
               <p class="flex-1 text-[13px] font-semibold"><Explain term="random UID">Random ID</Explain></p>
               <span class="pill" :class="rid.tone">{{ rid.text }}</span>
             </div>
-            <p class="mt-0.5 text-[12px] text-muted">When on, the tag shows a new made-up serial number at every tap, so nobody can follow it around.</p>
-            <p v-if="configFacts.randomIdPending" class="mt-1 text-[11.5px] text-warn">Turned on from here. It shows from the next time the tag is placed on the reader.</p>
+            <p v-if="configFacts.randomIdPending" class="mt-1 text-[11.5px] text-warn">Active from the next tap</p>
           </div>
         </li>
         <li class="setting">
@@ -138,27 +137,25 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <p class="flex-1 text-[13px] font-semibold">
-                <Explain title="LRP mode" text="Leakage Resilient Primitive: another way for the chip to encrypt, harder to attack by measuring the chip. Most apps, this one included, only work with the usual AES mode.">LRP mode</Explain>
+                <Explain title="LRP mode" text="Leakage Resilient Primitive crypto. Not supported by this app.">LRP mode</Explain>
               </p>
               <span class="pill" :class="lrp.tone">{{ lrp.text }}</span>
             </div>
-            <p class="mt-0.5 text-[12px] text-muted">When on, the chip encrypts in a different way, and this app can no longer unlock any of its keys.</p>
-            <p v-if="lrp.tone === 'unknown' && present" class="mt-1 text-[11.5px] text-subtle">The tag does not say. It shows as Off once any key is unlocked.</p>
+            <p v-if="lrp.tone === 'unknown' && present" class="mt-1 text-[11.5px] text-subtle">Known after any unlock</p>
           </div>
         </li>
         <li class="setting">
           <span class="ic"><ShieldAlert :size="15" /></span>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <p class="flex-1 text-[13px] font-semibold"><Explain term="wrong try">Failed-try counter</Explain></p>
+              <p class="flex-1 text-[13px] font-semibold">Failed-try counter</p>
               <span class="pill" :class="ctr.tone">{{ ctr.text }}</span>
             </div>
-            <p class="mt-0.5 text-[12px] text-muted">The tag counts wrong keys and, past a limit, blocks them; a blocked master key can never be unblocked.</p>
             <p v-if="configFacts.failedCtr?.enabled" class="mt-1 text-[11.5px] text-subtle">
-              Set from here: blocks after {{ configFacts.failedCtr.limit }} wrong tries, each right key takes {{ configFacts.failedCtr.decrement }} off.
+              Set here: limit {{ configFacts.failedCtr.limit }}, decrement {{ configFacts.failedCtr.decrement }}
             </p>
             <p v-else-if="!configFacts.failedCtr && present" class="mt-1 text-[11.5px] text-subtle">
-              The tag never tells. From the factory: on, limit {{ FAILED_CTR_FACTORY.limit }}, each right key takes {{ FAILED_CTR_FACTORY.decrement }} off.
+              Factory: limit {{ FAILED_CTR_FACTORY.limit }}, decrement {{ FAILED_CTR_FACTORY.decrement }}
             </p>
           </div>
         </li>
@@ -167,20 +164,11 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
 
     <Section title="Danger zone">
       <div class="danger">
-        <p class="flex gap-2 text-[12.5px]">
-          <TriangleAlert :size="15" class="mt-0.5 shrink-0 text-danger" />
-          <span>
-            <span class="font-semibold text-danger">Every change here needs the master key.</span>
-            <span class="text-muted"> Random ID and LRP mode can never be turned off again.</span>
-          </span>
-        </p>
-        <p v-if="configFacts.lrp.state === 'on'" class="mt-2 text-[12px] text-warn">
-          LRP mode is on, so this app can no longer unlock the master key to change anything here.
-        </p>
-        <div class="mt-3 space-y-2">
+        <p v-if="configFacts.lrp.state === 'on'" class="mb-3 text-[12px] text-warn">LRP on: this app cannot unlock keys.</p>
+        <div class="space-y-2">
           <ActionButton
             label="Turn on Random ID"
-            description="Hide the serial number for good."
+            description="Irreversible"
             :icon="Fingerprint"
             :needs="0"
             danger
@@ -190,7 +178,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           />
           <ActionButton
             label="Turn on LRP mode"
-            description="Switch the encryption for good. This app stops working with the tag."
+            description="Irreversible. Unsupported by this app."
             :icon="Binary"
             :needs="0"
             danger
@@ -198,8 +186,8 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
             @click="lrpError = null; lrpOpen = true"
           />
           <ActionButton
-            label="Set the failed-try limit"
-            description="How many wrong keys the tag accepts before it blocks them. Can be changed again."
+            label="Set failed-try limit"
+            description="Reversible"
             :icon="SlidersHorizontal"
             :needs="0"
             danger
@@ -209,26 +197,23 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
 
         <form v-if="ctrForm && masterUnlocked" class="ctr-form" @submit.prevent="askCtr">
           <label class="flex items-center gap-2 text-[12.5px] font-medium">
-            <input v-model="ctrEnabled" type="checkbox" class="checkbox" /> Count wrong tries
+            <input v-model="ctrEnabled" type="checkbox" class="checkbox" /> Enabled
           </label>
           <div class="grid grid-cols-2 gap-2.5">
             <div>
-              <label class="label" for="ctr-limit">Block after</label>
+              <label class="label" for="ctr-limit">Limit</label>
               <input id="ctr-limit" v-model.number="ctrLimit" type="number" min="1" max="65535" class="input mono" :disabled="!ctrEnabled" />
-              <p class="help">wrong tries</p>
             </div>
             <div>
-              <label class="label" for="ctr-decr">Each right key takes off</label>
+              <label class="label" for="ctr-decr">Decrement per success</label>
               <input id="ctr-decr" v-model.number="ctrDecr" type="number" min="0" max="65535" class="input mono" :disabled="!ctrEnabled" />
-              <p class="help">from the count</p>
             </div>
           </div>
           <p v-if="ctrInvalid" class="field-error">{{ ctrInvalid }}</p>
           <p v-else-if="ctrRisky" class="text-[12px] text-danger">
-            {{ ctrDecr === 0 ? 'With 0, wrong tries add up for the whole life of the tag.' : 'A limit under 10 can block the master key after a few typos.' }}
-            A blocked master key can never be unblocked.
+            {{ ctrDecr === 0 ? 'Decrement 0: failures never expire.' : 'Limit under 10.' }} A blocked Key 0 is permanent.
           </p>
-          <p v-else-if="!ctrEnabled" class="help mt-0">Off: the tag never blocks a key, however many wrong tries.</p>
+          <p v-else-if="!ctrEnabled" class="help mt-0">Off: keys are never blocked.</p>
           <div class="flex items-center gap-2">
             <button type="button" class="btn btn-ghost btn-sm" @click="factoryValues">Factory values</button>
             <div class="flex-1" />
@@ -241,64 +226,53 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
 
     <ConfirmDialog
       :open="ridOpen"
-      title="Turn on Random ID forever?"
-      confirm-label="Turn on Random ID forever"
+      title="Turn on Random ID"
+      confirm-label="Turn on Random ID"
       :phrase="CONFIRM.randomId"
       irreversible
       :busy="ridBusy"
       @close="ridOpen = false"
       @confirm="confirmRandomId"
     >
-      <p>From the next tap, the tag shows a new made-up serial number every time.</p>
-      <ul class="mt-3 list-disc space-y-1 pl-5 text-muted">
-        <li>
-          The real serial number<template v-if="summary.uid"> <span class="mono text-fg">{{ summary.uid }}</span></template> can then be read only with a key.
-        </li>
-        <li>Checking that the chip is genuine will need a key too.</li>
-        <li>Systems that recognise tags by their serial number will stop recognising this one.</li>
-        <li>Secure links keep working.</li>
+      <ul class="list-disc space-y-1 pl-5 text-muted">
+        <li>Real UID<template v-if="summary.uid"> <span class="mono text-fg">{{ summary.uid }}</span></template>: key only</li>
+        <li>Originality check: key only</li>
+        <li>UID-based systems stop recognising it</li>
+        <li>Secure links keep working</li>
       </ul>
       <p v-if="ridError" class="mt-3 text-danger">{{ ridError }}</p>
     </ConfirmDialog>
 
     <ConfirmDialog
       :open="lrpOpen"
-      title="Turn on LRP mode forever?"
-      confirm-label="Turn on LRP forever"
+      title="Turn on LRP mode"
+      confirm-label="Turn on LRP"
       :phrase="CONFIRM.lrp"
       irreversible
       :busy="lrpBusy"
       @close="lrpOpen = false"
       @confirm="confirmLrp"
     >
-      <p>The chip switches for good to a different kind of encryption (LRP).</p>
-      <ul class="mt-3 list-disc space-y-1 pl-5 text-muted">
-        <li>This app can never unlock any key on this tag again, so you cannot change its link, files or keys from here.</li>
-        <li>Secure links are then made in a different way: websites that check them today will refuse them.</li>
-        <li>Phones can still read the link.</li>
+      <ul class="list-disc space-y-1 pl-5 text-muted">
+        <li>This app can no longer unlock any key</li>
+        <li>Secure links change format: current verifiers refuse them</li>
+        <li>Phones still read the link</li>
       </ul>
       <p v-if="lrpError" class="mt-3 text-danger">{{ lrpError }}</p>
     </ConfirmDialog>
 
     <ConfirmDialog
       :open="ctrOpen"
-      title="Set the failed-try counter?"
-      :confirm-label="ctrRisky ? 'Set it anyway' : 'Set it'"
+      title="Set failed-try counter"
+      :confirm-label="ctrRisky ? 'Set anyway' : 'Set'"
       :phrase="ctrRisky ? CONFIRM.keyLockout : null"
       :busy="ctrBusy"
       @close="ctrOpen = false"
       @confirm="confirmCtr"
     >
-      <p v-if="ctrEnabled">
-        The tag will block a key after <span class="font-semibold">{{ ctrLimit }}</span> wrong tries. Each time a key is accepted,
-        <span class="font-semibold">{{ ctrDecr }}</span> is taken off the count.
-      </p>
-      <p v-else>The tag will stop counting wrong tries and never block a key.</p>
-      <p class="mt-2 text-muted">You can change this again later, with the master key.</p>
-      <p v-if="ctrRisky" class="mt-3 font-medium text-danger">
-        With these values a few wrong tries with the master key (a typo, an old saved key) can block it for good. Without the master key, no key, file
-        rule or setting can ever be changed again.
-      </p>
+      <p v-if="ctrEnabled">Limit <span class="font-semibold">{{ ctrLimit }}</span>, decrement <span class="font-semibold">{{ ctrDecr }}</span>.</p>
+      <p v-else>Counter off.</p>
+      <p v-if="ctrRisky" class="mt-3 font-medium text-danger">A blocked Key 0 is permanent: nothing can be changed again.</p>
       <p v-if="ctrError" class="mt-3 text-danger">{{ ctrError }}</p>
     </ConfirmDialog>
   </div>

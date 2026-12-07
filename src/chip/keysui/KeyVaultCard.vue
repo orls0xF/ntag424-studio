@@ -33,31 +33,27 @@ function day(iso: string): string {
 
 <template>
   <div class="vault-card" :style="{ '--kc': keyColor(keyNo), '--ki': keyInk(keyNo) }">
-    <p v-if="!present" class="text-[12.5px] text-muted">Place a tag on the reader to see whether its {{ keyShort(keyNo) }} is saved.</p>
+    <p v-if="!present" class="text-[12.5px] text-muted">No tag</p>
 
     <p v-else-if="!tagUid" class="text-[12.5px] text-warn">
-      This tag hides its serial number (<Explain term="random UID">random ID</Explain>), so the app cannot tell which saved keys belong to it. Look it up in Your keys by its name.
+      <Explain term="random UID">Random ID</Explain>: cannot match saved keys. Look it up by name.
     </p>
 
     <template v-else-if="!unlocked">
-      <VaultUnlock :reason="`Unlock Your keys to see whether ${keyShort(keyNo)} of this tag is saved there.`" boxed />
+      <VaultUnlock boxed />
     </template>
 
     <template v-else-if="!rec">
       <p class="text-[12.5px]">
-        <span class="font-semibold">Not saved.</span>
-        <span class="text-muted">
-          <template v-if="state === 'factory'"> The tag still has the factory key here, so there is nothing secret to save.</template>
-          <template v-else-if="state === 'custom'"> The tag has its own key here, but Your keys has no copy of it. Keep it somewhere safe, or replace it so the new one is saved.</template>
-          <template v-else> Your keys has no key for this slot of this tag.</template>
-        </span>
+        <span class="font-semibold">Not saved</span>
+        <span v-if="state === 'custom'" class="text-warn"> · own key on tag, no copy here</span>
       </p>
     </template>
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
-        <span class="status" :class="rec.status">{{ rec.status === 'active' ? 'Saved' : 'Waiting (pending)' }}</span>
-        <span class="text-muted">version {{ rec.version }} · since {{ day(rec.createdAt) }}</span>
+        <span class="status" :class="rec.status">{{ rec.status === 'active' ? 'Saved' : 'Pending' }}</span>
+        <span class="text-muted">v{{ rec.version }} · {{ day(rec.createdAt) }}</span>
       </div>
       <p v-if="rec.note" class="mt-1 text-[12px] text-subtle">“{{ rec.note }}”</p>
 
@@ -82,21 +78,20 @@ function day(iso: string): string {
           <Copy :size="13" />
         </button>
       </div>
-      <p class="mt-1.5 text-[11.5px] text-subtle">Hidden by default. Revealed keys hide again after {{ REVEAL_SECONDS }} seconds. Anyone who sees it can use it.</p>
 
       <p v-if="rec.status === 'pending'" class="note warn">
         <TriangleAlert :size="13" class="shrink-0" />
-        <span>This key was saved before a replacement that was not confirmed. If unlocking with Your keys works, the tag has it.</span>
+        <span>Replacement not confirmed. Try unlocking with it.</span>
       </p>
       <p v-else-if="saved.newerPending" class="note warn">
         <TriangleAlert :size="13" class="shrink-0" />
-        <span>A newer key for this slot is waiting (pending, {{ day(saved.newerPending.createdAt) }}): a replacement may have been cut short. Open Your keys to sort it out.</span>
+        <span>Newer pending key ({{ day(saved.newerPending.createdAt) }}): replacement may be incomplete.</span>
       </p>
       <p v-if="versionMismatch" class="note warn">
         <TriangleAlert :size="13" class="shrink-0" />
-        <span>The tag says version {{ tagVersion }}, the saved key is version {{ rec.version }}: they may not be the same key.</span>
+        <span>Version mismatch: tag v{{ tagVersion }}, saved v{{ rec.version }}.</span>
       </p>
-      <p v-if="saved.retired" class="mt-1.5 text-[11.5px] text-subtle">{{ saved.retired }} older {{ saved.retired === 1 ? 'key is' : 'keys are' }} kept as history.</p>
+      <p v-if="saved.retired" class="mt-1.5 text-[11.5px] text-subtle">{{ saved.retired }} older in history</p>
     </template>
 
     <button v-if="present && (!tagUid || unlocked)" type="button" class="btn btn-ghost btn-sm mt-2 -ml-2" @click="openVault()"><Vault :size="13" /> Open Your keys</button>

@@ -38,8 +38,8 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
   if (link && (link.access.write === FREE || link.access.readWrite === FREE)) {
     out.push({
       id: 'link-open',
-      text: 'Anyone can rewrite your link: any phone with an NFC app could replace it.',
-      fix: { label: 'Set up a secure link', task: 'secure-link' },
+      text: 'Link is writable by anyone',
+      fix: { label: 'Restrict', task: 'secure-link' },
       part: 'file:2',
     });
   }
@@ -48,7 +48,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
     if (fs?.access.change === FREE) {
       out.push({
         id: `rules-open-${n}`,
-        text: `Anyone can change the rules of ${FILE_META[n].title}, or even lock it forever.`,
+        text: `${FILE_META[n].title}: rules changeable by anyone`,
         fix: null,
         part: `file:${n}`,
       });
@@ -57,8 +57,8 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
   if (keyStates.value[0] === 'factory') {
     out.push({
       id: 'factory-keys',
-      text: 'The tag still has its factory master key: anyone with a reader could change it.',
-      fix: { label: 'Protect with new keys', task: 'protect-keys' },
+      text: 'Factory master key',
+      fix: { label: 'Replace keys', task: 'protect-keys' },
       part: 'key:0',
     });
   }

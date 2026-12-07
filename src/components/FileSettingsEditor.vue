@@ -61,11 +61,10 @@ function setOffset(key: (typeof SDM_OFFSET_FIELDS)[number][0], v: string) {
       </div>
     </div>
     <p v-if="model.access.change === NEVER" class="banner banner-danger py-2 text-xs">
-      Change = Never locks these settings forever. Applying requires typing the LOCK FOREVER phrase.
+      Change = Never: irreversible. Requires LOCK FOREVER.
     </p>
     <p v-else-if="model.access.change === FREE" class="banner banner-danger py-2 text-xs">
-      Change = Free lets anyone with a phone change these settings without a key, including disabling SDM or locking them forever.
-      Applying requires typing the FREE CHANGE phrase.
+      Change = Free: anyone can change or lock these settings. Requires FREE CHANGE.
     </p>
 
     <label v-if="fileNo === 2" class="flex cursor-pointer items-center gap-2">

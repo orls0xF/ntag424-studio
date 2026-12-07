@@ -45,12 +45,12 @@ export const MODALS: Record<ModalId, ModalDef> = {
     component: FilePanel,
     frame: 'tool',
     title: (p) => `File ${String(p.fileNo ?? '')} · expert tools`,
-    subtitle: 'The raw settings and bytes of this file, with editors for its content and its rules.',
+    subtitle: 'Raw settings and bytes',
   },
   'sun-builder': {
     component: SunView,
     frame: 'tool',
     title: () => 'Secure link builder',
-    subtitle: 'Build your own secure link layout, or check a link from a tap.',
+    subtitle: 'SUN layout and verifier',
   },
 };

@@ -84,7 +84,7 @@ async function change(fn: () => Promise<void>): Promise<ConfigResult> {
   } catch (e) {
     const message = plainError(e);
     // Also as a toast: the inline message is lost if the inspector is closed meanwhile.
-    toast('error', 'The chip settings were not changed', message);
+    toast('error', 'Chip settings unchanged', message);
     return { ok: false, message };
   }
 }

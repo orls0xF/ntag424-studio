@@ -44,8 +44,8 @@ watch(
 
 const passwordProblem = computed(() => {
   if (mode.value === 'unlock') return null;
-  if (password.value.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
-  if (password.value !== password2.value) return 'The two passwords are not the same.';
+  if (password.value.length < MIN_PASSWORD) return `At least ${MIN_PASSWORD} characters`;
+  if (password.value !== password2.value) return 'Passwords differ';
   return null;
 });
 
@@ -58,7 +58,7 @@ const canSubmit = computed(() => {
 const actionLabel = computed(() => {
   if (unlocked.value) return 'Continue';
   if (mode.value === 'unlock') return 'Unlock';
-  return path.value ? 'Create the file' : 'Choose where to save it…';
+  return path.value ? 'Create file' : 'Choose location…';
 });
 
 async function chooseNew() {
@@ -81,8 +81,8 @@ async function chooseExisting() {
 
 function vaultError(e: unknown): string {
   const err = toAppError(e);
-  if (err.code === 'vault' && /exists/i.test(err.message)) return 'A file already exists there. Choose another name, or open that file instead.';
-  if (err.code === 'io' && /not found/i.test(err.message)) return 'The file was not found. Choose it again.';
+  if (err.code === 'vault' && /exists/i.test(err.message)) return 'File already exists';
+  if (err.code === 'io' && /not found/i.test(err.message)) return 'File not found';
   return plainError(err);
 }
 
@@ -122,14 +122,14 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
     <div v-if="unlocked" class="banner banner-ok">
       <LockOpen :size="18" class="mt-0.5 shrink-0 text-ok" />
       <div class="min-w-0">
-        <p class="font-semibold">Your keys file is unlocked</p>
-        <p class="text-muted">The new keys will be saved in <span class="mono break-all text-fg">{{ app.vault?.path }}</span>.</p>
+        <p class="font-semibold">Unlocked</p>
+        <p class="text-muted"><span class="mono break-all text-fg">{{ app.vault?.path }}</span></p>
       </div>
     </div>
 
     <!-- Unlock an existing file -->
     <form v-else-if="mode === 'unlock'" class="space-y-3" @submit.prevent>
-      <p><Explain term="vault">Your keys file</Explain> is locked. Enter its password to unlock it.</p>
+      <p><Explain term="vault">Your keys</Explain>: locked</p>
       <dl class="dl">
         <dt>File</dt>
         <dd class="mono break-all">{{ path }}</dd>
@@ -138,24 +138,21 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
         <label class="label" for="vg-pw">Password</label>
         <input id="vg-pw" v-model="password" type="password" class="input" autocomplete="off" autofocus :disabled="busy" />
       </div>
-      <p v-if="isDemo && path.endsWith('/ntag424.vault')" class="text-xs text-violet">Demo mode: the password is <span class="mono font-semibold">demo-password</span>.</p>
+      <p v-if="isDemo && path.endsWith('/ntag424.vault')" class="text-xs text-violet">Demo password: <span class="mono font-semibold">demo-password</span></p>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseExisting"><FolderOpen :size="13" /> Use another file…</button>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseNew"><FilePlus :size="13" /> Create a new file instead…</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseExisting"><FolderOpen :size="13" /> Other file…</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseNew"><FilePlus :size="13" /> New file…</button>
       </div>
     </form>
 
     <!-- Create a new file -->
     <form v-else class="space-y-3" @submit.prevent>
-      <p>
-        {{ app.vault?.exists ? 'Create a new' : 'You do not have a' }} <Explain term="vault">keys file</Explain>{{ app.vault?.exists ? '.' : ' yet. Create one now.' }}
-        It is an encrypted file on this computer, locked with a password you choose.
-      </p>
+      <p>New <Explain term="vault">keys file</Explain></p>
       <dl class="dl">
         <dt>File</dt>
         <dd>
           <span v-if="path" class="mono break-all">{{ path }}</span>
-          <span v-else class="text-muted">Not chosen yet</span>
+          <span v-else class="text-muted">Not chosen</span>
           <button type="button" class="btn btn-sm ml-2" :disabled="busy" @click="chooseNew">{{ path ? 'Change…' : 'Choose…' }}</button>
         </dd>
       </dl>
@@ -165,20 +162,17 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
           <input id="vg-new" v-model="password" type="password" class="input" autocomplete="new-password" :disabled="busy" />
         </div>
         <div>
-          <label class="label" for="vg-new2">Repeat the password</label>
+          <label class="label" for="vg-new2">Repeat password</label>
           <input id="vg-new2" v-model="password2" type="password" class="input" autocomplete="new-password" :disabled="busy" />
         </div>
       </div>
-      <p class="help">At least {{ MIN_PASSWORD }} characters. Nobody can recover a forgotten password, so keep it somewhere safe.</p>
+      <p class="help">Min. {{ MIN_PASSWORD }} characters. Not recoverable.</p>
       <p v-if="password && passwordProblem" class="field-error">{{ passwordProblem }}</p>
-      <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseExisting"><FolderOpen :size="13" /> I already have a keys file…</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseExisting"><FolderOpen :size="13" /> Open existing file…</button>
     </form>
 
     <p v-if="error" class="field-error" role="alert">{{ error }}</p>
 
-    <RiskNotice variant="warning" title="Back up this file">
-      It will be the only place where the new keys are kept. If it is lost, or you forget its password, nobody can change this tag’s keys
-      again. You can make a backup at the end.
-    </RiskNotice>
+    <RiskNotice variant="warning" title="Only copy of the new keys">Back it up at the end.</RiskNotice>
   </div>
 </template>

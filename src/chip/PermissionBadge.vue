@@ -27,12 +27,12 @@ const granted = computed(() => isKeyNo(props.cond) && props.cond === activeKey.v
 const warn = computed(() => writeIsOpen(props.fileNo, props.right, props.cond));
 const who = computed(() => (props.cond === null ? '…' : accessLabel(props.cond)));
 const title = computed(() => {
-  const what = props.right === 'readWrite' ? 'Both (read & write): one key that can do both, it also counts for Read and Write' : RIGHT_LABELS[props.right].long;
+  const what = props.right === 'readWrite' ? 'Read & write' : RIGHT_LABELS[props.right].short;
   if (props.cond === null) return `${what}: not read yet`;
-  if (props.cond === FREE) return `${what}: anyone, no key needed${warn.value ? '. Anyone with a phone could do this.' : ''}`;
-  if (props.cond === NEVER) return `${what}: nobody, ever`;
-  if (granted.value) return `${what}: ${accessLabel(props.cond)}, unlocked now`;
-  return `${what}: needs ${accessLabel(props.cond)}`;
+  if (props.cond === FREE) return `${what}: anyone`;
+  if (props.cond === NEVER) return `${what}: never`;
+  if (granted.value) return `${what}: ${accessLabel(props.cond)} (unlocked)`;
+  return `${what}: ${accessLabel(props.cond)}`;
 });
 </script>
 

@@ -43,7 +43,7 @@ const readerLabel = computed(() => {
 });
 
 async function lockVault() {
-  await run(() => api.vaultLock(), { success: 'Your keys are locked', noSessionSync: true });
+  await run(() => api.vaultLock(), { success: 'Keys locked', noSessionSync: true });
   await refreshVault();
 }
 
@@ -70,7 +70,7 @@ async function loadDemoPreset() {
 async function phoneTap() {
   const m = await loadMock();
   const url = await m.demoControls.tap();
-  if (url) toast('info', 'A phone tapped the tag and opened', url);
+  if (url) toast('info', 'Phone tap opened', url);
   // A phone read the link: the tap counter moved on. Read the counter (this does not count as a tap).
   // The link shown on the chip stays the one this app read last.
   void readTapCounter();
@@ -97,7 +97,7 @@ async function phoneTap() {
           <span class="section-label">Readers</span>
           <button class="btn btn-ghost btn-sm" @click="refreshReader"><RefreshCw :size="13" /> Refresh</button>
         </div>
-        <p v-if="!app.reader?.readers.length" class="px-2 pb-2 text-muted">No reader found. Plug one in and refresh.</p>
+        <p v-if="!app.reader?.readers.length" class="px-2 pb-2 text-muted">No reader found.</p>
         <div v-for="r in app.reader?.readers ?? []" :key="r.name" class="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-surface-2">
           <span class="size-2 shrink-0 rounded-full" :class="r.name === app.reader?.connected ? 'bg-ok' : 'bg-line-strong'" />
           <div class="min-w-0 flex-1">
@@ -113,7 +113,7 @@ async function phoneTap() {
     <!-- Tag -->
     <div class="pill is-static shrink-0">
       <span class="dot" :class="cardReady ? 'bg-ok' : 'bg-subtle'" />
-      {{ !app.reader?.connected ? 'No tag' : cardReady ? (summary.loading ? 'Reading the tag…' : 'Tag on the reader') : 'No tag on the reader' }}
+      {{ !app.reader?.connected ? 'No tag' : cardReady ? (summary.loading ? 'Reading…' : 'Tag present') : 'No tag' }}
     </div>
 
     <!-- Unlocked key -->
@@ -134,21 +134,21 @@ async function phoneTap() {
       :title="safetyIssues.map((i) => i.text).join('\n')"
       @click="select(null)"
     >
-      <TriangleAlert :size="13" /> {{ safetyIssues.length }} <span class="hidden min-[1600px]:inline">{{ safetyIssues.length === 1 ? 'thing' : 'things' }}</span> to fix
+      <TriangleAlert :size="13" /> {{ safetyIssues.length }} to fix
     </button>
 
     <div class="min-w-2 flex-1" />
 
-    <div v-if="isDemo" class="demo min-w-0 shrink overflow-hidden" title="Not running inside the desktop app: commands go to a simulated tag">
+    <div v-if="isDemo" class="demo min-w-0 shrink overflow-hidden" title="Browser demo: simulated tag">
       <span class="hidden text-[11px] font-semibold min-[1600px]:inline">Demo · start from</span>
-      <select v-model="demoPreset" class="select h-7 w-[132px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo: start from a tag in this state" title="Start again from a simulated tag in this state" :disabled="!app.reader?.connected" @change="loadDemoPreset">
+      <select v-model="demoPreset" class="select h-7 w-[132px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo: start from a tag in this state" title="Reset the simulated tag" :disabled="!app.reader?.connected" @change="loadDemoPreset">
         <option v-for="p in demoPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
-      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate a phone reading the tag" aria-label="Tap with a phone" @click="phoneTap"><Smartphone :size="13" /><span class="hidden min-[1600px]:inline">Tap</span></button>
+      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate a phone tap" aria-label="Tap with a phone" @click="phoneTap"><Smartphone :size="13" /><span class="hidden min-[1600px]:inline">Tap</span></button>
       <button
         class="btn btn-ghost btn-sm text-violet"
         :disabled="!app.reader?.connected"
-        :title="app.reader?.cardPresent ? 'Remove the tag from the reader' : 'Place the tag on the reader'"
+        :title="app.reader?.cardPresent ? 'Remove tag' : 'Place tag'"
         :aria-label="app.reader?.cardPresent ? 'Remove tag' : 'Place tag'"
         @click="toggleDemoCard"
       >

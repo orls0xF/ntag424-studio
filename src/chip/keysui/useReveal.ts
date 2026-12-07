@@ -57,8 +57,8 @@ export function useReveal() {
   async function copy(uid: string, rec: VaultKeyMeta): Promise<void> {
     const hex = await run(() => api.vaultRevealKey(uid, rec.keyNo, rec.id), { context: 'Copy key', noSessionSync: true });
     if (!hex) return;
-    if (await copyText(hex)) toast('ok', `${rec.keyNo === 0 ? 'Master key' : `Key ${rec.keyNo}`} copied`, 'The clipboard now holds key material: clear it when done.');
-    else toast('error', 'Copy failed', 'The clipboard is not available.');
+    if (await copyText(hex)) toast('ok', `Key ${rec.keyNo} copied`, 'Clear the clipboard when done.');
+    else toast('error', 'Copy failed', 'Clipboard unavailable.');
   }
 
   watch(

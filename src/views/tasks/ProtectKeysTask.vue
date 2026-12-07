@@ -37,11 +37,11 @@ const linkKeys = computed(() => {
 const { state: rs, finished, touched, prepare, resume } = useKeyReplacement();
 
 const STEPS: WizardStep[] = [
-  { id: 'why', title: 'Why do this' },
-  { id: 'vault', title: 'Your keys file', description: 'The new keys are saved here first, so they can never be lost.' },
-  { id: 'check', title: 'Check the tag', description: 'The app checks which keys the tag has now. Nothing on the tag changes.' },
-  { id: 'review', title: 'Review', description: 'These five keys will be replaced with new secret keys.' },
-  { id: 'run', title: 'Replace the keys', description: 'Keep the tag still on the reader until all five keys are done.' },
+  { id: 'why', title: 'Overview' },
+  { id: 'vault', title: 'Your keys', description: 'New keys are saved here first.' },
+  { id: 'check', title: 'Check' },
+  { id: 'review', title: 'Review' },
+  { id: 'run', title: 'Replace' },
 ];
 const step = ref(0);
 const stepId = computed(() => STEPS[step.value].id);
@@ -160,10 +160,10 @@ const understood = ref(false);
 type DemoFailure = 'none' | 'key3-before' | 'key3-after' | 'master-after';
 const demoFailure = ref<DemoFailure>('none');
 const DEMO_FAILURES: { id: DemoFailure; label: string }[] = [
-  { id: 'none', label: 'Everything goes well' },
-  { id: 'key3-before', label: 'Lift the tag just before Key 3 is written' },
-  { id: 'key3-after', label: 'Lift the tag right after Key 3 is written' },
-  { id: 'master-after', label: 'Lift the tag right after the master key is written' },
+  { id: 'none', label: 'No failure' },
+  { id: 'key3-before', label: 'Remove tag before Key 3' },
+  { id: 'key3-after', label: 'Remove tag after Key 3' },
+  { id: 'master-after', label: 'Remove tag after Key 0' },
 ];
 
 async function armDemoFailure() {
@@ -234,11 +234,11 @@ const continueLabel = computed(() => {
     case 'vault':
       return gate.value?.actionLabel ?? 'Continue';
     case 'check':
-      if (check.result === 'none') return 'Check the tag';
-      if (check.result === 'custom') return refused.value.length ? 'Try the other saved key' : 'Use my saved keys';
+      if (check.result === 'none') return 'Check';
+      if (check.result === 'custom') return refused.value.length ? 'Try other saved key' : 'Use saved keys';
       return 'Continue';
     case 'review':
-      return 'Replace the 5 keys';
+      return 'Replace 5 keys';
     case 'run':
       return rs.running ? 'Working…' : 'Try again';
     default:
@@ -294,7 +294,7 @@ function onBack(from: number) {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Replace the factory keys with new secret keys, saved first in Your keys file." :refresh-on-back="touched">
+  <TaskPage :title="task.title" subtitle="Five random keys, saved first" :refresh-on-back="touched">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -314,11 +314,9 @@ function onBack(from: number) {
           <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <KeyRound :size="22" />
           </div>
-          <ul class="max-w-2xl space-y-2 text-[14px] leading-6">
-            <li>Every new tag comes with the same <Explain term="factory keys">factory keys</Explain>, and anyone can look them up.</li>
-            <li>New secret <Explain term="keys">keys</Explain> make the tag yours: only you can change its protected settings.</li>
-            <li>Each new key is saved in <Explain term="vault">Your keys file</Explain> before it is written to the tag, so it cannot be lost.</li>
-          </ul>
+          <p class="max-w-2xl text-[14px] leading-6">
+            Replaces the <Explain term="factory keys">factory keys</Explain> with random keys. Each is saved in <Explain term="vault">Your keys</Explain> before it is written.
+          </p>
         </div>
       </template>
 
@@ -332,59 +330,37 @@ function onBack(from: number) {
         <div class="space-y-4">
           <div v-if="!cardReady" class="banner banner-info">
             <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-            <p>Place the tag on the reader to continue.</p>
+            <p>Place the tag on the reader.</p>
           </div>
 
           <template v-else-if="check.result === 'none'">
-            <p>
-              It tries the <Explain term="master key">master key</Explain> that every new tag comes with. If the tag accepts it, the tag still has its
-              factory keys.
-            </p>
-            <p v-if="summary.keys === 'custom'" class="text-muted">
-              This tag is already known to have its own keys, so the app will not try the factory key again.
-            </p>
-            <p v-else class="text-xs text-subtle">If the tag already has its own keys, this counts as one <Explain term="wrong try">wrong try</Explain>.</p>
+            <p v-if="summary.keys === 'custom'">Own keys known: factory key not tried.</p>
+            <p v-else>Tries the factory <Explain term="master key">master key</Explain> once.</p>
           </template>
 
           <div v-else-if="check.result === 'factory'" class="banner banner-info">
             <Info :size="18" class="mt-0.5 shrink-0 text-info" />
             <div>
-              <p class="font-semibold">The tag still has its factory keys</p>
-              <p class="text-muted">Anyone could use them to take control of it. Continue to replace them.</p>
+              <p class="font-semibold">Factory keys</p>
             </div>
           </div>
 
           <template v-else-if="check.result === 'custom'">
-            <RiskNotice variant="warning" title="This tag already has its own keys">
-              Someone, maybe you, already replaced its factory keys.
-            </RiskNotice>
-            <p v-if="!check.uid">
-              This tag hides its <Explain term="random UID">serial number</Explain>, so the app cannot find its saved keys here. Replace the keys one by one instead:
-              click a key on the chip, then Replace this key.
-            </p>
-            <p v-else-if="refused.length">
-              The tag refused the newest master key saved for it. Your keys file has one more saved master key for this tag. Trying it counts as
-              one more <Explain term="wrong try">wrong try</Explain>.
-            </p>
-            <p v-else-if="savedMaster">
-              Your keys file has keys for this tag. The app can use them to replace the keys with new ones. It first checks that your saved
-              <Explain term="master key">master key</Explain> works on the tag.
-            </p>
-            <p v-else>Your keys file has no keys for this tag, so they cannot be replaced here. You can stop now: nothing was changed.</p>
+            <RiskNotice variant="warning" title="Already has own keys" />
+            <p v-if="!check.uid"><Explain term="random UID">Random ID</Explain>: saved keys not found. Replace keys one by one from the key ring.</p>
+            <p v-else-if="refused.length">Newest saved Key 0 refused. One older saved Key 0 left.</p>
+            <p v-else-if="savedMaster">Saved keys found. Saved <Explain term="master key">Key 0</Explain> is tried first.</p>
+            <p v-else>No saved keys for this tag. Nothing changed.</p>
           </template>
 
           <div v-else-if="check.result === 'saved-ok'" class="banner banner-ok">
             <CircleCheck :size="18" class="mt-0.5 shrink-0 text-ok" />
             <div>
-              <p class="font-semibold">Your saved master key works on this tag</p>
-              <p class="text-muted">Continue to replace the keys with new ones.</p>
+              <p class="font-semibold">Saved Key 0 accepted</p>
             </div>
           </div>
 
-          <RiskNotice v-else-if="check.result === 'saved-wrong'" variant="warning" title="Your saved master key does not match this tag">
-            The tag refused it, so its keys cannot be replaced here. Nothing was changed. If you have the right key somewhere else, add it in “Your
-            keys” and start again.
-          </RiskNotice>
+          <RiskNotice v-else-if="check.result === 'saved-wrong'" variant="warning" title="Saved Key 0 refused">Nothing changed.</RiskNotice>
         </div>
       </template>
 
@@ -392,30 +368,26 @@ function onBack(from: number) {
       <template #review>
         <div class="space-y-4">
           <template v-if="!vaultUnlocked">
-            <p class="font-medium">The keys can only be replaced while Your keys file is unlocked.</p>
+            <p class="font-medium">Unlock Your keys</p>
             <VaultGate ref="gate" />
           </template>
           <template v-else>
             <KeyList :rows="rs.rows" mode="review" />
-            <p class="text-muted">
-              The master key is changed last, because it is needed to change the others. This takes a few seconds: keep the tag still on the reader
-              until all five are done.
-            </p>
-            <RiskNotice variant="warning" title="Keep Your keys file safe">
-              After this, the tag only accepts the new keys, and they exist only in <span class="mono break-all">{{ app.vault?.path }}</span>. If
-              that file is lost, or you forget its password, nobody can ever change this tag’s keys or protected settings again.
+            <p class="text-muted">Key 0 last. Keep the tag still.</p>
+            <RiskNotice variant="warning" title="Only copy of the new keys">
+              <span class="mono break-all">{{ app.vault?.path }}</span>. Lose it or its password: keys can never change again.
             </RiskNotice>
             <label class="flex items-center gap-2">
               <input v-model="understood" type="checkbox" class="checkbox" />
-              I understand. I will keep my keys file and its password safe.
+              I will keep the keys file and password safe
             </label>
             <div v-if="!cardReady" class="banner banner-info">
               <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-              <p>Place the tag on the reader to continue.</p>
+              <p>Place the tag on the reader.</p>
             </div>
             <div v-if="isDemo" class="rounded-lg border border-violet/30 bg-violet-soft px-3 py-2 text-xs text-violet">
               <label class="flex flex-wrap items-center gap-2">
-                <span class="font-medium">Demo: simulate a problem</span>
+                <span class="font-medium">Demo failure</span>
                 <select v-model="demoFailure" class="select h-7 w-auto border-violet/30 bg-transparent text-xs text-violet">
                   <option v-for="f in DEMO_FAILURES" :key="f.id" :value="f.id">{{ f.label }}</option>
                 </select>
@@ -434,25 +406,24 @@ function onBack(from: number) {
             <p class="font-semibold">Stopped at {{ keyLabel(rs.failure.keyNo) }}</p>
             <p>
               {{ rs.failure.message }}
-              <template v-if="rs.failure.tagGone">{{ cardReady ? 'It is back on the reader now.' : 'Put it back on the reader.' }}</template>
+              <template v-if="rs.failure.tagGone">{{ cardReady ? 'Tag is back.' : 'Put the tag back.' }}</template>
             </p>
             <ul class="list-disc space-y-1 pl-5 text-fg/90">
-              <li v-if="replaced.length">Already replaced: {{ listLabels(replaced) }}.</li>
+              <li v-if="replaced.length">Replaced: {{ listLabels(replaced) }}</li>
               <li v-for="r in unsure" :key="r.keyNo">
-                {{ keyLabel(r.keyNo) }}: the new key is saved{{ r.written ? ' and the tag took it, but it is not checked yet' : ', but the tag may not have it yet' }}.
-                “Try again” checks this first.
+                {{ keyLabel(r.keyNo) }}: saved, {{ r.written ? 'written, not verified' : 'maybe not written' }}
               </li>
-              <li v-if="notYet.length">Not changed yet: {{ listLabels(notYet) }}.</li>
+              <li v-if="notYet.length">Unchanged: {{ listLabels(notYet) }}</li>
             </ul>
-            <p class="font-medium">Every new key is safe in Your keys file, so nothing is lost.</p>
+            <p class="font-medium">All new keys are saved in Your keys.</p>
             <p v-if="!rs.failure.vaultLocked" class="text-muted">
-              “Try again” carries on from {{ failedRow ? keyLabel(failedRow.keyNo) : 'the first unfinished key' }}.
+              Try again resumes from {{ failedRow ? keyLabel(failedRow.keyNo) : 'the first unfinished key' }}.
             </p>
-            <button v-if="isDemo && !cardReady" type="button" class="btn btn-sm" @click="placeDemoTag"><Nfc :size="13" /> Demo: put the tag back</button>
+            <button v-if="isDemo && !cardReady" type="button" class="btn btn-sm" @click="placeDemoTag"><Nfc :size="13" /> Demo: place tag</button>
           </div>
 
           <template v-if="!vaultUnlocked">
-            <p class="font-medium">The keys can only be replaced while Your keys file is unlocked.</p>
+            <p class="font-medium">Unlock Your keys</p>
             <VaultGate ref="gate" />
           </template>
         </div>
@@ -472,28 +443,18 @@ function onBack(from: number) {
               <ShieldCheck :size="26" />
             </div>
             <div>
-              <p class="text-[15px] font-semibold">Your tag now has its own keys</p>
-              <p class="mx-auto mt-1 max-w-lg text-muted">
-                All five keys were replaced with new secret keys and checked on the tag. They are saved in Your keys file.
-              </p>
+              <p class="text-[15px] font-semibold">5 keys replaced, verified and saved</p>
             </div>
           </div>
           <KeyList :rows="rs.rows" mode="progress" />
-          <RiskNotice v-if="!backup.path" variant="warning" title="Back up Your keys file now">
-            Copy it to another drive or a USB stick. Without it, nobody can change this tag’s keys again.
-          </RiskNotice>
+          <RiskNotice v-if="!backup.path" variant="warning" title="Back up Your keys now" />
           <div v-else class="banner banner-ok">
             <CircleCheck :size="18" class="mt-0.5 shrink-0 text-ok" />
-            <p>Backup saved to <span class="mono break-all">{{ backup.path }}</span>. Keep it away from this computer.</p>
+            <p>Backup: <span class="mono break-all">{{ backup.path }}</span></p>
           </div>
           <p v-if="backup.error" class="field-error" role="alert">{{ backup.error }}</p>
-          <RiskNotice v-if="linkKeys" title="Your secure link now uses your new keys">
-            Its codes are now made with your new {{ linkKeys }}. If a website checks the link, give your web developer the new keys
-            (see Set up a secure link › What your web developer needs), or it will reject every tap.
-          </RiskNotice>
-          <p v-if="summary.writeProtection === 'open'" class="text-muted">
-            Anyone can still rewrite the link on the tag. Next: “Set up a secure link” makes rewriting need your master key.
-          </p>
+          <RiskNotice v-if="linkKeys" title="Secure link uses the new keys">Update your server with the new {{ linkKeys }}.</RiskNotice>
+          <p v-if="summary.writeProtection === 'open'" class="text-muted">Link is still writable by anyone.</p>
         </div>
       </template>
       <template #done-actions>

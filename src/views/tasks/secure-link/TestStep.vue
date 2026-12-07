@@ -52,7 +52,7 @@ async function read() {
     const info = await call(() => api.ndefRead());
     const url = info.records.find((r) => r.uri)?.uri;
     if (!url) {
-      error.value = 'The tag did not give back a link. Go back and set it up again.';
+      error.value = 'No link returned. Set it up again.';
       emit('checked', false, null);
       return;
     }
@@ -82,17 +82,17 @@ async function simulatePhoneTap() {
 onMounted(read);
 
 const RESULT = {
-  valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Working: the link changes every tap' },
-  replay: { icon: History, cls: 'banner-warn', iconCls: 'text-warn', title: 'The codes are real, but the tap count did not go up' },
-  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'The link did not pass the check' },
-  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'The check could not be finished' },
+  valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Working' },
+  replay: { icon: History, cls: 'banner-warn', iconCls: 'text-warn', title: 'Valid codes, counter did not increase' },
+  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'Check failed' },
+  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'Check incomplete' },
 } as const;
 </script>
 
 <template>
   <div class="space-y-4">
     <div v-if="busy && !latest" class="flex items-center gap-2 text-muted">
-      <LoaderCircle :size="16" class="spin" /> Reading the link from the tag, like a phone does…
+      <LoaderCircle :size="16" class="spin" /> Reading link…
     </div>
 
     <div v-if="error" class="banner banner-danger" role="alert">
@@ -106,22 +106,19 @@ const RESULT = {
         <div class="min-w-0">
           <p class="text-[15px] font-semibold">{{ RESULT[latest.verdict].title }}</p>
           <p v-if="latest.verdict === 'valid'" class="mt-0.5">
-            The codes match {{ keyMode === 'own' ? 'your keys' : 'the tag’s keys' }}.
+            Codes match.
             <template v-if="latest.counter !== null">
-              <Explain term="tap counter">Tap count</Explain>: <span class="font-semibold">{{ latest.counter }}</span>.
+              <Explain term="tap counter">Tap count</Explain>: <span class="font-semibold">{{ latest.counter }}</span><template v-if="step !== null && step > 0"> (+{{ step }})</template>.
             </template>
-            <template v-if="step === null && latest.counter !== null && latest.counter > 0"> The app’s own reads count as taps too, so it is not at zero.</template>
-            <template v-if="step === 1"> It went up by one since the last read, as expected.</template>
-            <template v-else-if="step !== null && step > 1"> It went up by {{ step }}: the tag was read {{ step - 1 === 1 ? 'once' : `${step - 1} times` }} in between, for example by your phone.</template>
           </p>
-          <p v-else-if="latest.verdict === 'replay'" class="mt-0.5">This exact link was already seen. A copied link looks like this.</p>
-          <p v-else-if="latest.verdict === 'invalid'" class="mt-0.5">The codes on the tag do not match the keys. Go back and set up the link again.</p>
-          <p v-else class="mt-0.5">The app could not read the codes in the link. Go back and set up the link again.</p>
+          <p v-else-if="latest.verdict === 'replay'" class="mt-0.5">Same link as before.</p>
+          <p v-else-if="latest.verdict === 'invalid'" class="mt-0.5">Codes do not match the keys. Set it up again.</p>
+          <p v-else class="mt-0.5">Codes unreadable. Set it up again.</p>
         </div>
       </div>
 
       <div>
-        <p class="section-label mb-2">{{ reads.length > 1 ? 'Each read gave a different link' : 'The link the tag gave' }}</p>
+        <p class="section-label mb-2">{{ reads.length > 1 ? 'Reads' : 'Link read' }}</p>
         <ul class="space-y-1.5">
           <li v-for="(r, i) in [...reads].reverse()" :key="r.url" class="flex items-start gap-3 rounded-lg border border-line px-3 py-2" :class="i > 0 ? 'opacity-60' : ''">
             <span class="w-16 shrink-0 text-xs text-muted">{{ r.counter !== null ? `Tap ${r.counter}` : '—' }}</span>
@@ -133,9 +130,8 @@ const RESULT = {
       <div v-if="latest.verdict === 'valid'" class="flex items-start gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
         <Smartphone :size="20" class="mt-0.5 shrink-0 text-accent" />
         <div class="min-w-0 flex-1">
-          <p class="font-semibold">Now try it with a phone</p>
-          <p class="text-muted">Tap the tag with your phone. It opens your address with new codes. Then press Read again: the tap count goes up.</p>
-          <p v-if="phoneUrl" class="mt-2 text-xs text-muted">The simulated phone opened: <LinkText :url="phoneUrl" /></p>
+          <p class="font-semibold">Try a phone tap, then Read again</p>
+          <p v-if="phoneUrl" class="mt-2 text-xs text-muted">Simulated phone opened: <LinkText :url="phoneUrl" /></p>
         </div>
       </div>
     </template>
@@ -146,7 +142,7 @@ const RESULT = {
         <RefreshCw v-else :size="14" />
         Read again
       </button>
-      <button v-if="isDemo && latest" class="btn text-violet" title="Demo only: a phone reads the tag" @click="simulatePhoneTap"><Hand :size="14" /> Simulate a phone tap</button>
+      <button v-if="isDemo && latest" class="btn text-violet" title="Demo only" @click="simulatePhoneTap"><Hand :size="14" /> Demo: phone tap</button>
     </div>
   </div>
 </template>

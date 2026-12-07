@@ -25,7 +25,7 @@ export function useLockChecklist() {
   const state = reactive({
     test: (recent ? 'valid' : 'idle') as TestState,
     /** Plain explanation of the last test result. */
-    testNote: (recent ? 'Tested a few minutes ago, in “Set up a secure link”.' : null) as string | null,
+    testNote: (recent ? 'Tested minutes ago (secure link setup)' : null) as string | null,
     /** The link read during the test. */
     testUrl: null as string | null,
     /** True when the test used keys from the vault (false: factory keys). */
@@ -79,7 +79,7 @@ export function useLockChecklist() {
       const sdm = fs.sdm;
       if (!fs.sdmEnabled || !sdm) {
         state.test = 'unsure';
-        state.testNote = 'This tag has no secure link to test.';
+        state.testNote = 'No secure link';
         return;
       }
       const info = await call(() => api.ndefRead());
@@ -88,7 +88,7 @@ export function useLockChecklist() {
       state.testUrl = url;
       if (!url) {
         state.test = 'unsure';
-        state.testNote = 'The tag holds no link, so there is nothing to check.';
+        state.testNote = 'No link';
         return;
       }
       const uid = tagUid.value;
@@ -108,18 +108,18 @@ export function useLockChecklist() {
       if (gen !== app.cardGeneration) return;
       if (r.verdict === 'valid' || r.verdict === 'replay') {
         state.test = 'valid';
-        state.testNote = `It works: the code in the link matches ${state.testUsedVault ? 'your keys' : 'the factory keys'}${r.counter !== null ? ` (tap number ${r.counter})` : ''}.`;
+        state.testNote = `Valid with ${state.testUsedVault ? 'Your keys' : 'factory keys'}${r.counter !== null ? ` (tap ${r.counter})` : ''}`;
       } else if (r.verdict === 'invalid' && !state.testUsedVault && !app.vault?.unlocked && summary.keys !== 'factory') {
         state.test = 'unsure';
-        state.testNote = 'The link could not be checked without your keys. Unlock your keys and test again.';
+        state.testNote = 'Unlock Your keys, then test again.';
       } else if (r.verdict === 'invalid') {
         state.test = 'invalid';
-        state.testNote = 'The code in the link does not match your keys. A website could not tell this tag from a fake one.';
+        state.testNote = 'Codes do not match your keys.';
       } else {
         state.test = 'unsure';
         state.testNote = fileNo === null
-          ? 'This secure link has no check code, so a website cannot verify it.'
-          : 'The link does not contain everything needed for a check.';
+          ? 'No signature (c=)'
+          : 'Link incomplete for a check';
       }
     } catch (e) {
       if (gen !== app.cardGeneration) return;

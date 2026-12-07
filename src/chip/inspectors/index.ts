@@ -46,28 +46,28 @@ export const INSPECTORS: Record<PartKind, InspectorDef> = {
       const k = partKey(p) ?? 0;
       return k === 0 ? 'Master key (key 0)' : keyLabel(k);
     },
-    subtitle: (p) => ((partKey(p) ?? 0) === 0 ? 'The key that can change every other key and setting' : 'One of the tag’s five secret keys'),
+    subtitle: (p) => ((partKey(p) ?? 0) === 0 ? 'Changes keys and settings' : 'AES-128'),
     icon: KeyRound,
   },
   identity: {
     component: IdentityInspector,
     props: () => ({}),
     title: () => 'Identity',
-    subtitle: () => 'Serial number, model, and whether the chip is genuine',
+    subtitle: () => 'UID, version, originality',
     icon: Fingerprint,
   },
   counter: {
     component: CounterInspector,
     props: () => ({}),
     title: () => 'Tap counter',
-    subtitle: () => 'How many times the link was read',
+    subtitle: () => 'SDM read counter',
     icon: CircleGauge,
   },
   settings: {
     component: SettingsInspector,
     props: () => ({}),
     title: () => 'Chip settings',
-    subtitle: () => 'Random ID, LRP mode, failed-try limit',
+    subtitle: () => 'Random ID, LRP, failed tries',
     icon: Cpu,
   },
 };

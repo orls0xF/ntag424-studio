@@ -14,7 +14,7 @@ import { CircleAlert, CircleCheck, CircleX, LoaderCircle, Lock, LockOpen, Nfc } 
 import * as api from '../../lib/api';
 import type { FileSettings, FileSettingsInput } from '../../lib/types';
 import { isCardGone, toAppError } from '../../lib/errors';
-import { plainError } from '../../lib/plainErrors';
+import { plainError, plainErrorWith } from '../../lib/plainErrors';
 import { linkBase, linkIsDynamic } from '../../lib/secureLink';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
@@ -40,11 +40,11 @@ const { summary, refresh } = useTagSummary();
 const list = useLockChecklist();
 
 const STEPS: WizardStep[] = [
-  { id: 'about', title: 'What it means', description: 'Read this first. Nothing changes on the tag until the last step.' },
-  { id: 'checklist', title: 'Before you lock', description: 'Check that the tag is ready to stay exactly as it is.' },
-  { id: 'review', title: 'What changes', description: 'The exact change, before and after. Nothing has changed yet.' },
-  { id: 'confirm', title: 'Confirm', description: 'The last step before the change. It cannot be undone.' },
-  { id: 'verify', title: 'Check', description: 'The app reads the tag again to make sure it is locked.' },
+  { id: 'about', title: 'Overview', description: 'Nothing changes until the last step.' },
+  { id: 'checklist', title: 'Checklist' },
+  { id: 'review', title: 'Changes' },
+  { id: 'confirm', title: 'Confirm' },
+  { id: 'verify', title: 'Verify' },
 ];
 const S = { about: 0, checklist: 1, review: 2, confirm: 3, verify: 4 } as const;
 
@@ -105,14 +105,14 @@ const keyPlan = computed<KeyPlan>(() => {
     return {
       kind: 'missing',
       keyNo: n,
-      reason: 'This tag hides its serial number, so the app cannot tell which of your keys belong to it. Use the expert tools of the Link file on the chip to lock it.',
+      reason: 'Random ID: saved keys not found. Use the Link file expert tools.',
     };
   }
   if (!app.vault?.unlocked) return { kind: 'unlock', keyNo: n };
   return {
     kind: 'missing',
     keyNo: n,
-    reason: `Your keys have no ${keyName(n)} for this tag. If the tag still has its factory keys, check the keys in step 2 (“Before you lock”).`,
+    reason: `No saved ${keyName(n)} for this tag. Factory keys? Check them in step 2.`,
   };
 });
 
@@ -183,7 +183,7 @@ async function makePlan() {
   try {
     const now = await call(() => api.fileGetSettings(LINK_FILE));
     if (settingsFrozen(now)) {
-      error.value = isFullyLocked(now) ? 'This tag is already locked forever.' : 'The settings of this tag were frozen earlier, so it cannot be locked any more.';
+      error.value = isFullyLocked(now) ? 'Already locked forever.' : 'Rules already frozen: cannot lock.';
       return;
     }
     setPlan(now, await readPlanLink(now));
@@ -209,7 +209,7 @@ async function lock() {
     if (moved || now.raw !== current.value.raw || !sameLink(link, planLink.value)) {
       setPlan(now, link);
       step.value = S.review;
-      error.value = 'The tag left the reader or changed since you reviewed it. Look at the changes again before you lock it.';
+      error.value = 'Tag changed since review. Review again.';
       return;
     }
     const plan = keyPlan.value;
@@ -241,7 +241,7 @@ async function lock() {
       if (!isCardGone(err)) await readBack();
     } else {
       // The tag refused (or the app stopped before sending): nothing changed.
-      error.value = plainError(e) + (sending ? ' Nothing changed on the tag.' : '');
+      error.value = sending ? plainErrorWith(e, 'Nothing changed.') : plainError(e);
     }
   } finally {
     busy.value = false;
@@ -305,7 +305,7 @@ if (summary.present) void refresh();
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Make the tag’s link and its settings permanent, so nobody can ever change them." :refresh-on-back="sent">
+  <TaskPage :title="task.title" subtitle="Freeze the link and its rules" :refresh-on-back="sent">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -322,54 +322,39 @@ if (summary.present) void refresh();
       <!-- 1. What locking means -->
       <template #about>
         <div class="space-y-4">
-          <p class="max-w-2xl text-[14px]">
-            Locking makes the tag’s link and its
-            <Explain term="link settings">settings</Explain>
-            permanent. After this, <span class="font-semibold">nobody, not even you,</span> can change them.
-          </p>
           <div class="grid grid-cols-2 gap-3">
             <div class="rounded-xl border border-line p-4">
-              <p class="flex items-center gap-2 font-semibold"><Lock :size="15" class="text-danger" /> What can never change again</p>
+              <p class="flex items-center gap-2 font-semibold"><Lock :size="15" class="text-danger" /> Frozen</p>
               <ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
-                <li>The link on the tag: nobody can rewrite or erase it.</li>
-                <li>The settings: who can read the link and how the <Explain term="secure link">secure link</Explain> works.</li>
+                <li>Link content</li>
+                <li>Link rules and <Explain term="secure link">secure link</Explain> layout</li>
               </ul>
             </div>
             <div class="rounded-xl border border-line p-4">
-              <p class="flex items-center gap-2 font-semibold"><LockOpen :size="15" class="text-ok" /> What keeps working</p>
+              <p class="flex items-center gap-2 font-semibold"><LockOpen :size="15" class="text-ok" /> Unchanged</p>
               <ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
-                <li>Phones read the link with a tap, as today.</li>
-                <li>A secure link keeps changing at every tap, and you can still check it.</li>
-                <li>Your keys: you can still change them with the <Explain term="master key">master key</Explain>.</li>
+                <li>Phones read the link</li>
+                <li>Secure link codes and checks</li>
+                <li>Keys (changeable with <Explain term="master key">Key 0</Explain>)</li>
               </ul>
             </div>
           </div>
-          <p class="max-w-2xl text-muted">
-            Why lock? So nobody can replace your link with another one, for example a fake website, and nobody can switch the secure link off.
-          </p>
 
           <!-- Tag state -->
           <div v-if="!summary.present" class="banner banner-info">
             <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-            <p>Place the tag you want to lock on the reader to continue.</p>
+            <p>Place the tag on the reader.</p>
           </div>
           <p v-else-if="!fs" class="flex items-center gap-2 text-muted">
-            <template v-if="summary.loading"><LoaderCircle :size="14" class="spin" /> Reading the tag…</template>
+            <template v-if="summary.loading"><LoaderCircle :size="14" class="spin" /> Reading…</template>
             <template v-else>
-              <CircleAlert :size="14" class="text-warn" /> The tag could not be read. Keep it still on the reader and
-              <button type="button" class="text-accent hover:underline" @click="refresh">read it again</button>.
+              <CircleAlert :size="14" class="text-warn" /> Read failed.
+              <button type="button" class="text-accent hover:underline" @click="refresh">Read again</button>
             </template>
           </p>
-          <RiskNotice v-else-if="alreadyLocked" variant="info" title="This tag is already locked forever">
-            Nobody can rewrite its link or change its settings. There is nothing more to do here.
-          </RiskNotice>
-          <RiskNotice v-else-if="frozenOpen" variant="warning" title="This tag cannot be locked any more">
-            Its settings were frozen earlier while the link could still be rewritten, and frozen settings can never change again. Its link will
-            always stay rewritable.
-          </RiskNotice>
-          <RiskNotice v-else variant="warning" title="This cannot be undone">
-            You will see exactly what changes, and type a confirmation, before anything happens to the tag.
-          </RiskNotice>
+          <RiskNotice v-else-if="alreadyLocked" variant="info" title="Already locked forever" />
+          <RiskNotice v-else-if="frozenOpen" variant="warning" title="Cannot be locked">Rules frozen earlier with the link writable.</RiskNotice>
+          <RiskNotice v-else variant="irreversible">Confirmation phrase required at the end.</RiskNotice>
         </div>
       </template>
 
@@ -391,31 +376,22 @@ if (summary.present) void refresh();
       <!-- 5. Check -->
       <template #verify>
         <div class="space-y-4">
-          <p v-if="verify.state === 'checking'" class="flex items-center gap-2 text-muted"><LoaderCircle :size="16" class="spin" /> Reading the tag…</p>
+          <p v-if="verify.state === 'checking'" class="flex items-center gap-2 text-muted"><LoaderCircle :size="16" class="spin" /> Reading…</p>
 
           <template v-else-if="verify.state === 'unreadable'">
-            <RiskNotice v-if="verify.accepted" variant="info" title="The tag is locked, but the app could not read it back">
-              The tag answered that it accepted the lock, so it is now locked forever. Only reading the settings back failed, usually because the
-              tag moved. Put the tag back on the reader and press “Check again” to see it.
-            </RiskNotice>
-            <RiskNotice v-else variant="warning" title="The app cannot tell yet whether the tag is locked">
-              The tag did not answer clearly while the lock was being sent, usually because it moved. It may be locked, or nothing may have changed.
-              Put the same tag back on the reader and press “Check again”.
-            </RiskNotice>
-            <p v-if="verify.note" class="text-xs text-muted">Details: {{ verify.note }}</p>
-            <p v-if="!summary.present" class="flex items-center gap-2 text-muted"><Nfc :size="14" /> Waiting for the tag on the reader…</p>
+            <RiskNotice v-if="verify.accepted" variant="info" title="Locked, read-back failed">Put the tag back, then Check again.</RiskNotice>
+            <RiskNotice v-else variant="warning" title="Lock state unknown">Put the same tag back, then Check again.</RiskNotice>
+            <p v-if="verify.note" class="text-xs text-muted">{{ verify.note }}</p>
+            <p v-if="!summary.present" class="flex items-center gap-2 text-muted"><Nfc :size="14" /> Waiting for the tag…</p>
           </template>
 
-          <RiskNotice v-else-if="verify.state === 'other-tag'" variant="warning" title="This is a different tag">
-            Put back the tag you locked, then press “Check again”.
-          </RiskNotice>
+          <RiskNotice v-else-if="verify.state === 'other-tag'" variant="warning" title="Different tag">Put the locked tag back.</RiskNotice>
 
           <template v-else-if="verify.state === 'not-locked'">
             <div class="banner banner-warn">
               <CircleX :size="18" class="mt-0.5 shrink-0 text-warn" />
               <div>
-                <p class="font-semibold">The tag is not locked</p>
-                <p class="text-muted">The app read the tag again and its settings are as before. Nothing changed. You can try again.</p>
+                <p class="font-semibold">Not locked. Nothing changed.</p>
               </div>
             </div>
           </template>
@@ -424,11 +400,8 @@ if (summary.present) void refresh();
             <div class="banner banner-warn">
               <CircleCheck :size="18" class="mt-0.5 shrink-0 text-warn" />
               <div>
-                <p class="font-semibold">The tag is locked forever, but not exactly as planned</p>
-                <p class="text-muted">
-                  Its settings can never change again{{ isFullyLocked(locked) ? ' and nobody can rewrite the link' : ', but the link can still be rewritten with a key' }}.
-                  Some details differ from the plan; they are listed below.
-                </p>
+                <p class="font-semibold">Locked forever, differs from plan</p>
+                <p class="text-muted">{{ isFullyLocked(locked) ? 'Link not writable.' : 'Link still writable with a key.' }} Differences below.</p>
               </div>
             </div>
             <SettingsDiff :file-no="LINK_FILE" :before="planned" :after="settingsToInput(locked)" only-changed />

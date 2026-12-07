@@ -44,11 +44,11 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
       </div>
     </div>
     <p class="mt-1.5 text-[12px] leading-snug whitespace-nowrap text-muted">
-      <template v-if="state === 'shown'">+1 at every <Explain term="tap counter">tap</Explain></template>
-      <template v-else-if="state === 'off'">Off until a <Explain term="secure link">secure link</Explain> is set</template>
-      <template v-else-if="state === 'locked' && needKey !== null">Reading it needs {{ keyShort(needKey) }}</template>
-      <template v-else-if="state === 'never'">The tag keeps it to itself.</template>
-      <template v-else-if="state === 'absent'">No tag.</template>
+      <template v-if="state === 'shown'">+1 per tap</template>
+      <template v-else-if="state === 'off'">Off · no <Explain term="secure link">secure link</Explain></template>
+      <template v-else-if="state === 'locked' && needKey !== null">&nbsp;</template>
+      <template v-else-if="state === 'never'">Not readable</template>
+      <template v-else-if="state === 'absent'">No tag</template>
       <template v-else>Reading…</template>
     </p>
   </Region>

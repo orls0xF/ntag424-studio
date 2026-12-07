@@ -24,15 +24,12 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
     <RiskNotice variant="irreversible">
       <ul class="mt-1 list-disc space-y-1 pl-5">
         <li v-if="linkUrl">
-          The link
-          <span class="font-mono text-[12px] break-all">{{ linkUrl }}</span>
-          <template v-if="secure"> (with its changing code)</template>
-          can never be rewritten, by anyone, including you.
+          Link frozen: <span class="font-mono text-[12px] break-all">{{ linkUrl }}</span><template v-if="secure"> + SUN codes</template>
         </li>
-        <li v-else>What is on the tag now can never be rewritten, by anyone, including you.</li>
-        <li>The tag’s settings can never be changed again{{ secure ? ', so the secure link stays exactly as it is' : '' }}.</li>
-        <li>There is no reset, no factory restore and no workaround. Not even the chip maker can undo it.</li>
-        <li class="text-muted">Phones keep reading the link{{ secure ? ', and the secure link keeps changing at every tap' : '' }}. The keys are not touched.</li>
+        <li v-else>Current content frozen</li>
+        <li>Rules frozen{{ secure ? ', including the SUN layout' : '' }}</li>
+        <li>No reset exists</li>
+        <li class="text-muted">Reading{{ secure ? ', SUN codes' : '' }} and keys unchanged</li>
       </ul>
     </RiskNotice>
 
@@ -41,23 +38,20 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
       <KeyRound :size="18" class="mt-px shrink-0 text-muted" />
       <div class="min-w-0 flex-1">
         <template v-if="keyPlan.kind === 'none'">
-          <p class="font-medium">No key is needed</p>
-          <p class="text-muted">This tag lets anyone change its settings, so it can be locked without a key.</p>
+          <p class="font-medium">No key needed (Change: anyone)</p>
         </template>
         <template v-else-if="keyPlan.kind === 'vault'">
-          <p class="font-medium">The app will use {{ keyLabel }} from <Explain term="vault">Your keys file</Explain></p>
-          <p class="text-muted">The tag only accepts this change from someone who knows it.</p>
+          <p class="font-medium">Uses {{ keyLabel }} from <Explain term="vault">Your keys</Explain></p>
         </template>
         <template v-else-if="keyPlan.kind === 'factory'">
-          <p class="font-medium">The app will use the factory {{ keyPlan.keyNo === 0 ? 'master key' : `key ${keyPlan.keyNo}` }}</p>
-          <p class="text-muted">This tag still has its <Explain term="factory keys">factory keys</Explain>.</p>
+          <p class="font-medium">Uses the <Explain term="factory keys">factory</Explain> Key {{ keyPlan.keyNo }}</p>
         </template>
         <template v-else-if="keyPlan.kind === 'unlock'">
-          <p class="font-medium">The app needs {{ keyLabel }} from your keys</p>
-          <div class="mt-2"><VaultUnlock boxed reason="The tag only accepts this change from someone who knows the key." /></div>
+          <p class="font-medium">Needs {{ keyLabel }} from Your keys</p>
+          <div class="mt-2"><VaultUnlock boxed /></div>
         </template>
         <template v-else>
-          <p class="font-medium text-danger">The app cannot find {{ keyLabel }} for this tag</p>
+          <p class="font-medium text-danger">{{ keyLabel }} not found</p>
           <p class="text-muted">{{ keyPlan.reason }}</p>
         </template>
       </div>
@@ -67,24 +61,24 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
     <div class="danger-card p-5">
       <div class="flex items-center gap-2 text-danger">
         <OctagonAlert :size="20" />
-        <p class="text-[15px] font-semibold">Lock this tag forever</p>
+        <p class="text-[15px] font-semibold">Lock forever</p>
       </div>
       <label :for="inputId" class="mt-3 block text-[13px]">
-        To confirm, type
+        Type
         <span class="mono rounded bg-danger-soft px-1.5 py-0.5 font-semibold text-danger select-all">{{ PHRASE }}</span>
-        exactly as shown, then press “Lock forever”.
+        to confirm
       </label>
       <input
         :id="inputId"
         v-model="typed"
         class="input mono mt-2 h-12 max-w-md text-lg tracking-widest"
         :class="{ invalid: typed.length > 0 && !ok }"
-        placeholder="Type the words above"
+        :placeholder="PHRASE"
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"
       />
-      <p v-if="typed.length > 0 && !ok" class="field-error">Type the words exactly, in capital letters.</p>
+      <p v-if="typed.length > 0 && !ok" class="field-error">Must match exactly</p>
     </div>
   </div>
 </template>

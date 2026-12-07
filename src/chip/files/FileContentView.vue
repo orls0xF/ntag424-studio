@@ -61,7 +61,7 @@ const totalBytes = computed(() => (view.value.snapshot.data ? normalizeHex(view.
 const ranges = computed<HexRange[]>(() => {
   const fs = view.value.settings;
   if (props.fileNo !== 2 || !fs?.sdmEnabled || !summary.link.dynamic) return [];
-  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'p= hidden tag ID and count' : r.name === 'SDMMAC' ? 'c= signature' : r.name }));
+  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'p= encrypted UID + count' : r.name === 'SDMMAC' ? 'c= signature' : r.name }));
 });
 
 const rereading = ref(false);
@@ -95,10 +95,7 @@ async function readAgain() {
                 Read needs
                 <template v-for="(k, i) in readKeys" :key="k"><template v-if="i"> or </template><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
               </span>
-              <span v-if="activeKey === 0" class="block text-[12px] text-muted">
-                The master key can change who may read this file, but it cannot read it itself. Unlock {{ readKeys.map(keyShort).join(' or ') }} to read.
-              </span>
-              <span v-else class="block text-[12px] text-muted">The rules are public; the content is not. Unlock {{ readKeys.length > 1 ? 'one of these keys' : 'this key' }} to see it.</span>
+              <span v-if="activeKey === 0" class="block text-[12px] text-muted">Key 0 cannot read it.</span>
             </span>
           </div>
         </div>
@@ -125,7 +122,7 @@ async function readAgain() {
       <!-- Nobody can read it -->
       <div v-else-if="view.contentState === 'never'" key="never" class="msg never">
         <SealIcon :size="18" />
-        <span>{{ view.sealed || view.rights.change === NEVER ? 'Nobody can ever read this file.' : 'No key can read this file under these rules.' }}</span>
+        <span>{{ view.sealed || view.rights.change === NEVER ? 'Never readable' : 'Not readable under these rules' }}</span>
       </div>
 
       <!-- Open -->
@@ -134,7 +131,7 @@ async function readAgain() {
           <span v-if="view.openedWith !== null" class="opened" :style="{ color: keyInk(view.openedWith) }">
             <LockOpen :size="13" :stroke-width="2.4" class="pop" /> Opened with {{ keyShort(view.openedWith) }}
           </span>
-          <span v-else class="opened" style="color: var(--access-free-ink)"><Globe :size="12" :stroke-width="2.4" /> Anyone can read it</span>
+          <span v-else class="opened" style="color: var(--access-free-ink)"><Globe :size="12" :stroke-width="2.4" /> Readable by anyone</span>
           <span class="flex-1" />
           <div class="seg seg-sm" role="group" aria-label="Show as">
             <button type="button" :aria-pressed="mode === 'text'" @click="setMode('text')"><Type :size="12" /> Text</button>
@@ -146,9 +143,9 @@ async function readAgain() {
         <template v-if="mode === 'hex'">
           <HexViewer :hex="hexData" :ranges="ranges" max-height="15rem" />
           <div class="mt-1.5 flex items-center justify-between text-[11.5px] text-subtle">
-            <span>{{ content.used }} of {{ view.size ?? totalBytes }} bytes in use. Offsets on the left are in hex.</span>
+            <span>{{ content.used }} / {{ view.size ?? totalBytes }} bytes</span>
             <button v-if="totalBytes > hexData.length / 2 || showAll" type="button" class="link" @click="showAll = !showAll">
-              {{ showAll ? 'Only the bytes in use' : `Whole file (${totalBytes} bytes)` }}
+              {{ showAll ? 'Used bytes only' : `Whole file (${totalBytes} bytes)` }}
             </button>
           </div>
         </template>
@@ -165,34 +162,33 @@ async function readAgain() {
             <LinkTiles v-if="content.parts && content.parts.some((p) => p.kind === 'code')" :parts="content.parts" :template="content.template" />
             <p v-else class="link-text">{{ content.text }}</p>
             <div class="mt-2 flex items-center gap-2">
-              <span class="text-[11.5px] text-subtle">{{ summary.link.dynamic ? 'What a phone opens at this tap.' : 'What a phone opens.' }}</span>
               <span class="flex-1" />
-              <CopyButton :value="content.text" label="Copy the link" />
+              <CopyButton :value="content.text" label="Copy link" />
             </div>
           </div>
           <div v-else-if="content.kind === 'text'" class="box">
             <p class="text-body">{{ content.text }}</p>
           </div>
           <p v-else class="msg muted">
-            {{ content.text }}<template v-if="content.kind === 'data'"> Switch to Hex to see them.</template>
+            {{ content.text }}
           </p>
         </template>
       </div>
 
       <!-- Error -->
       <div v-else-if="view.contentState === 'error'" key="error" class="msg warn">
-        <span class="flex-1">{{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'The content could not be read.' }}</span>
+        <span class="flex-1">{{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'Unreadable' }}</span>
         <button type="button" class="btn btn-sm" :disabled="rereading || !present" @click="readAgain"><RefreshCw :size="13" :class="{ spin: rereading }" /> Read again</button>
       </div>
 
       <!-- No tag -->
-      <p v-else-if="view.contentState === 'absent'" key="absent" class="msg muted">Place a tag on the reader to see what is inside.</p>
+      <p v-else-if="view.contentState === 'absent'" key="absent" class="msg muted">No tag</p>
 
       <!-- Loading -->
       <div v-else key="loading" class="skeleton" aria-label="Reading…"><span /><span /><span /></div>
     </Transition>
     <p v-if="view.contentState === 'open' && content?.template && activeKey !== null" class="mt-2 text-[11.5px] text-subtle">
-      The codes show as zeros while {{ keyShort(activeKey) }} is unlocked: the tag fills them in only for a read without a key, like a phone's.
+      Codes are zeros while {{ keyShort(activeKey) }} is unlocked.
     </p>
   </div>
 </template>

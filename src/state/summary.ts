@@ -206,7 +206,7 @@ async function readContent(fileNo: FileNo, current: () => boolean): Promise<void
       setFile(fileNo, { data: null, readWith: null, template: false, dataNote: null });
       if (fileNo === 2) {
         state.ndef = null;
-        state.linkNote = fs && fs.access.read === NEVER && fs.access.readWrite === NEVER ? 'Nobody can read the link.' : 'The content is protected by a key, so it cannot be read here.';
+        state.linkNote = fs && fs.access.read === NEVER && fs.access.readWrite === NEVER ? 'Never readable' : 'Needs a key to read';
       }
     }
     return;
@@ -236,7 +236,7 @@ async function readContent(fileNo: FileNo, current: () => boolean): Promise<void
     }
   } catch (e) {
     if (!current()) return;
-    const note = toAppError(e).sw === 0x919d ? 'The content is protected by a key, so it cannot be read here.' : plainError(e);
+    const note = toAppError(e).sw === 0x919d ? 'Needs a key to read' : plainError(e);
     setFile(fileNo, { data: null, readWith: null, template: false, dataNote: note });
     if (fileNo === 2) {
       state.ndef = null;
@@ -442,8 +442,8 @@ async function checkGenuine(): Promise<GenuineState> {
     state.genuine = r.valid === true ? 'yes' : r.valid === false ? 'no' : 'unknown';
     if (r.valid === null) {
       state.genuineNote = app.tag?.randomIdLikely
-        ? 'This tag hides its serial number, so the check needs an unlocked key (any key works). Unlock a key and check again.'
-        : 'The tag did not give its signature, so the check could not be done.';
+        ? 'Random ID: unlock any key first.'
+        : 'No signature returned.';
     }
     return state.genuine;
   } catch (e) {

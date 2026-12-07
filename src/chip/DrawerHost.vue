@@ -40,7 +40,7 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold tracking-tight">{{ app.drawer === 'log' ? 'Command log' : 'Raw console' }}</h2>
               <p class="truncate text-xs text-subtle">
-                {{ app.drawer === 'log' ? 'Every message between the app and the tag, in order.' : 'Type commands for the tag yourself. For experts.' }}
+                {{ app.drawer === 'log' ? 'APDUs, in order' : 'Experts only' }}
               </p>
             </div>
             <div class="flex-1" />
@@ -53,7 +53,7 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
             <span class="ic neutral"><Vault :size="17" /></span>
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold tracking-tight">Your keys</h2>
-              <p class="truncate text-xs text-subtle">Your keys file: the keys of your tags, encrypted on this computer.</p>
+              <p class="truncate text-xs text-subtle">Encrypted on this computer</p>
             </div>
             <div class="flex-1" />
           </template>

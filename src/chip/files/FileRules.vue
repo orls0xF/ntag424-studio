@@ -15,7 +15,7 @@ import { BookOpen, FilePen, Globe, KeyRound, LockOpen, PencilLine, Settings2 } f
 import type { AccessCond } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { allowFor, fileViews, type FileNo } from '../chipState';
-import { RIGHTS, RIGHT_LABELS, accessColor, accessInk, accessLabel, keyColor, keyInk, keyShort, keysOf, opensAttr, type Right } from '../keys';
+import { RIGHTS, accessColor, accessInk, accessLabel, keyColor, keyInk, keyShort, keysOf, opensAttr, type Right } from '../keys';
 import SealIcon from '../SealIcon.vue';
 import { ruleSentence } from './rules';
 
@@ -39,7 +39,7 @@ function openNow(c: AccessCond | null): boolean {
 const rows = computed(() =>
   RIGHTS.map((r: Right) => {
     const c = view.value.rights[r];
-    const tip = r === 'readWrite' ? `${RIGHT_LABELS.readWrite.short}: one key that can do both. ${ruleSentence(r, c)}` : ruleSentence(r, c);
+    const tip = ruleSentence(r, c);
     return { right: r, cond: c, tip, open: openNow(c) };
   }),
 );
@@ -53,8 +53,8 @@ function whoOf(conds: AccessCond[] | null): Who | null {
   return keys.length ? { kind: 'keys', keys } : { kind: 'nobody' };
 }
 const effective = computed(() => [
-  { id: 'read', label: 'Who can read it', who: whoOf(view.value.readConds) },
-  { id: 'write', label: 'Who can rewrite it', who: whoOf(view.value.writeConds) },
+  { id: 'read', label: 'Can read', who: whoOf(view.value.readConds) },
+  { id: 'write', label: 'Can write', who: whoOf(view.value.writeConds) },
 ]);
 </script>
 
@@ -78,7 +78,7 @@ const effective = computed(() => [
     </dl>
 
     <!-- The four rules on the tag -->
-    <p class="mt-3 mb-1.5 text-[11.5px] text-subtle">The four rules on the tag (anyone can see them: they are not secret):</p>
+    <p class="mt-3 mb-1.5 text-[11.5px] text-subtle">Stored rules (public)</p>
     <ul class="space-y-1">
       <li
         v-for="row in rows"

@@ -23,7 +23,7 @@ const skip = defineModel<boolean>('skip', { default: false });
 
 const ICON = { ok: CircleCheck, fail: TriangleAlert, todo: CircleDashed, busy: LoaderCircle } as const;
 const COLOR = { ok: 'text-ok', fail: 'text-warn', todo: 'text-subtle', busy: 'text-muted spin' } as const;
-const SR = { ok: 'Done', fail: 'Needs attention', todo: 'Not checked yet', busy: 'Checking' } as const;
+const SR = { ok: 'Done', fail: 'Needs attention', todo: 'Not checked', busy: 'Checking' } as const;
 
 const open = computed(() => props.status !== 'ok');
 const uid = `lock-skip-${useId()}`;

@@ -95,18 +95,18 @@ function describeCc(bytes: Uint8Array): ContentView {
       const read = bytes[p + 6];
       if (t === 0x04) {
         linkFile = fileName(id);
-        facts.push({ label: 'Link lives in', value: `${linkFile} (${max} bytes)` });
-        facts.push({ label: 'Phones', value: read === 0x00 ? 'can read it' : 'are told not to read it' });
+        facts.push({ label: 'NDEF file', value: `${linkFile} (${max} bytes)` });
+        facts.push({ label: 'NDEF read', value: read === 0x00 ? 'allowed' : 'denied' });
         // Whether phones may write is decided by the file's own rules (the badges), not by the card info.
       } else {
-        facts.push({ label: 'Private data in', value: `${fileName(id)} (${max} bytes)` });
+        facts.push({ label: 'Proprietary', value: `${fileName(id)} (${max} bytes)` });
       }
     }
     p += 2 + l;
   }
   return {
     kind: 'cc',
-    text: linkFile ? `Points phones to the link in ${linkFile}.` : 'Card info (not in the usual layout).',
+    text: linkFile ? `NDEF in ${linkFile}` : 'Non-standard layout',
     facts,
     parts: null,
     template: false,
@@ -124,8 +124,8 @@ function describeNdef(bytes: Uint8Array, fs: FileSettings | null, template: bool
   if (uri) return { ...base, kind: 'link', text: uri, parts: splitLink(uri, fs) };
   const text = info.records.find((r) => r.text !== null)?.text ?? null;
   if (text !== null) return { ...base, kind: 'text', text, parts: null };
-  if (!info.records.length) return { ...base, kind: 'empty', text: 'Empty: no link yet.', parts: null };
-  return { ...base, kind: 'data', text: `${info.records.length} record${info.records.length === 1 ? '' : 's'} a phone may not understand.`, parts: null };
+  if (!info.records.length) return { ...base, kind: 'empty', text: 'Empty', parts: null };
+  return { ...base, kind: 'data', text: `${info.records.length} unknown record${info.records.length === 1 ? '' : 's'}`, parts: null };
 }
 
 /** Any other file: text when it reads as text, else raw bytes. */
@@ -133,14 +133,14 @@ function describeData(bytes: Uint8Array): ContentView {
   let used = bytes.length;
   while (used > 0 && bytes[used - 1] === 0) used--;
   const hex = hexRows(bytes, used);
-  if (used === 0) return { kind: 'empty', text: 'Empty: nothing written yet.', facts: [], parts: null, template: false, used: 0, hex };
+  if (used === 0) return { kind: 'empty', text: 'Empty', facts: [], parts: null, template: false, used: 0, hex };
   const slice = bytes.slice(0, used);
   const printable = slice.filter((b) => (b >= 0x20 && b < 0x7f) || b === 0x0a || b === 0x0d || b >= 0xc2).length;
   if (printable / used >= 0.85) {
     const text = new TextDecoder('utf-8', { fatal: false }).decode(slice).replace(/[\x00-\x09\x0b\x0c\x0e-\x1f]/g, '·');
     return { kind: 'text', text, facts: [], parts: null, template: false, used, hex };
   }
-  return { kind: 'data', text: `${used} bytes of data that are not text.`, facts: [], parts: null, template: false, used, hex };
+  return { kind: 'data', text: `${used} bytes (binary)`, facts: [], parts: null, template: false, used, hex };
 }
 
 /** Decodes the content of file `fileNo` for display. */
@@ -152,8 +152,8 @@ export function describeContent(fileNo: number, bytes: Uint8Array, fs: FileSetti
 
 /** Plain name of a per-tap code. */
 export const CODE_NAMES: Record<CodeKind, { title: string; text: string }> = {
-  picc: { title: 'Hidden tag ID and count', text: 'The serial number and the tap count, encrypted so only the key holder can read them.' },
-  mac: { title: 'Signature', text: 'Proves the link was made by this tag at this tap; a copied link fails the check.' },
-  uid: { title: 'Serial number', text: 'The tag’s serial number, in plain view.' },
-  ctr: { title: 'Tap count', text: 'How many times the link was read, in plain view.' },
+  picc: { title: 'Encrypted UID + count', text: 'UID and tap count, encrypted.' },
+  mac: { title: 'Signature', text: 'CMAC over this tap. Copies fail.' },
+  uid: { title: 'Serial number', text: 'UID in plain text.' },
+  ctr: { title: 'Tap count', text: 'Tap count in plain text.' },
 };

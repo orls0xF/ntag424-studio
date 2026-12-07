@@ -141,10 +141,10 @@ function onListKey(e: KeyboardEvent) {
     </div>
     <div class="flex h-8 shrink-0 items-center gap-4 border-b border-line px-4 text-[11.5px] text-subtle">
       <span class="flex items-center gap-1"><ArrowUpRight :size="12" class="text-accent" /> sent to the tag</span>
-      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-ok" /> the tag’s answer: OK</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-ok" /> answer: OK</span>
       <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-warn" /> more to come</span>
       <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-danger" /> refused</span>
-      <span class="ml-auto">Click a row for details · <span class="kbd">↑</span> <span class="kbd">↓</span></span>
+      <span class="ml-auto">Click a row · <span class="kbd">↑</span> <span class="kbd">↓</span></span>
     </div>
     <div class="flex min-h-0 flex-1">
       <div ref="scroller" class="relative min-w-0 flex-1 overflow-y-auto outline-none" tabindex="0" @scroll="onScroll" @keydown="onListKey">
@@ -152,7 +152,7 @@ function onListKey(e: KeyboardEvent) {
           <span class="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-muted"><Radio :size="18" /></span>
           <p class="font-semibold">{{ apduLog.length ? 'Nothing matches' : 'Nothing sent yet' }}</p>
           <p class="max-w-sm text-[12.5px] text-muted">
-            {{ apduLog.length ? 'Try another search, or show all messages.' : 'Every command the app sends to the tag, and the tag’s answer, appears here as soon as they talk.' }}
+            {{ apduLog.length ? 'Try another search.' : 'APDUs appear here.' }}
           </p>
         </div>
         <div :style="{ height: filtered.length * ROW + 'px' }" class="relative">

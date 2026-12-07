@@ -108,9 +108,9 @@ export function canDo(conds: AccessCond | readonly AccessCond[] | null | undefin
 
 /** Name and purpose of each file, in plain words. */
 export const FILE_META: Record<FileNo, { name: string; purpose: string; title: string }> = {
-  1: { name: 'Card info', purpose: 'Tells phones where the link is', title: 'File 1 · Card info' },
-  2: { name: 'Link', purpose: 'What a phone opens when it taps the tag', title: 'File 2 · Link' },
-  3: { name: 'Private data', purpose: 'Your own data, kept behind keys', title: 'File 3 · Private data' },
+  1: { name: 'Card info', purpose: 'NDEF pointer', title: 'File 1 · Card info' },
+  2: { name: 'Link', purpose: 'NDEF', title: 'File 2 · Link' },
+  3: { name: 'Private data', purpose: 'Proprietary', title: 'File 3 · Private data' },
 };
 
 /** Everything a file drawer or the file inspector needs. */
@@ -215,17 +215,17 @@ export const keyOpens = computed<Record<KeyNo, Opening[]>>(() => {
     if (!fs) continue;
     for (const r of RIGHTS) {
       const c = fs.access[r];
-      if (isKeyNo(c)) out[c].push({ id: `file:${n}:${r}`, label: `${RIGHT_LABELS[r].long} of ${FILE_META[n].name.toLowerCase()}`, part: `file:${n}` });
+      if (isKeyNo(c)) out[c].push({ id: `file:${n}:${r}`, label: RIGHT_LABELS[r].long, part: `file:${n}` });
     }
     if (n === 2 && fs.sdmEnabled && fs.sdm) {
       const s = fs.sdm;
-      if (isKeyNo(s.metaRead)) out[s.metaRead].push({ id: 'file:2:picc', label: 'Makes the hidden tag ID and count in the link (p=)', part: 'file:2' });
-      if (isKeyNo(s.fileRead)) out[s.fileRead].push({ id: 'file:2:mac', label: 'Makes the signature in the link (c=)', part: 'file:2' });
-      if (isKeyNo(s.ctrRet)) out[s.ctrRet].push({ id: 'counter:read', label: 'Reads the tap counter', part: 'counter' });
+      if (isKeyNo(s.metaRead)) out[s.metaRead].push({ id: 'file:2:picc', label: 'Encrypted UID + count (p=)', part: 'file:2' });
+      if (isKeyNo(s.fileRead)) out[s.fileRead].push({ id: 'file:2:mac', label: 'Signature (c=)', part: 'file:2' });
+      if (isKeyNo(s.ctrRet)) out[s.ctrRet].push({ id: 'counter:read', label: 'Read counter', part: 'counter' });
     }
   }
-  out[0].push({ id: 'keys:replace', label: 'Replaces any key, including itself', part: 'key:0' });
-  out[0].push({ id: 'settings:change', label: 'Changes the chip settings', part: 'settings' });
+  out[0].push({ id: 'keys:replace', label: 'Replace any key', part: 'key:0' });
+  out[0].push({ id: 'settings:change', label: 'Change chip settings', part: 'settings' });
   return out;
 });
 
@@ -249,7 +249,7 @@ export async function unlock(keyNo: KeyNo, key: KeyRef): Promise<UnlockResult> {
     return {
       ok: false,
       wrongKey,
-      message: wrongKey ? `The tag refused this key: it is not ${keyNo === 0 ? 'the master key' : keyLabel(keyNo)}. That counted as one wrong try.` : plainError(e),
+      message: wrongKey ? `Wrong key (not ${keyLabel(keyNo)})` : plainError(e),
     };
   }
 }

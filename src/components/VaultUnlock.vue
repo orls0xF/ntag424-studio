@@ -68,7 +68,7 @@ async function unlock() {
             @keydown.enter.prevent="unlock"
           />
           <p v-if="error" class="field-error">{{ error }}</p>
-          <p v-else-if="isDemo" class="help text-violet">Demo: the password is <span class="mono font-semibold">demo-password</span>.</p>
+          <p v-else-if="isDemo" class="help text-violet">Demo password: <span class="mono font-semibold">demo-password</span></p>
         </div>
         <button type="submit" class="btn btn-primary" :disabled="!password || busy">
           <LoaderCircle v-if="busy" :size="14" class="spin" />
@@ -78,9 +78,8 @@ async function unlock() {
       </form>
     </template>
     <slot v-else name="missing">
-      <p class="font-medium">You have no keys file yet</p>
-      <p class="mt-0.5 text-muted">Your keys are kept in an encrypted file on this computer. Create one in “Your keys” first.</p>
-      <button type="button" class="btn btn-sm mt-2" @click="openVault()"><Vault :size="13" /> Open Your keys</button>
+      <p class="font-medium">No keys file yet</p>
+      <button type="button" class="btn btn-sm mt-2" @click="openVault()"><Vault :size="13" /> Create in Your keys</button>
     </slot>
   </div>
 </template>

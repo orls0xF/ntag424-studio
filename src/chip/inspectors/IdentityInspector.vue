@@ -70,13 +70,13 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
             <p class="uid cx-etched min-w-0 flex-1">
               <span v-for="(g, i) in uidGroups" :key="i" class="grp">{{ g }}</span>
             </p>
-            <CopyButton :value="summary.uid ?? ''" label="Copy the serial number" />
+            <CopyButton :value="summary.uid ?? ''" label="Copy UID" />
           </div>
         </template>
         <p v-else class="uid cx-etched hidden-uid">Hidden</p>
         <p class="mt-1 text-[12px] text-muted">
           <span class="font-medium text-fg">{{ summary.productName ?? 'NTAG 424 DNA' }}</span>
-          <template v-if="v"> · made in week {{ v.productionWeek }} of {{ v.productionYear }}</template>
+          <template v-if="v"> · week {{ v.productionWeek }}, {{ v.productionYear }}</template>
         </p>
       </div>
 
@@ -88,30 +88,20 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
         </span>
         <div class="min-w-0">
           <p class="font-semibold">
-            <template v-if="!present || !summary.identified">Fixed or random</template>
-            <template v-else-if="random"><Explain term="random UID">Random serial number</Explain></template>
-            <template v-else><Explain term="UID">Fixed serial number</Explain></template>
+            <template v-if="!present || !summary.identified">–</template>
+            <template v-else-if="random"><Explain term="random UID">Random ID</Explain></template>
+            <template v-else>Fixed UID</template>
           </p>
-          <p v-if="!present || !summary.identified" class="text-muted">Place a tag on the reader to see its number.</p>
-          <p v-else-if="configFacts.randomIdPending" class="text-muted">
-            Random ID was just turned on. From the next time the tag is placed on the reader, phones see a new made-up number at every tap.
-          </p>
-          <p v-else-if="random" class="text-muted">
-            Phones see a new made-up number at every tap, so nobody can follow the tag around. The real number is still inside, and only someone with a
-            key can read it. This can never be turned off.
-          </p>
-          <p v-else class="text-muted">
-            Every phone that taps the tag sees this same number, so it could be used to follow the tag around. It is written at the factory and can
-            never change.
-          </p>
-          <button type="button" class="link mt-1" @click="select('settings')">See Random ID in chip settings →</button>
+          <p v-if="configFacts.randomIdPending" class="text-muted">Random from the next tap.</p>
+          <p v-else-if="random" class="text-muted">Real UID readable with any key.</p>
+          <button type="button" class="link mt-1" @click="select('settings')">Chip settings →</button>
         </div>
       </div>
 
       <div v-if="hidden" class="mt-3">
         <ActionButton
-          label="Show the real serial number"
-          :description="'Any unlocked key can read it. Changes nothing.'"
+          label="Read real UID"
+          description="Any key"
           :icon="Eye"
           :needs="anyKey"
           :busy="uidBusy"
@@ -119,11 +109,11 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
         />
         <p v-if="uidError" class="mt-1.5 text-[12px] text-danger">{{ uidError }}</p>
       </div>
-      <p v-else-if="random && app.realUid && summary.uid" class="mt-2 text-[12px] text-subtle">This is the real number, read with a key. Phones see a random one.</p>
+      <p v-else-if="random && app.realUid && summary.uid" class="mt-2 text-[12px] text-subtle">Real UID (phones see a random one)</p>
     </Section>
 
     <!-- Genuine -->
-    <Section title="Genuine NXP chip">
+    <Section title="Originality">
       <div class="verdict" :class="genuine">
         <div v-if="genuine === 'yes'" class="holo" aria-hidden="true">
           <BadgeCheck :size="30" :stroke-width="2.2" />
@@ -136,25 +126,19 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
         </div>
         <div class="min-w-0 flex-1 text-[12.5px]">
           <p class="text-[13.5px] font-semibold">
-            <template v-if="genuine === 'yes'">Yes, a real NXP chip</template>
-            <template v-else-if="genuine === 'no'">The signature does not match</template>
+            <template v-if="genuine === 'yes'">Genuine NXP</template>
+            <template v-else-if="genuine === 'no'">Signature invalid</template>
             <template v-else-if="genuine === 'checking'">Checking…</template>
-            <template v-else>Not checked yet</template>
+            <template v-else>Not checked</template>
           </p>
-          <p class="mt-0.5 text-muted">
-            <template v-if="genuine === 'yes'">NXP, the maker, signed this chip’s serial number at the factory, and the signature checks out.</template>
-            <template v-else-if="genuine === 'no'">This chip’s signature was not made by NXP for this serial number. It may be a copy or a fake.</template>
-            <template v-else-if="genuine === 'checking'">Reading the chip’s signature.</template>
-            <template v-else-if="summary.genuineNote">{{ summary.genuineNote }}</template>
-            <template v-else>Every real chip carries a <Explain term="genuine NXP chip">signature from NXP</Explain>. The check reads it and changes nothing.</template>
-          </p>
+          <p v-if="genuine !== 'yes' && genuine !== 'checking' && summary.genuineNote" class="mt-0.5 text-muted">{{ summary.genuineNote }}</p>
         </div>
       </div>
 
       <div class="mt-3">
         <ActionButton
-          label="Check it is genuine"
-          :description="summary.uidRandom ? 'This tag hides its serial number, so a key must be unlocked. Changes nothing.' : 'Reads the NXP signature. No key needed, changes nothing.'"
+          label="Check NXP signature"
+          :description="summary.uidRandom ? 'Random ID: needs any key' : undefined"
           :icon="BadgeCheck"
           :needs="summary.uidRandom ? anyKey : undefined"
           :busy="summary.checkingGenuine"
@@ -163,37 +147,19 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
         />
       </div>
 
-      <div class="mt-4 grid gap-3 text-[12px]">
-        <div>
-          <p class="mb-1 font-semibold">What it proves</p>
-          <ul class="space-y-1 text-muted">
-            <li class="pt"><Check :size="13" class="ok" /> NXP made a chip with this serial number.</li>
-            <li class="pt"><Check :size="13" class="ok" /> The number was not invented or changed afterwards.</li>
-          </ul>
-        </div>
-        <div>
-          <p class="mb-1 font-semibold">What it does not prove</p>
-          <ul class="space-y-1 text-muted">
-            <li class="pt"><X :size="13" class="no" /> That this is the same physical chip. The signature never changes, so a clever copy could replay it.</li>
-            <li class="pt"><X :size="13" class="no" /> That the link or data on it are yours, or unchanged.</li>
-            <li class="pt"><X :size="13" class="no" /> Anything about its keys or who owns it.</li>
-          </ul>
-          <p class="mt-2 text-subtle">
-            To prove a real tap from this very chip, use a <Explain term="secure link">secure link</Explain>: its code changes at every tap and only the
-            chip can make it.
-          </p>
-        </div>
-      </div>
+      <ul class="mt-3 space-y-1 text-[12px] text-muted">
+        <li class="pt"><Check :size="13" class="ok" /> NXP made a chip with this UID</li>
+        <li class="pt"><X :size="13" class="no" /> Static: copies can replay it. Use a <Explain term="secure link">secure link</Explain>.</li>
+      </ul>
     </Section>
 
     <!-- Technical details -->
     <Section title="More">
-      <ActionButton label="Is my tag safe? (summary)" description="Everything about this tag in plain words, and what to fix." :icon="ScanLine" @click="openTask('read')" />
+      <ActionButton label="Tag summary" :icon="ScanLine" @click="openTask('read')" />
       <div class="mt-3">
-        <Disclosure label="Show technical details">
-          <p v-if="!v" class="text-[12px] text-muted">Place a tag on the reader to see its details.</p>
+        <Disclosure label="Show GetVersion details">
+          <p v-if="!v" class="text-[12px] text-muted">No tag</p>
           <template v-else>
-            <p class="mb-2 text-[12px] text-muted">What the chip answers to GetVersion, the command that asks it what it is.</p>
             <dl class="tech">
               <dt>Maker</dt>
               <dd>{{ code(v.vendorId, VENDOR) }}</dd>
@@ -217,17 +183,17 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
               <dd class="mono">{{ spacedHex(v.batchNo) }}</dd>
               <dt>Fab key</dt>
               <dd class="mono">{{ byteHex(v.fabKey) }}</dd>
-              <dt>Number in GetVersion</dt>
-              <dd class="mono">{{ v.uid ? spacedHex(v.uid) : 'zeros (hidden by Random ID)' }}</dd>
-              <dt>Number seen by phones</dt>
+              <dt>UID in GetVersion</dt>
+              <dd class="mono">{{ v.uid ? spacedHex(v.uid) : 'zeros (Random ID)' }}</dd>
+              <dt>Anticollision UID</dt>
               <dd class="mono">{{ tag ? spacedHex(tag.anticollisionUid) : '–' }}</dd>
-              <dt><Explain title="ATS" text="Answer To Select: the first bytes the chip sends when a reader starts talking to it.">ATS</Explain></dt>
+              <dt><Explain title="ATS" text="Answer To Select: the chip's first reply to a reader.">ATS</Explain></dt>
               <dd class="mono">{{ tag?.ats ? spacedHex(tag.ats) : '–' }}</dd>
             </dl>
             <div class="mt-3">
               <div class="flex items-center justify-between">
                 <span class="section-label">Raw answer</span>
-                <CopyButton :value="v.raw" label="Copy the raw answer" />
+                <CopyButton :value="v.raw" label="Copy raw answer" />
               </div>
               <p class="hex mt-1 rounded-lg bg-surface-2 p-2.5 text-muted">{{ spacedHex(v.raw) }}</p>
             </div>

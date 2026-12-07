@@ -19,36 +19,29 @@ export const RULE_CHOICES: readonly AccessCond[] = [FREE, 0, 1, 2, 3, 4, NEVER];
 
 /** Menu label of an access condition. */
 export function choiceLabel(c: AccessCond): string {
-  if (c === FREE) return 'Anyone (no key)';
-  if (c === NEVER) return 'Never (nobody)';
-  if (c === 0) return 'Key 0 · Master key';
+  if (c === FREE) return 'Anyone';
+  if (c === NEVER) return 'Never';
+  if (c === 0) return 'Key 0 (master)';
   return accessLabel(c);
 }
 
 const VERB: Record<Right, string> = {
-  read: 'read this',
-  write: 'rewrite this',
-  readWrite: 'read and rewrite this',
-  change: 'change these rules',
-};
-
-const NEVER_TEXT: Record<Right, string> = {
-  read: 'Never: this rule lets nobody read.',
-  write: 'Never: this rule lets nobody rewrite it.',
-  readWrite: 'Never: this rule opens nothing.',
-  change: 'Never: nobody can ever change these rules.',
+  read: 'Read',
+  write: 'Write',
+  readWrite: 'Read & write',
+  change: 'Change rules',
 };
 
 /**
- * One plain sentence for one rule: "Anyone can read this.", "Key 0 can rewrite this.", …
- * Never "Only": another rule may grant the same (Read & write counts for Read and for Write).
+ * One short line for one rule: "Read: anyone", "Write: Key 0", …
+ * Read & write counts for Read and for Write.
  */
 export function ruleSentence(right: Right, c: AccessCond | null): string {
-  if (c === null) return 'Not read yet.';
-  if (c === FREE) return `Anyone can ${VERB[right]}.`;
-  if (c === NEVER) return NEVER_TEXT[right];
-  if (isKeyNo(c)) return right === 'readWrite' ? `${keyShort(c)} can read and rewrite this (it counts for Read and for Write).` : `${keyShort(c)} can ${VERB[right]}.`;
-  return 'An unknown value: this tag uses a setting the app does not know.';
+  if (c === null) return `${VERB[right]}: not read yet`;
+  if (c === FREE) return `${VERB[right]}: anyone`;
+  if (c === NEVER) return `${VERB[right]}: never`;
+  if (isKeyNo(c)) return `${VERB[right]}: ${keyShort(c)}${right === 'readWrite' ? ' (counts for Read and Write)' : ''}`;
+  return `${VERB[right]}: unknown value`;
 }
 
 /** Who can read the content (Read or Read & write). */
@@ -78,6 +71,8 @@ export interface RuleChange {
 /** A plain note about a rule change. */
 export interface RuleNote {
   tone: 'info' | 'warn' | 'danger';
+  /** The "locked forever" warning (the confirmation dialog shows its own irreversible banner). */
+  lock?: true;
   text: string;
 }
 
@@ -120,32 +115,33 @@ export function planRuleChange(fileNo: number, before: AccessRights, after: Acce
     if (irreversible && before.change !== NEVER) {
       notes.push({
         tone: 'danger',
+        lock: true,
         text: sealed
-          ? 'Locked forever: nobody, not even with the master key, can ever change these rules or rewrite this file again.'
-          : `Locked forever: nobody, not even with the master key, can ever change these rules again. The content can still be rewritten by ${wa === 'Anyone' ? 'anyone' : wa}.`,
+          ? 'Irreversible. Rules and content can never change again.'
+          : `Irreversible. The rules can never change again. Write stays: ${wa}.`,
       });
     }
     if (after.change === FREE) {
-      notes.push({ tone: 'danger', text: 'Anyone with a phone could change these rules without a key, or even lock this file forever.' });
+      notes.push({ tone: 'danger', text: 'Anyone can change or lock these rules.' });
     } else if (isKeyNo(after.change) && after.change !== before.change) {
       const k = after.change;
-      if (ctx.activeKey !== k) notes.push({ tone: 'warn', text: `After this, only ${keyShort(k)} can change these rules. Make sure you have ${keyShort(k)}.` });
+      if (ctx.activeKey !== k) notes.push({ tone: 'warn', text: `Rules then change only with ${keyShort(k)}.` });
     }
     if (isKeyNo(after.change) && ctx.keyStates[after.change] === 'factory') {
-      notes.push({ tone: 'warn', text: `${keyShort(after.change)} is still the factory key, so anyone could use it to change these rules.` });
+      notes.push({ tone: 'warn', text: `${keyShort(after.change)} is the factory key.` });
     }
     if (readIsFree(before) && !readIsFree(after)) {
-      if (fileNo === 1) notes.push({ tone: 'danger', text: 'Phones will no longer find the link: they read this card info first, without a key.' });
-      if (fileNo === 2) notes.push({ tone: 'danger', text: 'Phones will no longer be able to open the link: they read it without a key.' });
+      if (fileNo === 1) notes.push({ tone: 'danger', text: 'Phones will no longer find the link.' });
+      if (fileNo === 2) notes.push({ tone: 'danger', text: 'Phones will no longer open the link.' });
     }
     if (!writeIsFree(before) && writeIsFree(after)) {
-      notes.push({ tone: 'warn', text: fileNo === 2 ? 'Anyone with a phone could rewrite your link.' : 'Anyone with a phone could rewrite this file.' });
+      notes.push({ tone: 'warn', text: fileNo === 2 ? 'Link writable by anyone.' : 'File writable by anyone.' });
     }
     if (ra === 'Nobody' && rb !== 'Nobody') {
-      notes.push({ tone: 'warn', text: irreversible ? 'Nobody will ever be able to read this file again.' : 'Nobody will be able to read this file while these rules stay.' });
+      notes.push({ tone: 'warn', text: irreversible ? 'Never readable again.' : 'Unreadable under these rules.' });
     }
     if (ctx.secureLink && fileNo === 2) {
-      notes.push({ tone: 'info', text: 'The secure link stays on. Saving the rules may restart the tap counter at 0.' });
+      notes.push({ tone: 'info', text: 'Secure link stays on. Tap counter may reset to 0.' });
     }
   }
 

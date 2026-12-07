@@ -51,7 +51,7 @@ async function readCurrent() {
   try {
     const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
     current.value = info ?? null;
-    if (info?.sessionDropped) toast('info', 'Session ended', 'The tag only mirrors SDM data outside a session, so the session was closed for this read.');
+    if (info?.sessionDropped) toast('info', 'Session ended', 'SDM mirrors only outside a session.');
   } finally {
     reading.value = false;
   }
@@ -113,7 +113,7 @@ async function write() {
         <HexViewer v-else :hex="preview.hex" max-height="12rem" />
         <p v-if="tooBig" class="banner banner-danger py-2 text-xs">The message does not fit in file 02.</p>
         <p v-if="sdmOverlap" class="banner banner-warn py-2 text-xs">
-          SDM is enabled on file 02 and its mirror offsets fall inside the new message: the tag will overwrite those bytes on every read.
+          SDM mirror offsets fall inside the new message: the tag overwrites those bytes on every read.
         </p>
         <div class="flex justify-end">
           <button class="btn btn-primary" :disabled="!!preview.error || tooBig" @click="confirm = true">Write NDEF…</button>

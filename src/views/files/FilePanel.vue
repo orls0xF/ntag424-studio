@@ -241,10 +241,9 @@ async function applySettings(phrase: string | null) {
           <SessionGate v-if="readNeedsKey !== null" :key-no="readNeedsKey" what="Reading this file" />
           <template v-if="fileNo === 2 && settings?.sdmEnabled">
             <p v-if="app.session" class="banner banner-warn py-2 text-xs">
-              A session is active: the tag does not apply SDM mirroring inside a session, so this read returns the static template (zero
-              placeholders, no counter increment). End the session, or use Read NDEF on the Overview, to see mirrored data.
+              Session active: no SDM mirroring (zero placeholders, no counter increment).
             </p>
-            <p v-else class="help mt-0">Reading from offset 0 triggers SDM mirroring and increments the read counter.</p>
+            <p v-else class="help mt-0">Read from offset 0: SDM mirroring, counter +1.</p>
           </template>
           <HexViewer v-if="data" :hex="data.data" :base-offset="data.offset" :ranges="readRanges" />
         </div>
@@ -350,7 +349,7 @@ async function applySettings(phrase: string | null) {
       @close="writeConfirm = false"
       @confirm="confirmWrite"
     >
-      <p>This overwrites bytes <span class="mono">{{ writeOffset }}</span> to <span class="mono">{{ writeOffset + (writeHex ? hexLength(writeHex) : 0) - 1 }}</span> of file {{ fileNo }}. The previous content of that range is not kept.</p>
+      <p>Overwrites bytes <span class="mono">{{ writeOffset }}</span>–<span class="mono">{{ writeOffset + (writeHex ? hexLength(writeHex) : 0) - 1 }}</span> of file {{ fileNo }}.</p>
       <div v-if="writeHex" class="mt-3"><HexViewer :hex="writeHex" :base-offset="writeOffset" max-height="8rem" /></div>
     </ConfirmDialog>
 
@@ -372,8 +371,7 @@ async function applySettings(phrase: string | null) {
         Change access becomes Never: after this, nobody (not even with {{ accessLabel(changeKey).toLowerCase() }}) can ever change the settings of file {{ fileNo }} again.
       </p>
       <p v-else-if="freeChange" class="mt-3 font-medium text-danger">
-        Change access becomes Free: anyone with a phone can then send ChangeFileSettings without a key, alter or disable SDM, or set Change to
-        Never and lock the settings of file {{ fileNo }} forever.
+        Change becomes Free: anyone can alter, disable SDM or lock file {{ fileNo }} forever.
       </p>
       <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">Enabling or re-enabling SDM resets SDMReadCtr to 0.</p>
     </ConfirmDialog>

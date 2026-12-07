@@ -37,9 +37,9 @@ const password = ref('');
 const password2 = ref('');
 const pwBusy = ref(false);
 const pwError = computed(() => {
-  if (pwMode.value === 'open') return password.value ? null : 'Enter the password.';
-  if (password.value.length < 8) return 'Use at least 8 characters.';
-  if (password.value !== password2.value) return 'The passwords do not match.';
+  if (pwMode.value === 'open') return password.value ? null : 'Enter password';
+  if (password.value.length < 8) return 'At least 8 characters';
+  if (password.value !== password2.value) return 'Passwords differ';
   return null;
 });
 
@@ -70,7 +70,7 @@ async function submitPassword() {
     const pw = password.value;
     const s = await run(() => (pwMode.value === 'create' ? api.vaultCreate(pwPath.value, pw) : api.vaultOpen(pwPath.value, pw)), {
       context: 'Your keys',
-      success: pwMode.value === 'create' ? 'Keys file created' : 'Your keys are unlocked',
+      success: pwMode.value === 'create' ? 'Keys file created' : 'Keys unlocked',
       noSessionSync: true,
     });
     if (s) {
@@ -86,7 +86,7 @@ async function submitPassword() {
 
 async function lock() {
   maskAll();
-  await run(() => api.vaultLock(), { success: 'Your keys are locked', noSessionSync: true });
+  await run(() => api.vaultLock(), { success: 'Keys locked', noSessionSync: true });
   await refreshVault();
 }
 
@@ -110,9 +110,9 @@ const cpNew = ref('');
 const cpNew2 = ref('');
 const cpBusy = ref(false);
 const cpError = computed(() => {
-  if (!cpOld.value) return 'Enter the current password.';
-  if (cpNew.value.length < 8) return 'Use at least 8 characters.';
-  if (cpNew.value !== cpNew2.value) return 'The new passwords do not match.';
+  if (!cpOld.value) return 'Enter current password';
+  if (cpNew.value.length < 8) return 'At least 8 characters';
+  if (cpNew.value !== cpNew2.value) return 'Passwords differ';
   return null;
 });
 async function changePassword() {
@@ -208,7 +208,7 @@ async function reveal(uid: string, k: VaultKeyMeta) {
 }
 async function copyKey(uid: string, k: VaultKeyMeta) {
   const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Copy key', noSessionSync: true });
-  if (hex && (await copyText(hex))) toast('ok', `${keyLabel(k.keyNo)} copied`, 'The clipboard now holds a secret key: clear it when you are done.');
+  if (hex && (await copyText(hex))) toast('ok', `${keyLabel(k.keyNo)} copied`, 'Clear the clipboard when done.');
 }
 
 // ---- Mark a record active
@@ -221,7 +221,7 @@ async function confirmPromote() {
   try {
     const r = await run(() => api.vaultSetKeyStatus(p.uid, p.key.keyNo, p.key.id, 'active'), {
       context: 'Your keys',
-      success: `The app now uses this saved ${keyLabel(p.key.keyNo).toLowerCase()}`,
+      success: `${keyLabel(p.key.keyNo)} now in use`,
       noSessionSync: true,
     });
     if (r) {
@@ -251,9 +251,9 @@ const addStatus = ref<KeyStatus>('pending');
 const addNote = ref('');
 const addBusy = ref(false);
 const addError = computed(() => {
-  if (!/^[0-9A-F]{14}$/.test(normalizeHex(addUid.value))) return 'The serial number must be 7 bytes (14 hex digits).';
-  if (!/^[0-9A-F]{32}$/.test(normalizeHex(addHex.value))) return 'The key must be 16 bytes (32 hex digits).';
-  if (!Number.isInteger(addVersion.value) || addVersion.value < 0 || addVersion.value > 255) return 'The version must be 0..255.';
+  if (!/^[0-9A-F]{14}$/.test(normalizeHex(addUid.value))) return 'UID: 14 hex digits';
+  if (!/^[0-9A-F]{32}$/.test(normalizeHex(addHex.value))) return 'Key: 32 hex digits';
+  if (!Number.isInteger(addVersion.value) || addVersion.value < 0 || addVersion.value > 255) return 'Version: 0..255';
   return null;
 });
 function startAdd(uid?: string) {
@@ -272,7 +272,7 @@ async function submitAdd() {
   try {
     const r = await run(
       () => api.vaultPutKey(normalizeHex(addUid.value), addKeyNo.value, normalizeHex(addHex.value), addVersion.value, addStatus.value, addNote.value.trim() || null),
-      { context: 'Your keys', success: 'Key saved in your keys file', noSessionSync: true },
+      { context: 'Your keys', success: 'Key saved', noSessionSync: true },
     );
     if (r) {
       addOpen.value = false;
@@ -294,7 +294,7 @@ const addReplacesActive = computed(() => {
 function tagState(e: VaultEntry): { text: string; chip: string } {
   const master = e.keys.find((k) => k.keyNo === 0 && k.status === 'active');
   if (!master) return { text: 'Master key not saved', chip: 'chip-neutral' };
-  return master.version > 0 ? { text: 'Protected with your keys', chip: 'chip-ok' } : { text: 'Factory keys', chip: 'chip-warn' };
+  return master.version > 0 ? { text: 'Own keys', chip: 'chip-ok' } : { text: 'Factory keys', chip: 'chip-warn' };
 }
 
 function fmtDate(iso: string) {
@@ -308,13 +308,13 @@ function slots(e: VaultEntry): { keyNo: number; status: KeyStatus | null; text: 
     const cur = ks.find((k) => k.status === 'active') ?? [...ks].filter((k) => k.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
     if (!cur) return { keyNo: n, status: null, text: 'Not saved', title: `${keyLabel(n)}: nothing saved` };
     const factory = cur.version === 0 && cur.status === 'active';
-    const text = cur.status === 'pending' ? 'Not confirmed' : factory ? 'Factory' : 'Yours';
+    const text = cur.status === 'pending' ? 'Pending' : factory ? 'Factory' : 'Own key';
     return { keyNo: n, status: cur.status, text, title: `${keyLabel(n)}: ${STATUS_TEXT[cur.status].toLowerCase()}, version ${cur.version}` };
   });
 }
 
 const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'chip-warn', retired: 'chip-neutral' };
-const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not confirmed', retired: 'Old' };
+const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Pending', retired: 'Old' };
 </script>
 
 <template>
@@ -328,16 +328,12 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
         </div>
         <div class="min-w-0 flex-1">
           <p class="text-[14px] font-semibold">
-            <Explain term="vault">Your keys file</Explain>
-            <span class="state" :class="unlocked ? 'on' : ''">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'Not created yet' }}</span>
-          </p>
-          <p class="mt-1 text-[12.5px] text-muted">
-            The keys of your tags, encrypted with your password on this computer. The password is never stored. A key is shown only when you ask,
-            and hidden again after {{ REVEAL_SECONDS }} seconds.
+            <Explain term="vault">Your keys</Explain>
+            <span class="state" :class="unlocked ? 'on' : ''">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'Not created' }}</span>
           </p>
           <p v-if="app.vault?.path" class="mono mt-2 truncate text-[11.5px] text-subtle" :title="app.vault.path">{{ app.vault.path }}</p>
           <p v-if="unlocked" class="mt-0.5 text-[11.5px] text-subtle">
-            {{ app.vault?.entryCount ?? 0 }} {{ (app.vault?.entryCount ?? 0) === 1 ? 'tag' : 'tags' }} · locks itself after {{ app.vault?.autoLockMinutes ?? 15 }} minutes without use
+            {{ app.vault?.entryCount ?? 0 }} {{ (app.vault?.entryCount ?? 0) === 1 ? 'tag' : 'tags' }} · auto-lock {{ app.vault?.autoLockMinutes ?? 15 }} min
           </p>
         </div>
       </div>
@@ -350,12 +346,12 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
         </template>
         <template v-else>
           <button v-if="app.vault?.path && app.vault.exists" class="btn btn-sm btn-primary" @click="openWithPath(app.vault.path)"><LockOpen :size="13" /> Unlock…</button>
-          <button class="btn btn-sm" :class="app.vault?.exists ? '' : 'btn-primary'" @click="startOpen"><FolderOpen :size="13" /> Open a keys file…</button>
-          <button class="btn btn-sm" @click="startCreate"><FilePlus :size="13" /> Create a new one…</button>
+          <button class="btn btn-sm" :class="app.vault?.exists ? '' : 'btn-primary'" @click="startOpen"><FolderOpen :size="13" /> Open file…</button>
+          <button class="btn btn-sm" @click="startCreate"><FilePlus :size="13" /> New file…</button>
         </template>
       </div>
       <p v-if="isDemo && !unlocked" class="mt-3 text-[12px] text-violet">
-        Demo: the password of the sample keys file is <span class="mono font-semibold">demo-password</span>.
+        Demo password: <span class="mono font-semibold">demo-password</span>
       </p>
     </section>
 
@@ -363,12 +359,12 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
       <div class="mt-5 mb-3 flex items-center gap-2">
         <div class="relative min-w-0 flex-1">
           <Search :size="14" class="absolute top-2.5 left-2.5 text-subtle" />
-          <input v-model="query" class="input pl-8" placeholder="Search by name or serial number" aria-label="Search your tags" />
+          <input v-model="query" class="input pl-8" placeholder="Search name or UID" aria-label="Search tags" />
         </div>
         <span class="shrink-0 text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }}</span>
       </div>
 
-      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" text="A tag appears here when you protect it with your own keys (click a key on the chip, then “Protect with new keys”)." />
+      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" />
 
       <div class="space-y-3">
         <section v-for="e in filtered" :key="e.uid" class="tag" :class="{ here: e.uid === tagUid }">
@@ -380,11 +376,11 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
                 <span class="chip h-5" :class="tagState(e).chip">{{ tagState(e).text }}</span>
               </p>
               <p class="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
-                Serial number <span class="mono text-fg">{{ e.uid }}</span>
-                <CopyButton :value="e.uid" label="Copy serial number" />
+                UID <span class="mono text-fg">{{ e.uid }}</span>
+                <CopyButton :value="e.uid" label="Copy UID" />
               </p>
             </div>
-            <button class="btn btn-ghost btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Name and notes</button>
+            <button class="btn btn-ghost btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Edit</button>
           </header>
 
           <form v-if="editUid === e.uid" class="mt-3 grid gap-2.5" @submit.prevent="saveEdit">
@@ -415,10 +411,8 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
           </ul>
 
           <div class="mt-3">
-            <Disclosure label="Show saved keys (advanced)">
-              <p class="mb-2 text-[12px] text-muted">
-                Every key ever saved for this tag. “In use” is the one the app tries; older ones are kept as history. Updated {{ fmtDate(e.updatedAt) }}.
-              </p>
+            <Disclosure label="Show key history">
+              <p class="mb-2 text-[12px] text-muted">Updated {{ fmtDate(e.updatedAt) }}</p>
               <p v-if="!e.keys.length" class="text-[12px] text-muted">No keys saved.</p>
               <ul class="space-y-1.5">
                 <li v-for="k in keyRows(e)" :key="k.id" class="rec" :style="{ '--kc': keyColor(k.keyNo) }">
@@ -426,7 +420,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
                     <span class="dot" />
                     <span class="text-[12.5px] font-semibold" :style="{ color: keyInk(k.keyNo) }">{{ keyLabel(k.keyNo) }}</span>
                     <span class="chip h-5" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
-                    <span class="text-[11px] text-subtle">version {{ k.version }} · {{ fmtDate(k.createdAt) }}</span>
+                    <span class="text-[11px] text-subtle">v{{ k.version }} · {{ fmtDate(k.createdAt) }}</span>
                     <div class="flex-1" />
                     <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm" @click="promote = { uid: e.uid, key: k }">Use this one</button>
                   </div>
@@ -444,35 +438,31 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
                   <p v-if="k.note" class="mt-0.5 text-[11.5px] text-muted">{{ k.note }}</p>
                 </li>
               </ul>
-              <button class="btn btn-ghost btn-sm mt-2 -ml-2" @click="startAdd(e.uid)"><Plus :size="13" /> Add a key by hand…</button>
+              <button class="btn btn-ghost btn-sm mt-2 -ml-2" @click="startAdd(e.uid)"><Plus :size="13" /> Add key…</button>
             </Disclosure>
           </div>
         </section>
       </div>
 
-      <button class="btn btn-ghost btn-sm mt-3 -ml-2" @click="startAdd()"><Plus :size="13" /> Add a key by hand, for another tag (advanced)…</button>
+      <button class="btn btn-ghost btn-sm mt-3 -ml-2" @click="startAdd()"><Plus :size="13" /> Add key for another tag…</button>
     </template>
 
     <ConfirmDialog
       :open="!!promote"
-      :title="promote ? `Use this saved ${keyLabel(promote.key.keyNo).toLowerCase()}?` : ''"
+      :title="promote ? `Use this ${keyLabel(promote.key.keyNo)}` : ''"
       confirm-label="Use this one"
       :busy="promoteBusy"
       @close="promote = null"
       @confirm="confirmPromote"
     >
       <p v-if="promote">
-        The {{ keyLabel(promote.key.keyNo).toLowerCase() }} saved on {{ fmtDate(promote.key.createdAt) }} for the tag with serial number
-        <span class="mono">{{ promote.uid }}</span> becomes the one the app uses. The one in use now is kept as an old key.
+        {{ keyLabel(promote.key.keyNo) }} from {{ fmtDate(promote.key.createdAt) }} for <span class="mono">{{ promote.uid }}</span> becomes in use. The current one becomes old.
       </p>
-      <p class="mt-3 text-muted">
-        Nothing is sent to the tag. Do this only if you are sure the tag holds this key: with the wrong one, the guided tasks fail and each try
-        counts as a <Explain term="wrong try">wrong try</Explain>.
-      </p>
+      <p class="mt-3 text-muted">Nothing is sent to the tag.</p>
     </ConfirmDialog>
 
     <!-- Password -->
-    <Modal :open="pwOpen" :title="pwMode === 'create' ? 'Create a keys file' : 'Unlock your keys'" :subtitle="pwPath" size="sm" :persistent="pwBusy" @close="pwOpen = false">
+    <Modal :open="pwOpen" :title="pwMode === 'create' ? 'Create keys file' : 'Unlock Your keys'" :subtitle="pwPath" size="sm" :persistent="pwBusy" @close="pwOpen = false">
       <form class="space-y-3" @submit.prevent="submitPassword">
         <div>
           <label class="label" for="vpw">{{ pwMode === 'create' ? 'New password' : 'Password' }}</label>
@@ -481,7 +471,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
         <div v-if="pwMode === 'create'">
           <label class="label" for="vpw2">Repeat password</label>
           <input id="vpw2" v-model="password2" type="password" class="input" autocomplete="off" />
-          <p class="help">There is no recovery: if you forget this password, the keys in the file are lost.</p>
+          <p class="help">Not recoverable.</p>
         </div>
         <p v-if="password && pwError" class="field-error">{{ pwError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
@@ -495,7 +485,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
     </Modal>
 
     <!-- Change password -->
-    <Modal :open="cpOpen" title="Change the password" size="sm" :persistent="cpBusy" @close="cpOpen = false">
+    <Modal :open="cpOpen" title="Change password" size="sm" :persistent="cpBusy" @close="cpOpen = false">
       <form class="space-y-3" @submit.prevent="changePassword">
         <div>
           <label class="label" for="cp-old">Current password</label>
@@ -509,10 +499,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
           <label class="label" for="cp-new2">Repeat new password</label>
           <input id="cp-new2" v-model="cpNew2" type="password" class="input" autocomplete="off" />
         </div>
-        <p class="help">
-          The automatic <span class="mono">.bak</span> copy next to the keys file is re-encrypted too. Backups you made earlier with Back up still open
-          with the old password: delete them if it may have leaked.
-        </p>
+        <p class="help">The <span class="mono">.bak</span> copy is re-encrypted. Earlier backups keep the old password.</p>
         <p v-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
@@ -525,11 +512,11 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
     </Modal>
 
     <!-- Add key -->
-    <Modal :open="addOpen" title="Add a key by hand" subtitle="Saves a key you already know, for example from another system. Nothing is sent to the tag." size="md" :persistent="addBusy" @close="addOpen = false">
+    <Modal :open="addOpen" title="Add key" subtitle="Saved only. Nothing is sent to the tag." size="md" :persistent="addBusy" @close="addOpen = false">
       <form class="space-y-3" @submit.prevent="submitAdd">
         <div class="grid grid-cols-[1fr_120px] gap-3">
           <div>
-            <label class="label" for="add-uid">Serial number of the tag</label>
+            <label class="label" for="add-uid">Tag UID</label>
             <input id="add-uid" v-model="addUid" class="input mono" placeholder="14 hex digits" spellcheck="false" />
           </div>
           <div>
@@ -557,7 +544,7 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
             <label class="label" for="add-status">State</label>
             <select id="add-status" v-model="addStatus" class="select">
               <option value="active">In use</option>
-              <option value="pending">Not confirmed</option>
+              <option value="pending">Pending</option>
               <option value="retired">Old</option>
             </select>
           </div>
@@ -567,17 +554,16 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
           </div>
         </div>
         <p v-if="addReplacesActive" class="banner banner-warn py-2 text-xs">
-          The {{ keyLabel(addKeyNo).toLowerCase() }} in use for this tag becomes an old key, and the app tries this one from now on. Save it as
-          not confirmed unless you are sure it is the key on the tag.
+          Replaces the {{ keyLabel(addKeyNo) }} in use. Use Pending unless sure.
         </p>
-        <p v-else-if="addStatus === 'pending'" class="help">A key that is not confirmed is kept, and can be marked “In use” later.</p>
+        
         <p v-if="(addUid || addHex) && addError" class="field-error">{{ addError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
       <template #footer>
         <button class="btn" :disabled="addBusy" @click="addOpen = false">Cancel</button>
         <button class="btn btn-primary" :disabled="!!addError || addBusy" @click="submitAdd">
-          <LoaderCircle v-if="addBusy" :size="14" class="spin" /> Save the key
+          <LoaderCircle v-if="addBusy" :size="14" class="spin" /> Save key
         </button>
       </template>
     </Modal>

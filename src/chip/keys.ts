@@ -118,10 +118,10 @@ export function opensAttr(conds: AccessCond | readonly AccessCond[] | null | und
 
 /** Plain words for a permission, e.g. 'Read' → "Who can read the content". */
 export const RIGHT_LABELS = {
-  read: { short: 'Read', long: 'Read the content' },
-  write: { short: 'Write', long: 'Change the content' },
-  readWrite: { short: 'Read & write', long: 'Read and change the content' },
-  change: { short: 'Change rules', long: 'Change these rules' },
+  read: { short: 'Read', long: 'Read content' },
+  write: { short: 'Write', long: 'Write content' },
+  readWrite: { short: 'Read & write', long: 'Read and write content' },
+  change: { short: 'Change rules', long: 'Change rules' },
 } as const;
 /** One of the four permissions of a file. */
 export type Right = keyof typeof RIGHT_LABELS;
