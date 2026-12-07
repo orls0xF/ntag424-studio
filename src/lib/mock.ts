@@ -597,7 +597,11 @@ const handlers: Record<string, Handler> = {
     const fileBytes = encodeRecords((a.records as NdefRecordInput[]) ?? []);
     const f = file(2);
     if (fileBytes.length > f.size) fail('input', `NDEF message too large: ${fileBytes.length} bytes, file holds ${f.size}`);
-    if (!canAccess([f.settings.access.write, f.settings.access.readWrite])) fail('card', 'Permission denied: the NDEF file is not writable with the current session', 0x919d);
+    if (!canAccess([f.settings.access.write, f.settings.access.readWrite])) {
+      // Like the tag: a locked (never) or key-protected file refuses the write.
+      exchange(wrap(0x8d, '02000000020000' + '0000'), '', 0x919d, 'WriteData NLEN=0');
+      fail('card', 'Permission denied: the NDEF file is not writable with the current session', 0x919d);
+    }
     f.data.set([0, 0], 0);
     exchange(wrap(0x8d, '02000000020000' + '0000'), '', 0x9100, 'WriteData NLEN=0');
     f.data.set(fileBytes.slice(2), 2);
