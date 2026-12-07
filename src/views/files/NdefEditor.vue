@@ -105,7 +105,7 @@ async function write() {
           </button>
         </div>
         <button class="btn btn-sm" @click="rows.push({ kind: 'uri', value: '', lang: 'en' })"><Plus :size="13" /> Add record</button>
-        <p class="help">For dynamic SUN links use the SUN / SDM builder, which also sets the SDM offsets.</p>
+        <p class="help">SDM URI: use SDM layout (sets the offsets).</p>
       </div>
       <div class="space-y-3">
         <p class="section-label">T4T file preview · {{ preview.hex.length / 2 }} / {{ size }} bytes</p>
@@ -122,7 +122,7 @@ async function write() {
     </div>
 
     <ConfirmDialog :open="confirm" title="Write NDEF message" confirm-label="Write" :busy="writing" @close="confirm = false" @confirm="write">
-      <p>The NDEF file (file 02) will be rewritten in three steps: NLEN = 0, the message body, then the real NLEN ({{ preview.hex.length / 2 - 2 }}).</p>
+      <p>File 02 rewritten in 3 steps: NLEN = 0, message, NLEN = {{ preview.hex.length / 2 - 2 }}.</p>
       <ul class="mt-3 space-y-1">
         <li v-for="(r, i) in records" :key="i" class="font-mono text-[12px] break-all">
           {{ r.kind === 'uri' ? 'URI' : 'Text' }} · {{ r.kind === 'uri' ? r.uri : r.kind === 'text' ? r.text : '' }}
