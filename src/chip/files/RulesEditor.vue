@@ -54,6 +54,7 @@ const plan = computed(() =>
     : null,
 );
 const dirty = computed(() => !!plan.value?.changes.length);
+const confirmOpen = ref(false);
 
 // The rules were read again (or the tag changed): start over from them unless something was edited.
 watch(
@@ -63,12 +64,17 @@ watch(
   },
 );
 
+// The rules are gone (tag removed or being read again): close the confirmation, so it never
+// reopens by itself for whatever tag comes next.
+watch(fs, (v) => {
+  if (!v) confirmOpen.value = false;
+});
+
 function reset() {
   draft.value = fs.value ? { ...fs.value.access } : null;
 }
 
 const allowed = computed(() => canDo(view.value.rights.change));
-const confirmOpen = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
 

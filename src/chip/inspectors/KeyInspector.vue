@@ -140,7 +140,7 @@ function replace() {
 
     <Section title="What you can do">
       <ol class="how">
-        <li>Only the master key can replace keys, so unlock it first.</li>
+        <li>Only the master key can replace keys. The steps ask for it (or use it when it is unlocked).</li>
         <li>The new key is saved in <Explain term="vault">Your keys</Explain> first, then written to the tag, then tried on it.</li>
         <li v-if="keyNo !== 0">The tag also wants the current {{ keyShort(keyNo) }}: the steps ask for it (factory key, Your keys, or pasted).</li>
         <li v-else>Replacing the master key locks it: unlock it again with the new key from Your keys.</li>
@@ -151,12 +151,13 @@ function replace() {
           :description="`Put a new secret key in this slot. It is saved in Your keys before it is written.`"
           :icon="RefreshCcw"
           :needs="0"
+          :asks-for-key="true"
           trace-id="keys:replace"
           @click="replace"
         />
         <ActionButton
           label="Protect with new keys"
-          description="Replace all five keys with new random keys, saved in Your keys first. It asks for the master key itself."
+          description="Replace all five keys with new random keys, saved in Your keys first."
           :icon="ShieldCheck"
           :needs="0"
           :asks-for-key="true"

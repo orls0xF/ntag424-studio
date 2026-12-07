@@ -76,7 +76,7 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved
             <LoaderCircle v-if="st.keys === 'busy'" :size="13" class="spin" /><ShieldQuestion v-else :size="13" /> Check keys
           </button>
           <button type="button" class="btn btn-ghost btn-sm text-accent" @click="openTask('protect-keys')">
-            Protect with keys <ArrowRight :size="13" />
+            Protect with new keys <ArrowRight :size="13" />
           </button>
         </template>
         <template #done>Only someone with the <Explain term="master key">master key</Explain> can take control of the tag.</template>

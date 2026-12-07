@@ -17,6 +17,7 @@ import Modal from '../../components/Modal.vue';
 import SessionGate from '../../components/SessionGate.vue';
 import CopyButton from '../../components/CopyButton.vue';
 import { builderSeed, lastTemplate } from './shared';
+import { useEmbed } from '../../chip/embed';
 
 const KEYS: AccessCond[] = [0, 1, 2, 3, 4];
 
@@ -197,6 +198,9 @@ const phrase = ref('');
 const steps = ref<{ write: StepState; settings: StepState }>({ write: 'idle', settings: 'idle' });
 const stepError = ref<string | null>(null);
 const running = computed(() => steps.value.write === 'running' || steps.value.settings === 'running');
+// Inside a dialog over the chip: it cannot be closed (nor Escape go through) between the two steps.
+const embed = useEmbed();
+watch(running, (b) => embed?.setBusy(b));
 const finished = computed(() => steps.value.settings === 'done');
 
 function openApply() {

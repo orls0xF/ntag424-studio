@@ -2,7 +2,7 @@
 // those rules would mean, for the file inspector. Pure functions, no tag access.
 //
 //   ruleSentence('read', 0xE)        'Anyone can read this.'
-//   ruleSentence('write', 0)         'Only Key 0 can rewrite this.'
+//   ruleSentence('write', 0)         'Key 0 can rewrite this.'
 //   ruleSentence('change', 0xF)      'Never: nobody can ever change these rules.'
 //   readWhoOf(access) / writeWhoOf(access)   'Anyone', 'Key 2 or Key 3', 'Nobody'
 //   planRuleChange(fileNo, before, after, ctx)   the changes in plain words, warnings,
@@ -39,12 +39,15 @@ const NEVER_TEXT: Record<Right, string> = {
   change: 'Never: nobody can ever change these rules.',
 };
 
-/** One plain sentence for one rule: "Anyone can read this.", "Only Key 0 can rewrite this.", … */
+/**
+ * One plain sentence for one rule: "Anyone can read this.", "Key 0 can rewrite this.", …
+ * Never "Only": another rule may grant the same (Read & write counts for Read and for Write).
+ */
 export function ruleSentence(right: Right, c: AccessCond | null): string {
   if (c === null) return 'Not read yet.';
   if (c === FREE) return `Anyone can ${VERB[right]}.`;
   if (c === NEVER) return NEVER_TEXT[right];
-  if (isKeyNo(c)) return `Only ${keyShort(c)} can ${VERB[right]}.`;
+  if (isKeyNo(c)) return right === 'readWrite' ? `${keyShort(c)} can read and rewrite this (it counts for Read and for Write).` : `${keyShort(c)} can ${VERB[right]}.`;
   return 'An unknown value: this tag uses a setting the app does not know.';
 }
 

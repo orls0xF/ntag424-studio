@@ -245,13 +245,27 @@ async function readContent(fileNo: FileNo, current: () => boolean): Promise<void
   }
 }
 
-/** Reads the tap counter when the tag lets it be read now (free, or with the unlocked key). */
-async function readCounter(current: () => boolean): Promise<void> {
+/** How the tap counter can be read now: 'free', the unlocked key number, or null (not readable now, or no secure link). */
+function counterAccess(): 'free' | number | null {
   const fs = state.files[2].settings;
   const sdm = fs?.sdmEnabled ? fs.sdm : null;
-  const access = sdm && sdm.ctrRet !== NEVER ? grants([sdm.ctrRet], app.session?.keyNo ?? null) : null;
+  return sdm && sdm.ctrRet !== NEVER ? grants([sdm.ctrRet], app.session?.keyNo ?? null) : null;
+}
+
+/** Forgets the tap counter (its rules changed, or it cannot be read now: an old number must not stay on screen). */
+function forgetCounter(): void {
+  state.counter = null;
+  state.counterWith = null;
+}
+
+/** Reads the tap counter when the tag lets it be read now (free, or with the unlocked key); forgets it otherwise. */
+async function readCounter(current: () => boolean): Promise<void> {
+  const access = counterAccess();
   if (access === null) {
-    if (current()) state.counterNote = null;
+    if (current()) {
+      forgetCounter();
+      state.counterNote = null;
+    }
     return;
   }
   try {
@@ -277,6 +291,8 @@ async function readDetails(): Promise<void> {
       try {
         const fs = await call(() => api.fileGetSettings(n));
         if (!current()) return;
+        // The link's settings changed (secure link set up or off, new rules, locked): the old count no longer holds.
+        if (n === 2 && fs.raw !== state.files[2].settings?.raw) forgetCounter();
         setFile(n, { settings: fs, settingsNote: null });
         app.fileSettings = { ...app.fileSettings, [n]: fs };
       } catch (e) {
@@ -332,15 +348,10 @@ async function readContents(): Promise<void> {
       await readContent(n, current);
       if (!current()) return;
     }
-    // The tap counter: read once when it can be read now, forgotten when only a key that is locked again could read it.
-    const sdm = state.files[2].settings?.sdmEnabled ? state.files[2].settings?.sdm : null;
-    const counterAccess = sdm && sdm.ctrRet !== NEVER ? grants([sdm.ctrRet], keyNo) : null;
-    if (counterAccess === null && typeof state.counterWith === 'number') {
-      state.counter = null;
-      state.counterWith = null;
-    } else if (counterAccess !== null && state.counter === null) {
-      await readCounter(current);
-    }
+    // The tap counter: read once when it can be read now, forgotten as soon as it cannot be read now.
+    const ctr = counterAccess();
+    if (ctr === null) forgetCounter();
+    else if (state.counter === null || state.counterWith !== ctr) await readCounter(current);
   } finally {
     if (token === readToken) state.loading = false;
   }
@@ -571,7 +582,8 @@ function install(): void {
     watch(
       () => [app.modal?.id ?? null, app.taskRun, app.drawer, app.authOpen],
       () => {
-        if (state.stale && (app.modal || idle())) void refresh();
+        // Never while a dialog is in the middle of its own commands (app.modal.busy).
+        if (state.stale && ((app.modal && !app.modal.busy) || idle())) void refresh();
         // Back on the chip after a key was unlocked elsewhere: read what that key opens.
         else if (idle() && app.session && !state.loading) void readContents();
       },

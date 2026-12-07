@@ -8,7 +8,7 @@
 //   'read'           Read the tag                    –
 //   'write-link'     Write a simple link             –
 //   'secure-link'    Set up a secure link            –
-//   'protect-keys'   Protect with keys (all keys)    –
+//   'protect-keys'   Protect with new keys (all keys)    –
 //   'lock-forever'   Lock forever                    –
 //   'check-link'     Check a link                    –
 //   'change-key'     Replace one key (wizard)        { initialSlot: 0..4, currentVersions?: (number | null)[] }

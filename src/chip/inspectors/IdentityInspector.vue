@@ -156,7 +156,7 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
           label="Check it is genuine"
           :description="summary.uidRandom ? 'This tag hides its serial number, so a key must be unlocked. Changes nothing.' : 'Reads the NXP signature. No key needed, changes nothing.'"
           :icon="BadgeCheck"
-          :needs="summary.uidRandom ? anyKey : null"
+          :needs="summary.uidRandom ? anyKey : undefined"
           :busy="summary.checkingGenuine"
           trace-id="identity:genuine"
           @click="checkGenuine()"
@@ -188,7 +188,7 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
 
     <!-- Technical details -->
     <Section title="More">
-      <ActionButton label="Read everything in plain words" description="A guided summary of the whole tag." :icon="ScanLine" @click="openTask('read')" />
+      <ActionButton label="Is my tag safe? (summary)" description="Everything about this tag in plain words, and what to fix." :icon="ScanLine" @click="openTask('read')" />
       <div class="mt-3">
         <Disclosure label="Show technical details">
           <p v-if="!v" class="text-[12px] text-muted">Place a tag on the reader to see its details.</p>

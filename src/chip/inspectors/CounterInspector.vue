@@ -130,7 +130,7 @@ async function readNow() {
 
     <Section title="What it is">
       <p class="text-[12.5px] text-muted">
-        A number inside the chip that goes up by one every time a phone reads the link. It only ever goes up.
+        A number inside the chip that goes up by one every time a phone reads the link. It only goes up, except that setting up a secure link starts it again from zero.
       </p>
       <dl v-if="mode === 'on' && sdm" class="facts mt-3">
         <dt>In the link</dt>

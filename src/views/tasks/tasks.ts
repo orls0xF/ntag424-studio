@@ -24,7 +24,7 @@ export interface TaskDef {
 export const TASKS: TaskDef[] = [
   {
     id: 'read',
-    title: 'Read the tag',
+    title: 'Is my tag safe?',
     description: 'See what is on the tag and what a phone will open.',
     icon: ScanLine,
   },
@@ -42,7 +42,7 @@ export const TASKS: TaskDef[] = [
   },
   {
     id: 'protect-keys',
-    title: 'Protect with keys',
+    title: 'Protect with new keys',
     description: 'Replace the factory keys with your own and keep them safe.',
     icon: KeyRound,
   },

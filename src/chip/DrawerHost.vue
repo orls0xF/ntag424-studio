@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Side drawers over the chip (app.drawer): "Your keys" (the vault), and the
 // command log with the raw command console. They slide in from the right and
-// show above a dialog (so a task can send you to your keys and back).
+// show above a dialog (so a task can send you to your keys and back). They
+// start below the top bar, so its toggles (and "Unlocked with") stay in view.
 // Escape closes them (handled by App.vue).
 import { computed, provide } from 'vue';
 import { ScrollText, SquareTerminal, Vault, X } from '@lucide/vue';
@@ -19,13 +20,13 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
 <template>
   <Teleport to="body">
     <Transition name="scrim">
-      <div v-if="app.drawer" class="fixed inset-0 z-[44] bg-black/45" @mousedown.self="closeDrawer" />
+      <div v-if="app.drawer" class="scrim fixed inset-x-0 top-12 bottom-0 z-[44]" @mousedown.self="closeDrawer" />
     </Transition>
     <Transition name="drawer">
       <aside
         v-if="app.drawer"
-        class="drawer fixed top-0 right-0 bottom-0 z-[45] flex flex-col border-l border-line bg-bg shadow-pop"
-        :class="isLog ? 'w-[min(860px,94vw)]' : 'w-[min(640px,94vw)]'"
+        class="drawer fixed top-12 right-0 bottom-0 z-[45] flex flex-col border-l border-line bg-bg shadow-pop"
+        :class="isLog ? 'w-[min(760px,max(60vw,560px),94vw)]' : 'w-[min(440px,94vw)]'"
         role="dialog"
         aria-modal="true"
         :aria-label="isLog ? 'Command log' : 'Your keys'"
@@ -49,7 +50,7 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
             </div>
           </template>
           <template v-else>
-            <span class="ic gold"><Vault :size="17" /></span>
+            <span class="ic neutral"><Vault :size="17" /></span>
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold tracking-tight">Your keys</h2>
               <p class="truncate text-xs text-subtle">Your keys file: the keys of your tags, encrypted on this computer.</p>
@@ -87,9 +88,14 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
 .ic.warn {
   --ac: var(--c-warn);
 }
-.ic.gold {
-  --ac: var(--key-0);
-  color: var(--key-0-ink);
+.ic.neutral {
+  --ac: var(--c-muted);
+}
+.scrim {
+  background: rgb(15 20 30 / 0.12);
+}
+:global(.dark) .scrim {
+  background: rgb(0 0 0 / 0.25);
 }
 .drawer-enter-active,
 .drawer-leave-active {

@@ -57,6 +57,8 @@ export const app = reactive({
    */
   cardGeneration: 0,
   booted: false,
+  /** Browser demo only: the simulated tag is being swapped for another preset (no "Tag removed" toast, no "Place a tag" card). */
+  swapping: false,
 });
 
 /**
@@ -212,9 +214,10 @@ function applyReaderStatus(s: ReaderStatus) {
   const hasCard = !!s.connected && s.cardPresent;
   if (hadCard && !hasCard) {
     clearCardState();
-    if (app.booted) toast('info', 'Tag removed', 'Place it back on the reader to keep working with it.');
+    if (app.booted && !app.swapping) toast('info', 'Tag removed', 'Place it back on the reader to keep working with it.');
   } else if (!hadCard && hasCard) {
     clearCardState();
+    app.swapping = false;
     void loadTag();
   }
 }

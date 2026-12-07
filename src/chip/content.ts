@@ -74,9 +74,9 @@ function hexRows(bytes: Uint8Array, used: number): string {
 }
 
 function fileName(id: number): string {
-  if (id === 0xe104) return 'file 2';
-  if (id === 0xe105) return 'file 3';
-  return `file ${id.toString(16).toUpperCase()}`;
+  if (id === 0xe104) return 'File 2';
+  if (id === 0xe105) return 'File 3';
+  return `File ${id.toString(16).toUpperCase()}`;
 }
 
 /** Card info (Capability Container, file 1). */
@@ -84,6 +84,7 @@ function describeCc(bytes: Uint8Array): ContentView {
   const cclen = bytes.length >= 2 ? (bytes[0] << 8) | bytes[1] : 0;
   const used = Math.min(bytes.length, cclen || bytes.length);
   const facts: ContentView['facts'] = [];
+  let linkFile: string | null = null;
   let p = 7;
   while (p + 2 <= used) {
     const t = bytes[p];
@@ -92,22 +93,20 @@ function describeCc(bytes: Uint8Array): ContentView {
       const id = (bytes[p + 2] << 8) | bytes[p + 3];
       const max = (bytes[p + 4] << 8) | bytes[p + 5];
       const read = bytes[p + 6];
-      const write = bytes[p + 7];
       if (t === 0x04) {
-        facts.push({ label: 'Link in', value: fileName(id) });
-        facts.push({ label: 'Room', value: `${max} bytes` });
-        facts.push({ label: 'Phones read', value: read === 0x00 ? 'yes' : 'no' });
-        facts.push({ label: 'Phones write', value: write === 0x00 ? 'if the tag allows' : 'no' });
+        linkFile = fileName(id);
+        facts.push({ label: 'Link lives in', value: `${linkFile} (${max} bytes)` });
+        facts.push({ label: 'Phones', value: read === 0x00 ? 'can read it' : 'are told not to read it' });
+        // Whether phones may write is decided by the file's own rules (the badges), not by the card info.
       } else {
-        facts.push({ label: 'Extra', value: `${fileName(id)}, ${max} bytes` });
+        facts.push({ label: 'Private data in', value: `${fileName(id)} (${max} bytes)` });
       }
     }
     p += 2 + l;
   }
-  const link = facts.find((f) => f.label === 'Link in');
   return {
     kind: 'cc',
-    text: link ? `Points phones to ${link.value}.` : 'Card info (not in the usual layout).',
+    text: linkFile ? `Points phones to the link in ${linkFile}.` : 'Card info (not in the usual layout).',
     facts,
     parts: null,
     template: false,

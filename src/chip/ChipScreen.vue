@@ -16,13 +16,13 @@ onMounted(installChip);
 </script>
 
 <template>
-  <div ref="root" class="chip-screen cx-motion flex h-full flex-col overflow-hidden">
+  <div ref="root" class="chip-screen cx-motion flex h-full flex-col overflow-clip">
     <TopBar />
     <div class="flex min-h-0 flex-1">
       <main class="cx-board min-w-0 flex-1 overflow-auto" aria-label="The chip">
         <ChipCanvas />
       </main>
-      <Inspector class="w-[360px] shrink-0 2xl:w-[400px]" />
+      <Inspector class="w-[360px] shrink-0 min-[1700px]:w-[400px]" />
     </div>
     <TraceLayer :root="root" />
     <ModalHost />

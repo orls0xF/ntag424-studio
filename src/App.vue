@@ -4,7 +4,9 @@
 //   Escape   closes the drawer, else the dialog over the chip (unless it is busy), else the selection
 //   L        opens / closes the command log
 //   V        opens / closes "Your keys"
-// (letters only when not typing in a field, and without Ctrl/Cmd/Alt).
+// (letters only when not typing in a field, and without Ctrl/Cmd/Alt). While a
+// dialog is busy talking to the tag, none of them does anything: the drawers'
+// raw console must not send commands in the middle of a task.
 import { onBeforeUnmount, onMounted } from 'vue';
 import AuthDialog from './components/AuthDialog.vue';
 import ToastHost from './components/ToastHost.vue';
@@ -23,6 +25,11 @@ function typing(t: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 }
 
+/** A dialog (e.g. a confirmation of the inspector) is open besides the chip's own dialog host and drawers. */
+function otherDialogOpen(): boolean {
+  return [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some((d) => !d.closest('.modal-host') && !d.classList.contains('drawer'));
+}
+
 function onKey(e: KeyboardEvent) {
   if (e.defaultPrevented) return;
   if (e.key === 'Escape') {
@@ -35,12 +42,15 @@ function onKey(e: KeyboardEvent) {
         goHome({ refresh: true });
         e.preventDefault();
       }
+    } else if (otherDialogOpen()) {
+      // A confirmation or editor dialog over the inspector handles its own Escape.
     } else if (chip.selected) {
       select(null);
     }
     return;
   }
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+  if (app.modal?.busy) return;
   const k = e.key.toLowerCase();
   if (k === 'l') {
     toggleDrawer(app.drawer === 'console' ? 'console' : 'log');

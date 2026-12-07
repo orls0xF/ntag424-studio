@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // The chip drawing: a PCB board, the NFC antenna around the chip, and the die
-// with gold contacts and its regions (Identity, Tap counter, Memory with the
+// with brass contacts and its regions (Identity, Tap counter, Memory with the
 // three files, Keys, Chip settings). Without a tag the die is greyed out with
 // "Place a tag on the reader"; without a reader, "Connect a reader".
 // Responsive from 1100 to 1800 px window width (the inspector takes the right side).
@@ -16,38 +16,46 @@ import ChipSettingsRegion from './ChipSettingsRegion.vue';
 import Region from './Region.vue';
 import { chip, present, select, summary } from './chipState';
 
-const INSET = 30;
 const board = ref<HTMLElement | null>(null);
-const size = reactive({ w: 0, h: 0 });
+/** Size of the board (it grows with its content) and of the visible area around it. */
+const size = reactive({ w: 0, h: 0, viewH: 0 });
 let ro: ResizeObserver | null = null;
 onMounted(() => {
   ro = new ResizeObserver(() => {
     if (!board.value) return;
     size.w = board.value.offsetWidth;
     size.h = board.value.offsetHeight;
+    size.viewH = board.value.parentElement?.clientHeight ?? size.h;
   });
-  if (board.value) ro.observe(board.value);
+  if (board.value) {
+    ro.observe(board.value);
+    if (board.value.parentElement) ro.observe(board.value.parentElement);
+  }
 });
 onBeforeUnmount(() => ro?.disconnect());
 
 const readerState = computed<'none' | 'disconnected' | 'no-tag' | 'ready'>(() => {
   if (!app.reader?.readers.length) return 'none';
   if (!app.reader.connected) return 'disconnected';
-  return present.value ? 'ready' : 'no-tag';
+  // A demo tag being swapped counts as there: no "Place a tag" card in between.
+  return present.value || app.swapping ? 'ready' : 'no-tag';
 });
-const compact = computed(() => size.h > 0 && size.h < 760);
+/** Short window (the visible chip area, not the board, which grows with its content): tighter layout. */
+const compact = computed(() => size.viewH > 0 && size.viewH < 760);
+/** Room for the antenna around the die (less in a short window). */
+const INSET = computed(() => (compact.value ? 32 : 44));
 </script>
 
 <template>
   <div ref="board" class="chip-board cx-board" :style="{ padding: INSET + 'px' }" @click.self="select(null)">
     <AntennaCoil v-if="size.w" :width="size.w" :height="size.h" :active="present" :wave="chip.wave" :inset="INSET" />
 
-    <div class="die" :class="{ off: readerState !== 'ready' }" @click.self="select(null)">
+    <div class="die" :class="{ off: readerState !== 'ready', compact }" @click.self="select(null)">
       <span class="pads top" /><span class="pads bottom" /><span class="pads left" /><span class="pads right" />
       <span class="pin1" aria-hidden="true" />
       <div class="die-grid" @click.self="select(null)">
         <div class="row-top" @click.self="select(null)">
-          <IdentityRegion />
+          <IdentityRegion :compact="compact" />
           <CounterRegion />
         </div>
         <div class="row-main" @click.self="select(null)">
@@ -64,7 +72,7 @@ const compact = computed(() => size.h > 0 && size.h < 760);
     </div>
 
     <Transition name="fade">
-      <div v-if="readerState === 'ready' && summary.loading" class="reading"><LoaderCircle :size="13" class="spin" /> Reading the tag…</div>
+      <div v-if="readerState === 'ready' && (summary.loading || app.swapping)" class="reading"><LoaderCircle :size="13" class="spin" /> Reading the tag…</div>
     </Transition>
 
     <!-- No reader / no tag -->
@@ -98,11 +106,14 @@ const compact = computed(() => size.h > 0 && size.h < 760);
   min-height: 100%;
   min-width: 0;
   display: flex;
+  justify-content: center;
 }
 .die {
   position: relative;
   flex: 1;
   min-width: 0;
+  max-width: 1240px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   border-radius: 22px;
@@ -111,7 +122,7 @@ const compact = computed(() => size.h > 0 && size.h < 760);
     linear-gradient(var(--die-grid) 1px, transparent 1px) 0 0 / 18px 18px,
     linear-gradient(90deg, var(--die-grid) 1px, transparent 1px) 0 0 / 18px 18px,
     linear-gradient(160deg, var(--die-top), var(--die-bottom));
-  box-shadow: 0 30px 60px -30px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.02) inset, 0 1px 0 rgb(255 255 255 / 0.05) inset;
+  box-shadow: var(--die-shadow, 0 30px 60px -30px rgb(0 0 0 / 0.55)), 0 0 0 1px rgb(255 255 255 / 0.02) inset, 0 1px 0 rgb(255 255 255 / 0.05) inset;
   transition: filter 0.5s ease, opacity 0.5s ease;
 }
 .die.off {
@@ -121,38 +132,37 @@ const compact = computed(() => size.h > 0 && size.h < 760);
 }
 .pads {
   position: absolute;
-  background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
-  opacity: 0.85;
+  background: var(--brass);
+  opacity: var(--pads-opacity);
   pointer-events: none;
 }
 .pads.top,
 .pads.bottom {
   left: 40px;
   right: 40px;
-  height: 5px;
+  height: 3px;
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 22px);
   mask: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 22px);
 }
 .pads.top {
-  top: 6px;
+  top: 7px;
 }
 .pads.bottom {
-  bottom: 6px;
+  bottom: 7px;
 }
 .pads.left,
 .pads.right {
   top: 40px;
   bottom: 40px;
-  width: 5px;
-  background: linear-gradient(90deg, var(--gold-1), var(--gold-2));
+  width: 3px;
   -webkit-mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 22px);
   mask: repeating-linear-gradient(180deg, #000 0 9px, transparent 9px 22px);
 }
 .pads.left {
-  left: 6px;
+  left: 7px;
 }
 .pads.right {
-  right: 6px;
+  right: 7px;
 }
 .pin1 {
   position: absolute;
@@ -161,7 +171,7 @@ const compact = computed(() => size.h > 0 && size.h < 760);
   width: 7px;
   height: 7px;
   border-radius: 99px;
-  background: var(--gold-1);
+  background: var(--brass);
   opacity: 0.55;
 }
 .die-grid {
@@ -170,6 +180,15 @@ const compact = computed(() => size.h > 0 && size.h < 760);
   flex-direction: column;
   gap: 14px;
   padding: 18px 20px 22px;
+}
+.die.compact .die-grid {
+  gap: 10px;
+  padding: 14px 16px 18px;
+}
+.die.compact .row-top,
+.die.compact .row-main,
+.die.compact .side {
+  gap: 10px;
 }
 .row-top {
   display: grid;

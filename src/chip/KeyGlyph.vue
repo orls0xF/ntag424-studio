@@ -2,7 +2,7 @@
 // Drawing of one key of the key ring, in its key colour.
 //   state 'custom'   your own key: solid, filled
 //   state 'factory'  still the factory key: dashed outline, light fill
-//   state 'unknown'  never checked: grey, "?" in the bow
+//   state 'unknown'  never checked: grey body, "?" in the bow, the bow ring in the key's colour
 //   state 'checking' being checked: pulses
 // The hole at the top of the bow is where the ring passes.
 //
@@ -12,13 +12,15 @@
 //   height?: number   pixels (width follows, ratio 40:100; default 72)
 //   glow?:   boolean  glowing (the unlocked key)
 //   ghost?:  boolean  only a faint outline (the key is in the keyhole)
+//   lying?:  boolean  the key is drawn rotated -90° (bow on the left): the label is turned back upright
 import { computed } from 'vue';
 import type { KeysState } from '../state/summary';
 
-const props = withDefaults(defineProps<{ keyNo: number; state: KeysState; height?: number; glow?: boolean; ghost?: boolean }>(), {
+const props = withDefaults(defineProps<{ keyNo: number; state: KeysState; height?: number; glow?: boolean; ghost?: boolean; lying?: boolean }>(), {
   height: 72,
   glow: false,
   ghost: false,
+  lying: false,
 });
 
 const BODY =
@@ -36,7 +38,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
     viewBox="0 0 40 100"
     class="key-glyph overflow-visible"
     :class="[`is-${state}`, { 'is-glow': glow, 'is-ghost': ghost }]"
-    :style="{ '--kc': color }"
+    :style="{ '--kc': color, '--ring': `var(--key-${keyNo})` }"
     aria-hidden="true"
   >
     <defs>
@@ -51,7 +53,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
       <path v-if="state === 'custom' && !ghost" :d="BODY" fill-rule="evenodd" :fill="`url(#${gid})`" />
       <path :d="BODY" fill-rule="evenodd" class="key-stroke" />
       <circle cx="20" cy="22" r="10.5" class="key-inner" />
-      <text x="20" y="26.4" text-anchor="middle" class="key-num">{{ state === 'unknown' ? '?' : keyNo }}</text>
+      <text x="20" y="27.2" text-anchor="middle" class="key-num" :transform="lying ? 'rotate(90 20 22)' : undefined">{{ state === 'unknown' ? '?' : keyNo }}</text>
     </g>
   </svg>
 </template>
@@ -78,7 +80,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
   stroke-width: 1;
 }
 .key-num {
-  font: 700 13px/1 var(--font-sans, system-ui);
+  font: 800 15px/1 var(--font-sans, system-ui);
   fill: color-mix(in srgb, var(--kc) 25%, #0b0d12);
 }
 .is-factory .key-fill {
@@ -97,6 +99,10 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
 }
 .is-unknown .key-num {
   fill: #e6e9ee;
+}
+.is-unknown .key-inner {
+  stroke: var(--ring);
+  stroke-width: 2;
 }
 .is-checking .key-body {
   animation: key-check 1s ease-in-out infinite;

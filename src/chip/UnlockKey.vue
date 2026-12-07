@@ -63,6 +63,10 @@ const keyRef = computed<KeyRef | null>(() => {
 });
 
 const isActive = computed(() => activeKey.value === props.keyNo);
+/** Your keys (or an earlier try) says this key is no longer the factory key: trying it would cost a wrong try. */
+const factoryWillFail = computed(() => source.value === 'factory' && (keyStates.value[props.keyNo] === 'custom' || ownSaved.value));
+/** An own key (not the factory one) is saved as in use for this slot. */
+const ownSaved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active' && k.version > 0) ?? false);
 const canTry = computed(() => present.value && !!keyRef.value && !busy.value);
 
 async function attempt() {
@@ -117,7 +121,11 @@ async function relock() {
       </div>
 
       <div class="mt-2.5 text-[12.5px]">
-        <p v-if="source === 'factory'" class="text-muted">
+        <p v-if="factoryWillFail" class="text-warn" role="note">
+          {{ ownSaved ? 'Your keys says this key was changed.' : 'This tag already refused the factory key here.' }}
+          The factory key will most likely be refused, and that counts as a <Explain term="wrong try">wrong try</Explain>.
+        </p>
+        <p v-else-if="source === 'factory'" class="text-muted">
           Tries the <Explain term="factory keys">factory key</Explain>, the one every new tag ships with.
         </p>
         <template v-else-if="source === 'vault'">
@@ -151,7 +159,7 @@ async function relock() {
       <button type="button" class="unlock-btn mt-3" :disabled="!canTry" @click="attempt">
         <LoaderCircle v-if="busy" :size="14" class="spin" />
         <KeyRound v-else :size="14" :stroke-width="2.4" />
-        Unlock {{ keyLabel(keyNo) }}
+        {{ factoryWillFail ? 'Try the factory key anyway' : `Unlock ${keyLabel(keyNo)}` }}
       </button>
 
       <p v-if="message" class="mt-2 text-[12.5px]" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>

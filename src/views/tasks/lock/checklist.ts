@@ -9,6 +9,7 @@ import { plainError } from '../../../lib/plainErrors';
 import { app, call, tagUid } from '../../../state/app';
 import { useTagSummary } from '../../../state/summary';
 import { LINK_FILE, keyRefFor, vaultHasKey } from './lockPlan';
+import { testedRecently } from '../secure-link/lastTest';
 
 export type ItemId = 'keys' | 'link' | 'test' | 'backup';
 /** ok = done; fail = known problem; todo = not checked yet; busy = being checked. */
@@ -20,10 +21,11 @@ export type TestState = 'idle' | 'running' | 'valid' | 'invalid' | 'unsure';
 export function useLockChecklist() {
   const { summary, checkKeys } = useTagSummary();
 
+  const recent = testedRecently(tagUid.value);
   const state = reactive({
-    test: 'idle' as TestState,
+    test: (recent ? 'valid' : 'idle') as TestState,
     /** Plain explanation of the last test result. */
-    testNote: null as string | null,
+    testNote: (recent ? 'Tested a few minutes ago, in “Set up a secure link”.' : null) as string | null,
     /** The link read during the test. */
     testUrl: null as string | null,
     /** True when the test used keys from the vault (false: factory keys). */

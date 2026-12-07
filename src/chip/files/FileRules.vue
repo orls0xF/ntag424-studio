@@ -1,25 +1,29 @@
 <script setup lang="ts">
-// The four rules of a file as large rows, each in the colour of who it lets
-// through (a key, green Anyone, red Never), with one plain sentence:
-// "Anyone can read this.", "Only Key 0 can rewrite this.", "Never: nobody can
-// ever change these rules." A row whose key is unlocked now says so. The rows
-// take part in the key traces (data-opens). Reading the rules needs no key.
+// Who may do what with a file, in two layers:
+//   1. what it means: who can read it and who can rewrite it ("Read: Key 2 or
+//      Key 3", "Rewrite: Key 3"), each key in its colour, because Read & write
+//      counts for both;
+//   2. the four rules as stored on the tag, one compact row each (icon, rule,
+//      who), the plain sentence as a tooltip. A row whose key is unlocked now
+//      shows an open padlock.
+// Rows take part in the key traces (data-opens). Reading the rules needs no key.
 //
 // Props
 //   fileNo: 1 | 2 | 3
 import { computed } from 'vue';
-import { BookOpen, Globe, KeyRound, LockOpen, PencilLine, Settings2, FilePen } from '@lucide/vue';
+import { BookOpen, FilePen, Globe, KeyRound, LockOpen, PencilLine, Settings2 } from '@lucide/vue';
 import type { AccessCond } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { allowFor, fileViews, type FileNo } from '../chipState';
-import { RIGHTS, RIGHT_LABELS, accessColor, accessInk, accessLabel, opensAttr, type Right } from '../keys';
+import { RIGHTS, RIGHT_LABELS, accessColor, accessInk, accessLabel, keyColor, keyInk, keyShort, keysOf, opensAttr, type Right } from '../keys';
 import SealIcon from '../SealIcon.vue';
-import { readWhoOf, ruleSentence, writeWhoOf } from './rules';
+import { ruleSentence } from './rules';
 
 const props = defineProps<{ fileNo: FileNo }>();
 const view = computed(() => fileViews.value[props.fileNo]);
 
 const ICONS = { read: BookOpen, write: PencilLine, readWrite: FilePen, change: Settings2 } as const;
+const LABELS: Record<Right, string> = { read: 'Read', write: 'Write', readWrite: 'Both', change: 'Change rules' };
 
 function colorOf(c: AccessCond | null): string {
   return c === null ? 'var(--c-subtle)' : accessColor(c);
@@ -35,25 +39,47 @@ function openNow(c: AccessCond | null): boolean {
 const rows = computed(() =>
   RIGHTS.map((r: Right) => {
     const c = view.value.rights[r];
-    return { right: r, cond: c, sentence: ruleSentence(r, c), open: openNow(c) };
+    const tip = r === 'readWrite' ? `${RIGHT_LABELS.readWrite.short}: one key that can do both. ${ruleSentence(r, c)}` : ruleSentence(r, c);
+    return { right: r, cond: c, tip, open: openNow(c) };
   }),
 );
-/** "anyone can read it", "nobody can rewrite it", "reading needs Key 2 or Key 3" */
-function shortLine(who: string, verb: string, noun: string): string {
-  if (who === 'Anyone') return `anyone can ${verb}`;
-  if (who === 'Nobody') return `nobody can ${verb}`;
-  return `${noun} needs ${who}`;
+
+/** Who can effectively read / rewrite: anyone, nobody, or the keys (each in its colour). */
+type Who = { kind: 'anyone' } | { kind: 'nobody' } | { kind: 'keys'; keys: number[] };
+function whoOf(conds: AccessCond[] | null): Who | null {
+  if (!conds) return null;
+  if (conds.includes(FREE)) return { kind: 'anyone' };
+  const keys = keysOf(conds);
+  return keys.length ? { kind: 'keys', keys } : { kind: 'nobody' };
 }
-const inShort = computed(() => {
-  const fs = view.value.settings;
-  if (!fs) return null;
-  return { read: readWhoOf(fs.access), write: writeWhoOf(fs.access) };
-});
+const effective = computed(() => [
+  { id: 'read', label: 'Who can read it', who: whoOf(view.value.readConds) },
+  { id: 'write', label: 'Who can rewrite it', who: whoOf(view.value.writeConds) },
+]);
 </script>
 
 <template>
   <div>
-    <ul class="space-y-1.5">
+    <!-- What it means -->
+    <dl v-if="view.settings" class="effective">
+      <div v-for="e in effective" :key="e.id" class="eff-row">
+        <dt>{{ e.label }}</dt>
+        <dd>
+          <template v-if="e.who?.kind === 'anyone'"><span class="tok" style="--tc: var(--access-free); color: var(--access-free-ink)"><Globe :size="11" :stroke-width="2.4" /> Anyone</span></template>
+          <template v-else-if="e.who?.kind === 'nobody'"><span class="tok" style="--tc: var(--access-never); color: var(--access-never-ink)"><SealIcon :size="12" /> Nobody</span></template>
+          <template v-else-if="e.who?.kind === 'keys'">
+            <template v-for="(k, i) in e.who.keys" :key="k">
+              <span v-if="i" class="or">or</span>
+              <span class="tok" :style="{ '--tc': keyColor(k), color: keyInk(k) }">{{ keyShort(k) }}</span>
+            </template>
+          </template>
+        </dd>
+      </div>
+    </dl>
+
+    <!-- The four rules on the tag -->
+    <p class="mt-3 mb-1.5 text-[11.5px] text-subtle">The four rules on the tag (anyone can see them: they are not secret):</p>
+    <ul class="space-y-1">
       <li
         v-for="row in rows"
         :key="row.right"
@@ -61,53 +87,78 @@ const inShort = computed(() => {
         :class="{ unknown: row.cond === null, open: row.open }"
         :style="{ '--rc': colorOf(row.cond), '--ri': inkOf(row.cond), '--hit-color': colorOf(row.cond) }"
         :data-opens="row.cond !== null ? opensAttr(row.cond) : undefined"
+        :title="row.tip"
       >
-        <span class="ic" aria-hidden="true"><component :is="ICONS[row.right]" :size="15" /></span>
-        <div class="min-w-0 flex-1">
-          <p class="cap">{{ RIGHT_LABELS[row.right].short }}</p>
-          <p class="sentence">{{ row.sentence }}</p>
-        </div>
+        <span class="ic" aria-hidden="true"><component :is="ICONS[row.right]" :size="13" /></span>
+        <span class="min-w-0 flex-1 truncate text-[12.5px] font-medium">
+          {{ LABELS[row.right] }}<span v-if="row.right === 'readWrite'" class="text-subtle"> (read &amp; write)</span>
+        </span>
         <span class="who">
-          <SealIcon v-if="row.cond === NEVER" :size="13" />
-          <Globe v-else-if="row.cond === FREE" :size="12" :stroke-width="2.4" />
-          <LockOpen v-else-if="row.open" :size="12" :stroke-width="2.4" />
-          <KeyRound v-else-if="row.cond !== null" :size="12" :stroke-width="2.4" />
+          <SealIcon v-if="row.cond === NEVER" :size="12" />
+          <Globe v-else-if="row.cond === FREE" :size="11" :stroke-width="2.4" />
+          <LockOpen v-else-if="row.open" :size="11" :stroke-width="2.6" />
+          <KeyRound v-else-if="row.cond !== null" :size="11" :stroke-width="2.4" />
           {{ row.cond === null ? '…' : accessLabel(row.cond) }}
         </span>
       </li>
     </ul>
-    <p v-if="inShort" class="mt-2.5 text-[12px] leading-relaxed text-muted">
-      In short: <span class="text-fg">{{ shortLine(inShort.read, 'read it', 'reading') }}</span>;
-      <span class="text-fg">{{ shortLine(inShort.write, 'rewrite it', 'rewriting') }}</span>.
-      <span class="text-subtle">Read &amp; write counts for both. Anyone can see these rules: they are not secret.</span>
-    </p>
-    <p v-else-if="view.snapshot.settingsNote" class="mt-2 text-[12px] text-warn">{{ view.snapshot.settingsNote }}</p>
+    <p v-if="!view.settings && view.snapshot.settingsNote" class="mt-2 text-[12px] text-warn">{{ view.snapshot.settingsNote }}</p>
   </div>
 </template>
 
 <style scoped>
+.effective {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface-2);
+}
+.eff-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.eff-row dt {
+  width: 122px;
+  flex-shrink: 0;
+  color: var(--c-muted);
+}
+.eff-row dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--tc) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tc) 45%, transparent);
+}
+.or {
+  font-size: 11.5px;
+  color: var(--c-subtle);
+}
 .rule {
   --rc: var(--c-subtle);
   --ri: var(--c-muted);
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 8px 10px 8px 8px;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--rc) 32%, transparent);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--rc) 13%, transparent), color-mix(in srgb, var(--rc) 4%, transparent));
-  position: relative;
-  overflow: hidden;
-}
-.rule::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--rc);
+  gap: 9px;
+  min-height: 32px;
+  padding: 3px 6px 3px 4px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--rc) 25%, transparent);
+  background: color-mix(in srgb, var(--rc) 6%, transparent);
 }
 .rule.unknown {
   border-style: dashed;
@@ -115,39 +166,25 @@ const inShort = computed(() => {
   background: transparent;
 }
 .rule.open {
-  box-shadow: 0 0 18px -8px var(--rc);
+  box-shadow: 0 0 14px -8px var(--rc);
 }
 .ic {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  margin-left: 4px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   color: var(--ri);
-  background: color-mix(in srgb, var(--rc) 16%, transparent);
-}
-.cap {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--caption, var(--c-subtle));
-}
-.sentence {
-  font-size: 13px;
-  font-weight: 550;
-  line-height: 1.35;
-  color: var(--c-fg);
+  background: color-mix(in srgb, var(--rc) 14%, transparent);
 }
 .who {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
-  padding: 3px 9px;
+  padding: 1px 8px;
   border-radius: 99px;
   font-size: 11.5px;
   font-weight: 700;

@@ -249,6 +249,10 @@ watch(step, (s) => {
             <p v-else class="help">Copy it from the browser’s address bar to be sure it is right.</p>
           </div>
 
+          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="This tag has a secure link">
+            A simple link replaces it: the link no longer changes at every tap, so copies can no longer be spotted. You can set up a secure link again later.
+          </RiskNotice>
+
           <div v-if="check.url" aria-label="Preview">
             <p class="section-label mb-2">How it will look on a phone</p>
             <div class="flex max-w-md items-start gap-3 rounded-2xl border border-line bg-surface-2 p-3 shadow-sm">
@@ -293,9 +297,10 @@ watch(step, (s) => {
               The tag now has a <Explain term="secure link">secure link</Explain> that changes at every tap. After writing, it shows your simple link
               instead, the same at every tap. The secure part stops working until you set up a secure link again.
             </RiskNotice>
-            <RiskNotice v-if="overlap > 0" variant="warning" title="This address is too long for this tag as it is set up">
-              The tag is still set up to add a secure code at a fixed place, and that place falls inside this address, which would break it.
-              Make the address {{ overlap }} characters shorter, or switch the secure link off first (click the Link file on the chip, then Change rules).
+            <RiskNotice v-if="overlap > 0" variant="warning" title="The secure link writes its codes at a fixed place in the link">
+              That place falls inside this address, so the tag would overwrite part of it at every tap. Turn the secure link off first:
+              close this dialog, click the Link file on the chip, then “Turn the secure link off” (it needs the master key). Or make the
+              address {{ overlap }} characters shorter.
             </RiskNotice>
 
             <!-- Key -->

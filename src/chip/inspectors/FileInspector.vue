@@ -2,7 +2,6 @@
 // File inspector: everything about one file of the chip, in plain words.
 //   About          what the file is for, how full it is, how it travels over the air,
 //                  and a "Locked forever" plate when nothing about it can change
-//   Who may do what  the four rules as large coloured rows (files/FileRules.vue)
 //   What is inside   the content (text / hex with offsets), or frosted glass with the
 //                  Unlock control preset to the key that grants reading (files/FileContentView.vue)
 //   Secure link    file 2 with the secure link on: the p= / c= codes and the key that
@@ -10,19 +9,30 @@
 //   What you can do  actions, each with a padlock in the colour of the key it needs and
 //                  enabled only when that key (or free access) allows it:
 //                    file 2: Write a simple link (wizard; "Edit raw bytes" on request),
-//                            Set up a secure link (wizard), Lock forever (wizard), Check a link
+//                            Set up a secure link (wizard), Turn the secure link off,
+//                            Lock forever (wizard), Check a link
 //                    files 1 and 3: Edit content (files/ContentEditor.vue),
 //                            Lock forever (rules editor preset to Never)
 //                    all: Change rules (files/RulesEditor.vue, exact phrases for the risky ones)
 //                  Writes run inside holdTag(); the chip is read again afterwards on its own.
+//   Who may do what  who can read and rewrite it, then the four rules as compact rows (files/FileRules.vue)
+// An open editor closes when the unlocked key changes (and the whole inspector
+// is rebuilt for a new tag, see Inspector.vue), so nothing read or typed with
+// one key or on one tag carries over.
 //
 // Props
 //   fileNo: 1 | 2 | 3
-import { computed, ref } from 'vue';
-import { Binary, FilePen, Link, Lock, SearchCheck, Settings2, ShieldCheck, Wrench } from '@lucide/vue';
-import { openTask } from '../../state/app';
+import { computed, ref, watch } from 'vue';
+import { Binary, FilePen, Link, Lock, SearchCheck, Settings2, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
+import * as api from '../../lib/api';
+import { CONFIRM } from '../../lib/api';
+import { FREE, settingsToInput } from '../../lib/fileSettings';
+import { plainError } from '../../lib/plainErrors';
+import { call, openTask } from '../../state/app';
+import { toast } from '../../state/toasts';
+import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import Explain from '../../components/Explain.vue';
-import { canDo, fileViews, summary, type FileNo } from '../chipState';
+import { activeKey, canDo, fileViews, holdTag, summary, type FileNo } from '../chipState';
 import { accessColor, effectiveCond, keysOf, keyShort } from '../keys';
 import ActionButton from '../ActionButton.vue';
 import SealIcon from '../SealIcon.vue';
@@ -63,15 +73,46 @@ const editing = ref<null | 'content' | 'rules' | 'lock'>(null);
 function toggle(what: 'content' | 'rules' | 'lock') {
   editing.value = editing.value === what ? null : what;
 }
+// Another key unlocked, or locked again: close the editor (its content was read, and is allowed, with the old key).
+watch(activeKey, () => {
+  editing.value = null;
+});
 
 const canWrite = computed(() => canDo(view.value.writeConds));
 const writeKeys = computed(() => (view.value.writeConds ? keysOf(view.value.writeConds) : []));
 const writeColor = computed(() => (view.value.writeConds ? accessColor(effectiveCond(view.value.writeConds)) : 'var(--c-subtle)'));
+/** Nobody can ever rewrite it: no raw editor to offer. */
+const writeNever = computed(() => !!view.value.writeConds && keysOf(view.value.writeConds).length === 0 && !view.value.writeConds.includes(FREE));
 const rawWhy = computed(() => {
   if (canWrite.value) return 'Edit the bytes of the link file by hand';
   if (writeKeys.value.length) return `Unlock ${writeKeys.value.map(keyShort).join(' or ')} to do this`;
   return 'Nobody can rewrite this file';
 });
+
+// ---- Turn the secure link off (file 2): the same link, without the codes the tag writes into it.
+const sdmOn = computed(() => props.fileNo === 2 && !!view.value.settings?.sdmEnabled);
+const offOpen = ref(false);
+const offBusy = ref(false);
+const offError = ref<string | null>(null);
+/** Letting anyone change the rules needs its phrase (the rule stays as it is, but the tag command sends it again). */
+const offPhrase = computed(() => (view.value.settings?.access.change === FREE ? CONFIRM.freeChange : null));
+async function turnOff(phrase: string | null) {
+  const fs = view.value.settings;
+  if (!fs || !canDo(change.value)) return;
+  offBusy.value = true;
+  offError.value = null;
+  try {
+    const input = { ...settingsToInput(fs), sdmEnabled: false, sdm: null };
+    await holdTag(() => call(() => api.fileChangeSettings(2, input, phrase)));
+    offOpen.value = false;
+    toast('ok', 'The secure link is off', 'The link stays the same at every tap. You can now write a simple link of any length.');
+  } catch (e) {
+    offError.value = plainError(e);
+    offOpen.value = false;
+  } finally {
+    offBusy.value = false;
+  }
+}
 </script>
 
 <template>
@@ -99,10 +140,6 @@ const rawWhy = computed(() => {
       </p>
     </div>
 
-    <Section title="Who may do what">
-      <FileRules :file-no="fileNo" />
-    </Section>
-
     <Section title="What is inside">
       <FileContentView :file-no="fileNo" />
     </Section>
@@ -125,6 +162,7 @@ const rawWhy = computed(() => {
               @click="openTask('write-link')"
             />
             <button
+              v-if="!writeNever"
               type="button"
               class="raw-link"
               :disabled="!canWrite"
@@ -145,6 +183,17 @@ const rawWhy = computed(() => {
             trace-id="file:2:action-secure"
             @click="openTask('secure-link')"
           />
+          <ActionButton
+            v-if="sdmOn"
+            label="Turn the secure link off"
+            description="The link stays, but stops changing at every tap. Needed before a longer simple link."
+            :icon="ShieldOff"
+            :needs="change"
+            :disabled-reason="view.sealed ? 'Already locked forever' : null"
+            trace-id="file:2:action-sdm-off"
+            @click="offOpen = true"
+          />
+          <p v-if="offError" class="text-[12px] text-danger" role="status">{{ offError }}</p>
         </template>
         <template v-else>
           <ActionButton
@@ -199,6 +248,23 @@ const rawWhy = computed(() => {
         </button>
       </div>
     </Section>
+
+    <Section title="Who may do what">
+      <FileRules :file-no="fileNo" />
+    </Section>
+
+    <ConfirmDialog
+      :open="offOpen"
+      title="Turn the secure link off"
+      confirm-label="Turn it off"
+      :phrase="offPhrase"
+      :busy="offBusy"
+      @close="offOpen = false"
+      @confirm="turnOff"
+    >
+      <p>The tag stops writing new codes into the link at every tap. The link stays on the tag, but its last codes no longer change, so copies can no longer be spotted.</p>
+      <p class="mt-2 text-muted">The rules of the file stay as they are. You can set up a secure link again later.</p>
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -218,8 +284,8 @@ const rawWhy = computed(() => {
 }
 .rivet {
   position: absolute;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 99px;
   background: var(--rivet);
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
@@ -254,7 +320,7 @@ const rawWhy = computed(() => {
 .bar-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--gold-2), var(--gold-1));
+  background: color-mix(in srgb, var(--c-fg) 38%, transparent);
   transition: width 0.6s ease;
 }
 .raw-link {

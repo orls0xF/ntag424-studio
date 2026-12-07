@@ -71,7 +71,11 @@ function submit() {
   else void send(null);
 }
 
+/** A dialog over the chip is in the middle of its own commands: a raw command now would break it. */
+const taskBusy = computed(() => !!app.modal?.busy);
+
 async function send(phrase: string | null) {
+  if (taskBusy.value) return;
   const hex = normalizeHex(input.value);
   sending.value = true;
   const entry: Sent = { id: nextId++, at: new Date().toLocaleTimeString('en-GB'), cmd: hex, name: hint.value?.name ?? null, result: null, error: null };
@@ -133,7 +137,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               autofocus
               @keydown="onKey"
             />
-            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending">
+            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending || taskBusy" :title="taskBusy ? 'Wait until the dialog over the chip has finished talking to the tag' : undefined">
               <LoaderCircle v-if="sending" :size="14" class="spin" /><CornerDownLeft v-else :size="14" /> Send
             </button>
           </form>

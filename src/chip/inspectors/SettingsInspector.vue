@@ -33,7 +33,7 @@ const lrp = computed<Pill>(() => {
 const ctr = computed<Pill>(() => {
   const c = configFacts.value.failedCtr;
   if (!present.value) return { text: '–', tone: 'unknown' };
-  if (!c) return { text: 'Hidden', tone: 'unknown' };
+  if (!c) return { text: 'Not shown by the tag', tone: 'unknown' };
   return c.enabled ? { text: `Limit ${c.limit}`, tone: 'on' } : { text: 'Off', tone: 'off' };
 });
 

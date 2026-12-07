@@ -45,7 +45,6 @@ watch(readKeys, () => {
   if (unlockKey.value === null || !readKeys.value.includes(unlockKey.value)) unlockKey.value = bestKey();
 });
 const readColor = computed(() => (view.value.readConds ? accessColor(effectiveCond(view.value.readConds)) : 'var(--c-subtle)'));
-const readInk = computed(() => (readKeys.value.length ? keyInk(readKeys.value[0]) : 'var(--c-muted)'));
 
 // ---- hex
 const showAll = ref(false);
@@ -88,10 +87,19 @@ async function readAgain() {
         >
           <div class="fake" aria-hidden="true"><span /><span /><span /><span /></div>
           <div class="frost-msg">
-            <span class="padlock"><Lock :size="24" :stroke-width="2.1" class="pl-closed" /><LockOpen :size="24" :stroke-width="2.1" class="pl-open" /></span>
+            <span class="padlock">
+              <Lock :size="24" :stroke-width="2.1" class="pl-closed" /><LockOpen :size="24" :stroke-width="2.1" class="pl-open" />
+              <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
+            </span>
             <span class="min-w-0">
-              <span class="block text-[14px] font-semibold" :style="{ color: readInk }">Read needs {{ view.readWho }}</span>
-              <span class="block text-[12px] text-muted">The rules are public; the content is not. Unlock {{ readKeys.length > 1 ? 'one of these keys' : 'this key' }} to see it.</span>
+              <span class="block text-[14px] font-semibold">
+                Read needs
+                <template v-for="(k, i) in readKeys" :key="k"><template v-if="i"> or </template><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
+              </span>
+              <span v-if="activeKey === 0" class="block text-[12px] text-muted">
+                The master key can change who may read this file, but it cannot read it itself. Unlock {{ readKeys.map(keyShort).join(' or ') }} to read.
+              </span>
+              <span v-else class="block text-[12px] text-muted">The rules are public; the content is not. Unlock {{ readKeys.length > 1 ? 'one of these keys' : 'this key' }} to see it.</span>
             </span>
           </div>
         </div>
@@ -244,6 +252,23 @@ async function readAgain() {
 }
 .pl-open {
   display: none;
+}
+.padlock {
+  position: relative;
+}
+.key-dots {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  display: flex;
+  gap: 3px;
+  transform: translateX(-50%);
+}
+.key-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 1.5px var(--c-surface);
 }
 .unlock-box {
   margin-top: 10px;

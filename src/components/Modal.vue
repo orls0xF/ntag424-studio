@@ -29,9 +29,13 @@ function focusables(): HTMLElement[] {
 
 function onKey(e: KeyboardEvent) {
   if (!props.open) return;
-  if (e.key === 'Escape' && !props.persistent) {
+  if (e.key === 'Escape') {
+    // Escape belongs to this dialog: it never reaches what is behind it (the
+    // app shell would otherwise close the dialog or the inspector underneath),
+    // also while the dialog is busy and cannot be closed.
     e.stopPropagation();
-    emit('close');
+    e.preventDefault();
+    if (!props.persistent) emit('close');
   } else if (e.key === 'Tab') {
     const f = focusables();
     if (!f.length) return;

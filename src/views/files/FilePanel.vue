@@ -20,6 +20,7 @@ import SettingsDiff from '../../components/SettingsDiff.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import SessionGate from '../../components/SessionGate.vue';
 import NdefEditor from './NdefEditor.vue';
+import { useEmbed } from '../../chip/embed';
 
 const props = defineProps<{ fileNo: number }>();
 
@@ -153,6 +154,12 @@ const phraseNeeded = computed(() => (draft.value ? settingsPhrase(draft.value) :
 const changeKey = computed(() => settings.value?.access.change ?? 0);
 const applyOpen = ref(false);
 const applying = ref(false);
+// Inside a dialog over the chip: it cannot be closed (nor Escape go through) while a write or a settings change runs.
+const embed = useEmbed();
+watch(
+  () => writing.value || applying.value,
+  (b) => embed?.setBusy(b),
+);
 async function applySettings(phrase: string | null) {
   if (!draft.value) return;
   applying.value = true;

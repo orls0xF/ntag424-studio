@@ -25,6 +25,8 @@ import { openTask, taskById } from './tasks';
 import { useKeysReadiness } from './secure-link/keys';
 import KeysStep from './secure-link/KeysStep.vue';
 import LinkText from './secure-link/LinkText.vue';
+import { keyColor, keyInk, keyShort } from '../../chip/keys';
+import { rememberTest } from './secure-link/lastTest';
 import PhonePreview from './secure-link/PhonePreview.vue';
 import TestStep from './secure-link/TestStep.vue';
 import {
@@ -141,6 +143,14 @@ const PROGRESS = [
 ] as const;
 
 const currentLink = computed(() => (summary.link.status === 'link' ? summary.link.url : null));
+/** Keys that make the codes of the link on the tag now (for their colours). */
+const currentKeys = computed(() => {
+  const sdm = summary.fileSettings?.sdmEnabled ? summary.fileSettings.sdm : null;
+  return { picc: typeof sdm?.metaRead === 'number' && sdm.metaRead <= 4 ? sdm.metaRead : LINK_KEYS.picc, mac: typeof sdm?.fileRead === 'number' && sdm.fileRead <= 4 ? sdm.fileRead : LINK_KEYS.mac };
+});
+function codeTint(k: number) {
+  return { color: keyInk(k), background: `color-mix(in srgb, ${keyColor(k)} 14%, transparent)` };
+}
 
 async function apply(): Promise<boolean> {
   const k = keys.value;
@@ -211,6 +221,7 @@ const testOk = ref(false);
 /** The last link read in the test, handed to "Check a link". */
 const testedUrl = ref<string | null>(null);
 function onChecked(ok: boolean, url: string | null) {
+  if (ok) rememberTest(tagUid.value);
   tested.value = true;
   testOk.value = ok;
   testedUrl.value = url;
@@ -365,12 +376,12 @@ function onBack() {
             <div class="space-y-2">
               <p class="font-medium">The app adds two codes at the end:</p>
               <p class="flex gap-2">
-                <span class="mono mt-px h-fit shrink-0 rounded-sm bg-info-soft px-1 text-info">p</span>
-                <span>The tag’s serial number and <Explain term="tap counter">tap count</Explain>, scrambled so that only your keys can read them.</span>
+                <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.picc)">p</span>
+                <span>The tag’s serial number and <Explain term="tap counter">tap count</Explain>, scrambled so that only your keys can read them. Made with <b :style="{ color: keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</b>.</span>
               </p>
               <p class="flex gap-2">
-                <span class="mono mt-px h-fit shrink-0 rounded-sm bg-ok-soft px-1 text-ok">c</span>
-                <span>A signature over the whole link, so nobody can change the address or the codes without the check failing.</span>
+                <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.mac)">c</span>
+                <span>A signature over the whole link, so nobody can change the address or the codes without the check failing. Made with <b :style="{ color: keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</b>.</span>
               </p>
             </div>
           </div>
@@ -412,7 +423,7 @@ function onBack() {
                 </li>
               </ul>
               <p v-if="currentLink && !wrote" class="border-t border-line pt-3 text-muted">
-                This replaces the link on the tag now: <LinkText :url="currentLink" class="text-fg" />
+                This replaces the link on the tag now: <LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" class="text-fg" />
               </p>
               <p v-else-if="summary.link.status === 'other' && !wrote" class="border-t border-line pt-3 text-muted">This replaces what is on the tag now.</p>
             </div>

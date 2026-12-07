@@ -11,11 +11,12 @@
 // Keyboard: Tab reaches the ring, the arrow keys (and Home / End) move between
 // the keys, Enter or Space selects one; a focused key shows its traces too.
 import { computed, ref } from 'vue';
+import { TriangleAlert } from '@lucide/vue';
 import { activeKey, chip, hoverKey, keyOpens, keyStates, present, select, KEY_NUMBERS, type KeyNo } from './chipState';
 import { keyInk, keyShort } from './keys';
 import KeyGlyph from './KeyGlyph.vue';
 
-const GLYPH = 58; // key length in px (drawn lying down)
+const GLYPH = 68; // key length in px (drawn lying down)
 const states = computed(() => keyStates.value);
 
 function stateText(n: KeyNo): string {
@@ -60,7 +61,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
       <div class="slot">
         <Transition name="insert">
           <div v-if="activeKey !== null" :key="activeKey" class="inserted">
-            <span class="lying"><KeyGlyph :key-no="activeKey" state="custom" :height="GLYPH" glow /></span>
+            <span class="lying"><KeyGlyph :key-no="activeKey" state="custom" :height="GLYPH" glow lying /></span>
           </div>
         </Transition>
         <svg class="plate" viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
@@ -70,7 +71,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
       </div>
       <div class="min-w-0 leading-tight">
         <p class="text-[12px] font-semibold" :style="activeKey !== null ? { color: keyInk(activeKey) } : undefined">
-          {{ activeKey !== null ? keyShort(activeKey) : 'Locked' }}
+          {{ activeKey === null ? 'Locked' : activeKey === 0 ? 'Master key' : keyShort(activeKey) }}
         </p>
         <p class="text-[10.5px] text-subtle">{{ activeKey !== null ? 'unlocked' : 'no key in use' }}</p>
         <p class="text-[10.5px] text-subtle">one at a time</p>
@@ -79,9 +80,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
 
     <!-- Ring -->
     <div class="rack" :class="{ off: !present }" role="group" aria-label="The tag's five keys. Use the arrow keys to move between them.">
-      <svg class="wire" viewBox="0 0 20 100" preserveAspectRatio="none" aria-hidden="true">
-        <ellipse cx="10" cy="50" rx="8" ry="49" vector-effect="non-scaling-stroke" />
-      </svg>
+      <span class="rail" aria-hidden="true" />
       <button
         v-for="n in KEY_NUMBERS"
         :key="n"
@@ -103,11 +102,14 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
         @blur="hoverKey(null)"
       >
         <span class="glyph" :data-key-anchor="n">
-          <span class="lying"><KeyGlyph :key-no="n" :state="states[n]" :height="GLYPH" :ghost="activeKey === n" :glow="chip.hoveredKey === n && activeKey !== n" /></span>
+          <span class="lying"><KeyGlyph :key-no="n" :state="states[n]" :height="GLYPH" :ghost="activeKey === n" :glow="chip.hoveredKey === n && activeKey !== n" lying /></span>
         </span>
         <span class="min-w-0 text-left leading-tight">
-          <span class="block truncate text-[12px] font-semibold text-fg">{{ n === 0 ? 'Master key' : keyShort(n) }}</span>
-          <span class="block text-[10.5px] text-subtle" :style="activeKey === n || states[n] !== 'unknown' ? { color: keyInk(n) } : undefined">{{ stateText(n) }}</span>
+          <span class="block truncate text-[12px] font-semibold" :style="{ color: keyInk(n) }">{{ n === 0 ? 'Master key' : keyShort(n) }}</span>
+          <span class="flex items-center gap-1 text-[10.5px] text-subtle">
+            {{ stateText(n) }}
+            <TriangleAlert v-if="n === 0 && states[n] === 'factory' && activeKey !== n" :size="10" :stroke-width="2.6" class="text-warn" aria-hidden="true" />
+          </span>
         </span>
       </button>
     </div>
@@ -124,7 +126,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   border-radius: 10px;
   background: color-mix(in srgb, var(--etch) 4%, transparent);
   border: 1px solid var(--region-border);
-  --kc: var(--gold-1);
+  --kc: var(--brass);
   transition: border-color 0.3s, box-shadow 0.3s;
 }
 .hole-row.on {
@@ -133,7 +135,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
 }
 .slot {
   position: relative;
-  width: 64px;
+  width: 74px;
   height: 38px;
   flex-shrink: 0;
 }
@@ -144,13 +146,13 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   z-index: 2;
 }
 .plate-ring {
-  fill: color-mix(in srgb, var(--gold-2) 30%, var(--die-bottom));
-  stroke: var(--gold-1);
+  fill: var(--keyhole-plate);
+  stroke: var(--brass);
   stroke-width: 1.6;
   transition: stroke 0.3s;
 }
 .hole {
-  fill: var(--board-bg);
+  fill: var(--keyhole);
   stroke: color-mix(in srgb, black 40%, transparent);
   stroke-width: 0.8;
 }
@@ -159,22 +161,22 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   filter: drop-shadow(0 0 5px color-mix(in srgb, var(--kc) 80%, transparent));
 }
 .on .hole {
-  fill: color-mix(in srgb, var(--kc) 40%, var(--board-bg));
+  fill: color-mix(in srgb, var(--kc) 40%, var(--keyhole));
 }
 .inserted {
   position: absolute;
   left: 4px;
   top: 50%;
   z-index: 1;
-  height: 24px;
-  margin-top: -12px;
+  height: 27px;
+  margin-top: -14px;
   /* the blade goes into the hole, behind the plate */
-  clip-path: inset(-12px 20px -12px -12px);
+  clip-path: inset(-12px 22px -12px -12px);
 }
 .lying {
   display: block;
-  width: 58px;
-  height: 23px;
+  width: 68px;
+  height: 27px;
   position: relative;
 }
 .lying > :deep(svg) {
@@ -201,19 +203,16 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
   flex-direction: column;
   gap: 1px;
 }
-.wire {
+/* the brass rail the keys hang from (through the hole in each bow) */
+.rail {
   position: absolute;
-  left: 3px;
-  top: 6px;
-  width: 16px;
-  height: calc(100% - 12px);
-  overflow: visible;
-}
-.wire ellipse {
-  fill: none;
-  stroke: var(--gold-1);
-  stroke-width: 2;
-  opacity: 0.65;
+  left: 6px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, var(--brass-hi), var(--brass));
+  opacity: 0.7;
 }
 .key {
   position: relative;

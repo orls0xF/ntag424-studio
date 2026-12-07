@@ -4,7 +4,7 @@
 // the right the demo controls (browser demo only), "Your keys" (vault drawer),
 // the command log drawer and the theme toggle.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Plug, RefreshCw, ScrollText, Sun, Unplug, Usb, X } from '@lucide/vue';
+import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RefreshCw, ScrollText, Smartphone, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
 import { apduLog } from '../state/apduLog';
 import { theme, toggleTheme } from '../state/theme';
@@ -12,7 +12,8 @@ import { toast } from '../state/toasts';
 import * as api from '../lib/api';
 import { isDemo, loadMock } from '../lib/bridge';
 import type { DemoPreset } from '../lib/mock';
-import { activeKey, chip, lockAgain, readTapCounter, summary } from './chipState';
+import { activeKey, chip, lockAgain, readTapCounter, select, summary } from './chipState';
+import { safetyIssues } from './safety';
 import { keyColor, keyInk, keyShort } from './keys';
 
 const readerMenu = ref(false);
@@ -59,9 +60,12 @@ async function toggleDemoCard() {
   const m = await loadMock();
   m.demoControls.setCardPresent(!m.demoControls.cardPresent());
 }
+/** Swaps the simulated tag quietly (no "Tag removed" toast, no "Place a tag" card in between). */
 async function loadDemoPreset() {
   const m = await loadMock();
+  app.swapping = true;
   m.demoControls.loadPreset(demoPreset.value);
+  setTimeout(() => (app.swapping = false), 3000);
 }
 async function phoneTap() {
   const m = await loadMock();
@@ -74,14 +78,14 @@ async function phoneTap() {
 </script>
 
 <template>
-  <header class="topbar flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-3 whitespace-nowrap">
-    <div class="mr-1 flex items-center gap-2 pl-1">
+  <header class="topbar flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-surface px-3 whitespace-nowrap">
+    <div class="mr-1 flex shrink-0 items-center gap-2 pl-1">
       <span class="logo"><Cpu :size="15" /></span>
       <span class="hidden text-[13px] font-semibold tracking-tight xl:inline">NTAG 424 Studio</span>
     </div>
 
     <!-- Reader -->
-    <div ref="menuRoot" class="relative">
+    <div ref="menuRoot" class="relative shrink-0">
       <button class="pill" :aria-expanded="readerMenu" aria-haspopup="dialog" :title="app.reader?.connected ?? 'Choose a reader'" @click="readerMenu = !readerMenu">
         <span class="dot" :class="app.reader?.connected ? 'bg-ok' : 'bg-subtle'" />
         <Usb :size="13" class="text-muted" />
@@ -107,34 +111,54 @@ async function phoneTap() {
     </div>
 
     <!-- Tag -->
-    <div class="pill static">
+    <div class="pill is-static shrink-0">
       <span class="dot" :class="[cardReady ? 'bg-ok' : 'bg-subtle', { live: cardReady }]" :key="chip.wave" />
       {{ !app.reader?.connected ? 'No tag' : cardReady ? (summary.loading ? 'Reading the tag…' : 'Tag on the reader') : 'No tag on the reader' }}
     </div>
 
     <!-- Unlocked key -->
-    <div v-if="cardReady" class="pill static key-pill" :class="{ on: activeKey !== null }" :style="activeKey !== null ? { '--kc': keyColor(activeKey), color: keyInk(activeKey) } : undefined">
+    <div v-if="cardReady" class="pill is-static key-pill shrink-0" :class="{ on: activeKey !== null }" :style="activeKey !== null ? { '--kc': keyColor(activeKey), color: keyInk(activeKey) } : undefined">
       <template v-if="activeKey !== null">
         <LockOpen :size="13" :stroke-width="2.4" />
-        <span><span class="text-muted">Unlocked with:</span> <b>{{ keyShort(activeKey) }}</b></span>
+        <span><span class="hidden text-muted min-[1600px]:inline">Unlocked with: </span><b>{{ activeKey === 0 ? 'Master key' : keyShort(activeKey) }}</b></span>
         <button type="button" class="relock" title="Lock again" aria-label="Lock again" @click="lockAgain"><X :size="12" :stroke-width="2.6" /></button>
       </template>
       <template v-else><Lock :size="13" class="text-subtle" /> <span class="text-muted">No key unlocked</span></template>
     </div>
 
-    <div class="flex-1" />
+    <!-- Is my tag safe? -->
+    <button
+      v-if="safetyIssues.length"
+      type="button"
+      class="pill warn-pill shrink-0"
+      :title="safetyIssues.map((i) => i.text).join('\n')"
+      @click="select(null)"
+    >
+      <TriangleAlert :size="13" /> {{ safetyIssues.length }} <span class="hidden min-[1600px]:inline">{{ safetyIssues.length === 1 ? 'thing' : 'things' }}</span> to fix
+    </button>
 
-    <div v-if="isDemo" class="demo" title="Not running inside the desktop app: commands go to a simulated tag">
-      <span class="hidden text-[11px] font-semibold xl:inline">Demo</span>
-      <select v-model="demoPreset" class="select h-7 w-[170px] border-transparent bg-transparent text-xs text-violet" aria-label="Demo tag" title="Swap the simulated tag for one in another state" :disabled="!app.reader?.connected" @change="loadDemoPreset">
+    <div class="min-w-2 flex-1" />
+
+    <div v-if="isDemo" class="demo min-w-0 shrink overflow-hidden" title="Not running inside the desktop app: commands go to a simulated tag">
+      <span class="hidden text-[11px] font-semibold min-[1600px]:inline">Demo · start from</span>
+      <select v-model="demoPreset" class="select h-7 w-[132px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo: start from a tag in this state" title="Start again from a simulated tag in this state" :disabled="!app.reader?.connected" @change="loadDemoPreset">
         <option v-for="p in demoPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
-      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate a phone reading the tag" @click="phoneTap"><Hand :size="13" /> Tap</button>
-      <button class="btn btn-ghost btn-sm text-violet" :disabled="!app.reader?.connected" @click="toggleDemoCard">{{ app.reader?.cardPresent ? 'Remove tag' : 'Place tag' }}</button>
+      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate a phone reading the tag" aria-label="Tap with a phone" @click="phoneTap"><Smartphone :size="13" /><span class="hidden min-[1600px]:inline">Tap</span></button>
+      <button
+        class="btn btn-ghost btn-sm text-violet"
+        :disabled="!app.reader?.connected"
+        :title="app.reader?.cardPresent ? 'Remove the tag from the reader' : 'Place the tag on the reader'"
+        :aria-label="app.reader?.cardPresent ? 'Remove tag' : 'Place tag'"
+        @click="toggleDemoCard"
+      >
+        <Hand v-if="app.reader?.cardPresent" :size="13" /><Nfc v-else :size="13" />
+        <span class="hidden min-[1600px]:inline">{{ app.reader?.cardPresent ? 'Remove tag' : 'Place tag' }}</span>
+      </button>
     </div>
 
     <!-- Vault -->
-    <div class="pill static p-0" :class="app.vault?.unlocked ? 'vault-on' : ''">
+    <div class="pill is-static shrink-0 p-0" :class="app.vault?.unlocked ? 'vault-on' : ''">
       <button class="flex h-full items-center gap-1.5 pr-1 pl-2.5" title="Your keys (V)" @click="toggleDrawer('vault')">
         <LockOpen v-if="app.vault?.unlocked" :size="13" class="text-ok" />
         <Lock v-else :size="13" class="text-muted" />
@@ -145,13 +169,13 @@ async function phoneTap() {
     </div>
 
     <!-- Command log -->
-    <button class="pill" :class="{ active: app.drawer === 'log' || app.drawer === 'console' }" title="Command log (L)" @click="toggleDrawer('log')">
+    <button class="pill shrink-0" :class="{ active: app.drawer === 'log' || app.drawer === 'console' }" title="Command log (L)" aria-label="Command log" @click="toggleDrawer('log')">
       <ScrollText :size="13" class="text-muted" />
-      Commands
+      <span class="hidden min-[1600px]:inline">Commands</span>
       <span class="count">{{ apduLog.length }}</span>
     </button>
 
-    <button class="btn btn-ghost btn-sm btn-icon" :title="theme === 'dark' ? 'Light theme' : 'Dark theme'" aria-label="Switch theme" @click="toggleTheme">
+    <button class="btn btn-ghost btn-sm btn-icon shrink-0" :title="theme === 'dark' ? 'Light theme' : 'Dark theme'" aria-label="Switch theme" @click="toggleTheme">
       <Sun v-if="theme === 'dark'" :size="15" />
       <Moon v-else :size="15" />
     </button>
@@ -167,7 +191,7 @@ async function phoneTap() {
   height: 26px;
   border-radius: 8px;
   color: #1b1405;
-  background: linear-gradient(135deg, var(--gold-1), var(--gold-2));
+  background: linear-gradient(135deg, var(--brass-hi), var(--brass));
 }
 .pill {
   display: inline-flex;
@@ -183,13 +207,13 @@ async function phoneTap() {
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.pill:hover:not(.static) {
+.pill:hover:not(.is-static) {
   border-color: var(--c-border-strong);
 }
-.pill.static {
+.pill.is-static {
   cursor: default;
 }
-.pill.static button {
+.pill.is-static button {
   cursor: pointer;
 }
 .pill.active {
@@ -221,6 +245,11 @@ async function phoneTap() {
 }
 .relock:hover {
   background: color-mix(in srgb, var(--kc) 25%, transparent);
+}
+.warn-pill {
+  color: var(--c-warn);
+  border-color: color-mix(in srgb, var(--c-warn) 40%, transparent);
+  background: var(--c-warn-soft);
 }
 .vault-on {
   border-color: color-mix(in srgb, var(--c-ok) 35%, transparent);

@@ -11,7 +11,7 @@
 // Events
 //   done     the content was written
 //   cancel   the user closed the editor
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { Binary, FilePen, LoaderCircle, TriangleAlert, Type, X } from '@lucide/vue';
 import * as api from '../../lib/api';
 import { bytesToHex, hexToBytes, isHex, spacedHex, utf8Bytes } from '../../lib/hex';
@@ -88,6 +88,18 @@ const lastByte = computed(() => start.value + (payload.value?.length ?? 0) - 1);
 const confirmOpen = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
+
+// What it was filled from can no longer be read (key locked again, tag removed): clear it,
+// so private content does not stay on screen, and close the confirmation.
+watch(
+  () => view.value.contentState,
+  (now, before) => {
+    if (before === 'open' && now !== 'open' && !busy.value) {
+      input.value = '';
+      confirmOpen.value = false;
+    }
+  },
+);
 
 async function write() {
   const p = payload.value;

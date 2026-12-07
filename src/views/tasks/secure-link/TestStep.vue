@@ -110,6 +110,7 @@ const RESULT = {
             <template v-if="latest.counter !== null">
               <Explain term="tap counter">Tap count</Explain>: <span class="font-semibold">{{ latest.counter }}</span>.
             </template>
+            <template v-if="step === null && latest.counter !== null && latest.counter > 0"> The app’s own reads count as taps too, so it is not at zero.</template>
             <template v-if="step === 1"> It went up by one since the last read, as expected.</template>
             <template v-else-if="step !== null && step > 1"> It went up by {{ step }}: the tag was read {{ step - 1 === 1 ? 'once' : `${step - 1} times` }} in between, for example by your phone.</template>
           </p>

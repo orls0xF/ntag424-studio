@@ -19,8 +19,9 @@
 //   footer   { view: FileView }                         extra line under the fill bar
 import { computed } from 'vue';
 import { Binary, Lock, LockOpen, Type } from '@lucide/vue';
-import { chip, fileViews, select, type FileNo } from './chipState';
-import { RIGHTS, accessColor, effectiveCond, keyInk, keyShort, opensAttr } from './keys';
+import { app } from '../state/app';
+import { activeKey, chip, fileViews, select, summary, type FileNo } from './chipState';
+import { RIGHTS, accessColor, effectiveCond, keyColor, keyInk, keyShort, keysOf, opensAttr } from './keys';
 import PermissionBadge from './PermissionBadge.vue';
 import LinkTiles from './LinkTiles.vue';
 import SealIcon from './SealIcon.vue';
@@ -32,6 +33,10 @@ const selected = computed(() => chip.selected === `file:${props.fileNo}`);
 const mode = computed(() => chip.view[props.fileNo]);
 const readCond = computed(() => (view.value.readConds ? effectiveCond(view.value.readConds) : null));
 const readColor = computed(() => (readCond.value === null ? 'var(--c-subtle)' : accessColor(readCond.value)));
+/** The keys that can read it, each in its own colour ("Key 2 or Key 3"). */
+const readKeys = computed(() => (view.value.readConds ? keysOf(view.value.readConds) : []));
+/** No data to show: no tag, or no reader. Static placeholder (the shimmer is only for reading). */
+const idle = computed(() => !summary.loading && !app.swapping);
 const fill = computed(() => {
   const { used, size } = view.value;
   if (used === null || !size) return null;
@@ -46,7 +51,7 @@ function setMode(m: 'text' | 'hex') {
 <template>
   <article
     class="drawer"
-    :class="{ selected, sealed: view.sealed, absent: view.contentState === 'absent' }"
+    :class="{ selected, sealed: view.sealed, absent: view.contentState === 'absent', tight: compact }"
     role="button"
     tabindex="0"
     :aria-pressed="selected"
@@ -62,14 +67,12 @@ function setMode(m: 'text' | 'hex') {
     <!-- Header: plate, name, purpose, permission badges -->
     <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span class="plate cx-etched">0{{ fileNo }}</span>
-      <div class="min-w-0" style="flex: 1 1 130px">
+      <div class="min-w-0" style="flex: 1 1 250px">
         <p class="flex items-center gap-2 text-[13.5px] font-semibold text-fg">
           {{ view.meta.name }}
-        </p>
-        <p class="flex min-w-0 items-center gap-2 text-[12px] text-muted">
           <span v-if="view.sealed" class="seal-plate"><SealIcon :size="12" /> Locked forever</span>
-          <span v-else class="truncate">{{ view.meta.purpose }}</span>
         </p>
+        <p class="text-[12px] text-muted" :class="compact ? 'truncate' : 'line-clamp-2'" :title="view.meta.purpose">{{ view.meta.purpose }}</p>
       </div>
       <div class="flex flex-wrap gap-1.5" @click.stop="select(`file:${fileNo}`)">
         <PermissionBadge v-for="r in RIGHTS" :key="r" :right="r" :cond="view.rights[r]" :file-no="fileNo" size="sm" />
@@ -90,10 +93,17 @@ function setMode(m: 'text' | 'hex') {
         >
           <div class="fake" aria-hidden="true"><span /><span /><span /></div>
           <div class="frost-msg">
-            <span class="padlock"><Lock :size="19" :stroke-width="2.2" class="pl-closed" /><LockOpen :size="19" :stroke-width="2.2" class="pl-open" /></span>
+            <span class="padlock">
+              <Lock :size="19" :stroke-width="2.2" class="pl-closed" /><LockOpen :size="19" :stroke-width="2.2" class="pl-open" />
+              <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
+            </span>
             <span>
-              <span class="block text-[13px] font-semibold" :style="{ color: readCond !== null ? keyInk(readCond) : undefined }">Read needs {{ view.readWho }}</span>
-              <span class="block text-[11.5px] text-muted">The rules above are public; the content is not.</span>
+              <span class="block text-[13px] font-semibold">
+                Read needs
+                <template v-for="(k, i) in readKeys" :key="k"><template v-if="i"> or </template><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
+              </span>
+              <span v-if="activeKey === 0" class="block text-[11.5px] text-muted">The master key changes the rules, but cannot read this. Unlock {{ readKeys.map(keyShort).join(' or ') }}.</span>
+              <span v-else class="block text-[11.5px] text-muted">The rules above are public; the content is not.</span>
             </span>
           </div>
         </div>
@@ -108,7 +118,7 @@ function setMode(m: 'text' | 'hex') {
           <slot name="content" :view="view" :mode="mode">
             <p v-if="mode === 'hex'" class="hex-view">{{ view.content.hex }}</p>
             <LinkTiles v-else-if="view.content.kind === 'link' && view.content.parts" :parts="view.content.parts" :template="view.content.template" :compact="compact" />
-            <p v-else-if="view.content.kind === 'cc' && view.content.facts.length" class="facts">
+            <p v-else-if="view.content.kind === 'cc' && view.content.facts.length" class="facts" :class="{ 'one-line': compact }">
               <span v-for="f in view.content.facts" :key="f.label" class="fact"><span class="text-muted">{{ f.label }}</span> {{ f.value }}</span>
             </p>
             <p v-else class="text-view" :class="{ muted: view.content.kind === 'empty' || view.content.kind === 'data' }">{{ view.content.text }}</p>
@@ -121,7 +131,7 @@ function setMode(m: 'text' | 'hex') {
         </div>
 
         <!-- Loading / no tag -->
-        <div v-else key="loading" class="skeleton" aria-hidden="true"><span /><span /></div>
+        <div v-else key="loading" class="skeleton" :class="{ still: idle }" aria-hidden="true"><span /><span /></div>
       </Transition>
     </div>
 
@@ -163,6 +173,16 @@ function setMode(m: 'text' | 'hex') {
   transition: border-color 0.15s, box-shadow 0.2s, transform 0.2s;
   outline: none;
 }
+.drawer.tight {
+  padding: 7px 12px 6px 10px;
+}
+.drawer.tight .content {
+  margin-top: 5px;
+}
+.drawer.tight .plate {
+  width: 28px;
+  height: 28px;
+}
 .drawer::after {
   /* drawer handle */
   content: '';
@@ -173,8 +193,10 @@ function setMode(m: 'text' | 'hex') {
   height: 34px;
   transform: translateY(-50%);
   border-radius: 3px 0 0 3px;
-  background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
-  opacity: 0.75;
+  background: var(--region-border-hover);
+}
+.drawer.sealed::after {
+  display: none;
 }
 .drawer:hover {
   border-color: var(--region-border-hover);
@@ -191,19 +213,20 @@ function setMode(m: 'text' | 'hex') {
     repeating-linear-gradient(90deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
     linear-gradient(180deg, var(--metal-3), var(--metal-1) 30%, var(--metal-2));
   border-color: color-mix(in srgb, var(--metal-3) 80%, black 10%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 -1px 0 rgb(0 0 0 / 0.5);
 }
 .rivet {
   position: absolute;
-  width: 7px;
-  height: 7px;
+  width: 9px;
+  height: 9px;
   border-radius: 99px;
   background: var(--rivet);
   box-shadow: 0 1px 1px rgb(0 0 0 / 0.5);
 }
-.rivet.tl { top: 6px; left: 6px; }
-.rivet.tr { top: 6px; right: 10px; }
-.rivet.bl { bottom: 6px; left: 6px; }
-.rivet.br { bottom: 6px; right: 10px; }
+.rivet.tl { top: 5px; left: 5px; }
+.rivet.tr { top: 5px; right: 5px; }
+.rivet.bl { bottom: 5px; left: 5px; }
+.rivet.br { bottom: 5px; right: 5px; }
 .plate {
   display: inline-flex;
   align-items: center;
@@ -234,16 +257,21 @@ function setMode(m: 'text' | 'hex') {
 }
 .content {
   position: relative;
-  flex: 1;
+  flex: 0 1 auto;
   margin-top: 7px;
   min-height: 48px;
+  max-height: 120px;
   border-radius: 9px;
   background: var(--drawer-inset);
   border: 1px solid var(--region-border);
   overflow: hidden;
 }
 .content.compact {
-  min-height: 46px;
+  min-height: 34px;
+}
+.facts.one-line {
+  flex-wrap: nowrap;
+  overflow: hidden;
 }
 .open {
   padding: 6px 10px;
@@ -369,6 +397,7 @@ function setMode(m: 'text' | 'hex') {
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 .padlock {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -380,6 +409,21 @@ function setMode(m: 'text' | 'hex') {
   background: color-mix(in srgb, var(--lc) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--lc) 45%, transparent);
   box-shadow: 0 0 18px -4px color-mix(in srgb, var(--lc) 60%, transparent);
+}
+
+.key-dots {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  display: flex;
+  gap: 3px;
+  transform: translateX(-50%);
+}
+.key-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  box-shadow: 0 0 0 1.5px var(--drawer-bg);
 }
 
 /* Unlock: the padlock opens and lifts, then the frost clears */
@@ -425,8 +469,13 @@ function setMode(m: 'text' | 'hex') {
 }
 .skeleton span:first-child { width: 70%; }
 .skeleton span:last-child { width: 45%; }
-.absent .skeleton span {
+.absent .skeleton span,
+.skeleton.still span {
   animation: none;
+}
+.absent .skeleton,
+.skeleton.still {
+  opacity: 0.35;
 }
 
 .bar {
@@ -440,7 +489,7 @@ function setMode(m: 'text' | 'hex') {
 .bar-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--gold-2), var(--gold-1));
+  background: color-mix(in srgb, var(--c-fg) 38%, transparent);
   transition: width 0.6s ease;
 }
 

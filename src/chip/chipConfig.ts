@@ -18,6 +18,7 @@ import { computed, reactive } from 'vue';
 import * as api from '../lib/api';
 import { plainError } from '../lib/plainErrors';
 import { app, call, tagUid } from '../state/app';
+import { toast } from '../state/toasts';
 import { holdTag, summary } from './chipState';
 
 /** Failed-try counter settings, as sent to the tag. */
@@ -81,7 +82,10 @@ async function change(fn: () => Promise<void>): Promise<ConfigResult> {
     await holdTag(() => call(fn));
     return { ok: true };
   } catch (e) {
-    return { ok: false, message: plainError(e) };
+    const message = plainError(e);
+    // Also as a toast: the inline message is lost if the inspector is closed meanwhile.
+    toast('error', 'The chip settings were not changed', message);
+    return { ok: false, message };
   }
 }
 

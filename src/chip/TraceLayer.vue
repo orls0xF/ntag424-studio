@@ -7,11 +7,17 @@
 //   data-opens="2"        (space-separated key numbers) the element is opened by key 2
 //   data-trace="file:3:read"   optional id (also used to skip the key itself)
 //   data-trace-entry="top"     the trace comes in from above (default: from the side)
+//   data-trace-entry="well"    the trace ends at the top (or left) edge of the content well
+//                              around the element, so it never crosses the content it points at
 //   class "cx-dimmable"   the element fades while another key is hovered
 //   data-key-anchor="2"   where key 2's traces start (the key on the ring)
 // Only elements inside `root` count (dialogs and drawers are left alone).
-// Positions are measured on hover and again on resize and scroll.
+// A target scrolled out of view in its scroll box (the inspector) gets no
+// trace: a small "N more below" badge at the edge of that box says so instead.
+// Traces never cross the top bar. Positions are measured on hover and again on
+// resize and scroll.
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ChevronDown, ChevronUp } from '@lucide/vue';
 import { chip } from './chipState';
 
 const props = defineProps<{ root: HTMLElement | null }>();
@@ -23,6 +29,14 @@ interface Trace {
   delay: number;
 }
 const traces = ref<Trace[]>([]);
+/** Targets scrolled out of view, by where they are: shown as small badges at the edge of their scroll box. */
+interface Hidden {
+  x: number;
+  y: number;
+  n: number;
+  below: boolean;
+}
+const hidden = ref<Hidden[]>([]);
 const color = ref('var(--c-accent)');
 let hits: Element[] = [];
 
@@ -64,6 +78,7 @@ function measure() {
   const k = chip.hoveredKey;
   const root = props.root;
   clearHits();
+  hidden.value = [];
   if (k === null || !root) {
     traces.value = [];
     return;
@@ -73,6 +88,7 @@ function measure() {
     traces.value = [];
     return;
   }
+  const offView = new Map<Element, { above: number; below: number; rect: DOMRect }>();
   root.setAttribute('data-tracing', String(k));
   color.value = `var(--key-${k})`;
   const a = anchor.getBoundingClientRect();
@@ -90,7 +106,19 @@ function measure() {
     if (el.dataset.trace === `key:${k}`) continue;
     const t = el.getBoundingClientRect();
     if (!t.width || !t.height) continue;
-    if (t.bottom < 0 || t.top > window.innerHeight) continue;
+    // Only what is visible in its scroll box (the inspector, or the chip area) gets a trace.
+    const box = el.closest('.overflow-y-auto') ?? el.closest('main');
+    const clip = box?.getBoundingClientRect();
+    if (clip && (t.bottom < clip.top + 6 || t.top > clip.bottom - 6)) {
+      if (box) {
+        const o = offView.get(box) ?? { above: 0, below: 0, rect: clip };
+        if (t.top > clip.bottom - 6) o.below += 1;
+        else o.above += 1;
+        offView.set(box, o);
+      }
+      continue;
+    }
+    const well = el.dataset.traceEntry === 'well' ? (el.closest('.content, .box')?.getBoundingClientRect() ?? null) : null;
     const ty = t.top + t.height / 2;
     let pts: Pt[];
     if (inspector && t.left >= inspector.left - 1) {
@@ -98,13 +126,19 @@ function measure() {
       const sx = (anchor.closest('[data-trace^="key:"]') ?? anchor).getBoundingClientRect().right;
       const xc = inspector.left - 8 - (right % 5) * 3;
       right += 1;
-      pts = [[sx, ay], [xc, ay], [xc, ty], [t.left, ty]];
+      // Content (the link codes): stop at the edge of its box, so the trace does not cross the text.
+      pts = well ? [[sx, ay], [xc, ay], [xc, ty], [well.left, ty]] : [[sx, ay], [xc, ay], [xc, ty], [t.left, ty]];
     } else if (t.right <= region.left + 2) {
       // To the left (the files): out of the bow, along a channel left of the keys, into the badge's right edge.
       const sx = a.left;
       const xc = region.left - 6 - (left % 4) * 2.5;
       left += 1;
-      if (el.dataset.traceEntry === 'top') {
+      if (well) {
+        // Content: come in from above and stop at the top edge of the content well.
+        const yt = well.top - 3;
+        const tx = t.left + Math.min(t.width / 2, 24);
+        pts = [[sx, ay], [xc, ay], [xc, yt], [tx, yt]];
+      } else if (el.dataset.traceEntry === 'top') {
         // Badges in a row: come in from above, so the trace does not cross their neighbours.
         const yt = t.top - 5 - (left % 3) * 1.5;
         const tx = t.left + t.width / 2;
@@ -127,6 +161,10 @@ function measure() {
     i += 1;
   }
   traces.value = out;
+  hidden.value = [...offView.values()].flatMap((o) => [
+    ...(o.above ? [{ x: o.rect.left + 10, y: o.rect.top + 8, n: o.above, below: false }] : []),
+    ...(o.below ? [{ x: o.rect.left + 10, y: o.rect.bottom - 30, n: o.below, below: true }] : []),
+  ]);
 }
 
 let raf = 0;
@@ -169,6 +207,10 @@ onBeforeUnmount(() => {
       <circle :cx="t.end.x" :cy="t.end.y" r="3.2" class="pad" />
     </g>
   </svg>
+  <div v-for="h in hidden" :key="`${h.x}-${h.y}`" class="more" :style="{ '--tc': color, left: h.x + 'px', top: h.y + 'px' }" aria-hidden="true">
+    <ChevronDown v-if="h.below" :size="12" :stroke-width="2.6" /><ChevronUp v-else :size="12" :stroke-width="2.6" />
+    {{ h.n }} more {{ h.below ? 'below' : 'above' }}
+  </div>
 </template>
 
 <style scoped>
@@ -180,6 +222,24 @@ onBeforeUnmount(() => {
   pointer-events: none;
   z-index: 30;
   overflow: visible;
+  /* never over the top bar (h-12) */
+  clip-path: inset(48px 0 0 0);
+}
+.more {
+  position: fixed;
+  z-index: 31;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 650;
+  pointer-events: none;
+  color: var(--c-fg);
+  background: color-mix(in srgb, var(--tc) 22%, var(--c-surface));
+  border: 1px solid var(--tc);
+  box-shadow: 0 0 12px -4px var(--tc);
 }
 path {
   fill: none;

@@ -1,19 +1,24 @@
 <script setup lang="ts">
 // The inspector panel at the right of the chip: details and actions for the
 // selected part (chip.selected), rendered by the component registered for its
-// kind in ./inspectors/index.ts. With nothing selected it shows ChipGuide.
+// kind in ./inspectors/index.ts. With nothing selected, or no tag on the
+// reader, it shows ChipGuide. The body is rebuilt for every part and every new
+// tag (app.cardGeneration), so no editor, draft or confirmation of one tag can
+// carry over to another, and each part opens scrolled to the top.
 // Marked data-inspector so the key traces can reach its actions.
 import { computed } from 'vue';
 import { X } from '@lucide/vue';
-import { chip, partKey, select } from './chipState';
+import { app } from '../state/app';
+import { chip, partKey, present, select } from './chipState';
 import { keyColor } from './keys';
 import { inspectorFor } from './inspectors';
 import ChipGuide from './ChipGuide.vue';
 
-const entry = computed(() => (chip.selected ? inspectorFor(chip.selected) : null));
+const entry = computed(() => (chip.selected && (present.value || app.swapping) ? inspectorFor(chip.selected) : null));
+const bodyKey = computed(() => `${chip.selected}:${app.cardGeneration}`);
 const accent = computed(() => {
   const k = partKey(chip.selected);
-  return k !== null ? keyColor(k) : 'var(--c-accent)';
+  return k !== null ? keyColor(k) : 'var(--c-muted)';
 });
 </script>
 
@@ -28,8 +33,8 @@ const accent = computed(() => {
         </div>
         <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" aria-label="Close the inspector" title="Close" @click="select(null)"><X :size="15" /></button>
       </header>
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <component :is="entry.component" :key="chip.selected" v-bind="entry.props(chip.selected)" />
+      <div :key="bodyKey" class="min-h-0 flex-1 overflow-y-auto">
+        <component :is="entry.component" v-bind="entry.props(chip.selected)" />
       </div>
     </template>
     <div v-else class="min-h-0 flex-1 overflow-y-auto">

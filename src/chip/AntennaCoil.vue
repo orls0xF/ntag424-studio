@@ -14,21 +14,24 @@ import { computed } from 'vue';
 const props = withDefaults(defineProps<{ width: number; height: number; active: boolean; wave: number; inset?: number }>(), { inset: 30 });
 
 const TURNS = 4;
+/** First turn's distance from the board edge, and the spacing (tighter when the die sits closer). */
+const START = computed(() => (props.inset >= 40 ? 10 : 5));
+const STEP = computed(() => (props.inset >= 40 ? 6 : 5));
 const turns = computed(() =>
   Array.from({ length: TURNS }, (_, i) => {
-    const d = 5 + i * 6;
+    const d = START.value + i * STEP.value;
     return { i, x: d, y: d, w: Math.max(0, props.width - 2 * d), h: Math.max(0, props.height - 2 * d), r: 28 - i * 6 };
   }),
 );
 /** Leads from the inner turn into the die, and the bridge from the outer turn across the others. */
 const leads = computed(() => {
-  const inner = 5 + (TURNS - 1) * 6;
+  const inner = START.value + (TURNS - 1) * STEP.value;
   const x = Math.min(170, props.width * 0.18);
   const yIn = props.height - inner;
   const yDie = props.height - props.inset + 2;
   return {
     a: `M${x} ${yIn} V${yDie}`,
-    b: `M${x + 14} ${props.height - 6} V${props.height - inner + 6} Q${x + 14} ${yDie - 2} ${x + 22} ${yDie - 2} H${x + 30} V${yDie}`,
+    b: `M${x + 14} ${props.height - START.value - 1} V${props.height - inner + 6} Q${x + 14} ${yDie - 2} ${x + 22} ${yDie - 2} H${x + 30} V${yDie}`,
     padA: { x: x - 4, y: yDie - 1 },
     padB: { x: x + 26, y: yDie - 1 },
   };
@@ -91,7 +94,7 @@ const leads = computed(() => {
   fill: none;
   stroke: url(#coil-grad);
   stroke-width: 2.4;
-  opacity: 0.3;
+  opacity: var(--coil-idle, 0.3);
   transition: opacity 0.4s ease;
 }
 .leads .bridge-under {
@@ -100,8 +103,8 @@ const leads = computed(() => {
   opacity: 1;
 }
 .leads .pad {
-  fill: var(--gold-1);
-  opacity: 0.6;
+  fill: var(--brass);
+  opacity: 0.7;
 }
 .active .turns rect,
 .active .leads path:not(.bridge-under) {

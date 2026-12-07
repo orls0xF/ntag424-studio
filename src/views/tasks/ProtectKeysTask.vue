@@ -27,6 +27,13 @@ import { goHome, openTask, taskById } from './tasks';
 
 const task = taskById('protect-keys');
 const { summary, noteKeys } = useTagSummary();
+/** The tag has a secure link: the keys that make its codes ("Key 1 and Key 2"), else null. */
+const linkKeys = computed(() => {
+  const sdm = summary.fileSettings?.sdmEnabled ? summary.fileSettings.sdm : null;
+  if (!sdm) return null;
+  const ks = [...new Set([sdm.metaRead, sdm.fileRead].filter((k) => typeof k === 'number' && k <= 4))].sort();
+  return ks.length ? ks.map((k) => `Key ${k}`).join(' and ') : null;
+});
 const { state: rs, finished, touched, prepare, resume } = useKeyReplacement();
 
 const STEPS: WizardStep[] = [
@@ -480,6 +487,10 @@ function onBack(from: number) {
             <p>Backup saved to <span class="mono break-all">{{ backup.path }}</span>. Keep it away from this computer.</p>
           </div>
           <p v-if="backup.error" class="field-error" role="alert">{{ backup.error }}</p>
+          <RiskNotice v-if="linkKeys" title="Your secure link now uses your new keys">
+            Its codes are now made with your new {{ linkKeys }}. If a website checks the link, give your web developer the new keys
+            (see Set up a secure link › What your web developer needs), or it will reject every tap.
+          </RiskNotice>
           <p v-if="summary.writeProtection === 'open'" class="text-muted">
             Anyone can still rewrite the link on the tag. Next: “Set up a secure link” makes rewriting need your master key.
           </p>

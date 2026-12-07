@@ -58,7 +58,7 @@ const { checkKeys } = useTagSummary();
           pass the check, or change your tag. A secure link made with factory keys proves nothing.
         </p>
         <template #actions>
-          <button class="btn btn-primary btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Protect with keys first</button>
+          <button class="btn btn-primary btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Protect with new keys first</button>
         </template>
       </RiskNotice>
       <label class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line px-3 py-2.5">
@@ -104,10 +104,10 @@ const { checkKeys } = useTagSummary();
 
     <RiskNotice v-else-if="readiness.state === 'missing-link-keys'" variant="warning" title="Two keys the link needs are missing">
       <p>
-        Your keys have this tag’s master key, but not the two other keys that make the codes in the link. “Protect with keys” sets them and saves them for you.
+        Your keys have this tag’s master key, but not the two other keys that make the codes in the link. “Protect with new keys” sets them and saves them for you.
       </p>
       <template #actions>
-        <button class="btn btn-primary btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Protect with keys</button>
+        <button class="btn btn-primary btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Protect with new keys</button>
       </template>
     </RiskNotice>
 

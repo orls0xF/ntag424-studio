@@ -70,10 +70,11 @@ function chunks(v: string): string[] {
         :style="p.key !== null ? { '--tc': keyColor(p.key), '--ti': keyInk(p.key), '--hit-color': keyColor(p.key) } : undefined"
         :data-opens="p.key !== null ? String(p.key) : undefined"
         :data-trace="p.code === 'picc' ? 'file:2:picc' : p.code === 'mac' ? 'file:2:mac' : undefined"
+        data-trace-entry="well"
         :title="`${CODE_NAMES[p.code].title}${p.key !== null ? ` · made with ${keyShort(p.key)}` : ''}${template ? ' · placeholder: the tag fills it in at each tap' : ''}`"
       >
         <template v-if="compact">{{ shown[i] }}</template>
-        <template v-else><span v-for="(c, j) in chunks(shown[i] ?? '')" :key="j" class="chunk">{{ c }}</span></template>
+        <template v-else><template v-for="(c, j) in chunks(shown[i] ?? '')" :key="j"><wbr v-if="j" /><span class="chunk">{{ c }}</span></template></template>
       </span>
     </template>
     <p v-if="hasCodes && !compact" class="legend">
@@ -91,7 +92,9 @@ function chunks(v: string): string[] {
 <style scoped>
 .tiles {
   font: 500 12.5px/1.9 var(--font-mono);
-  word-break: break-all;
+  /* a code wraps only between its groups of 4; only the fixed link text may break anywhere */
+  word-break: normal;
+  overflow-wrap: anywhere;
   color: var(--c-fg);
 }
 .tiles.compact {
@@ -103,6 +106,7 @@ function chunks(v: string): string[] {
 }
 .txt {
   color: var(--c-fg);
+  overflow-wrap: anywhere;
 }
 .tile {
   --tc: var(--c-subtle);
@@ -121,6 +125,9 @@ function chunks(v: string): string[] {
 .tile.tpl {
   opacity: 0.55;
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--tc) 10%, transparent) 0 4px, transparent 4px 8px);
+}
+.chunk {
+  white-space: nowrap;
 }
 .chunk + .chunk {
   margin-left: 0.28em;

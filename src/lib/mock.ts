@@ -902,7 +902,8 @@ export const demoControls = {
   /**
    * Simulates swapping the tag for one in another state: removes the tag,
    * rebuilds it from the preset (keys, link file, counter) and places it back.
-   * For presets with own keys, the demo vault entry gets the new keys as active.
+   * For presets with own keys, the demo vault entry gets the new keys as active;
+   * for factory-key presets the saved keys are retired (the tag has factory keys again).
    */
   loadPreset(preset: DemoPreset) {
     demoControls.setCardPresent(false);
@@ -917,10 +918,12 @@ export const demoControls = {
     const vault = state.vaultFiles.get('/Users/demo/Documents/ntag424.vault');
     const row = vault?.entries.find((e) => e.uid === REAL_UID);
     if (row) {
-      for (const k of row.keys) if (k.status === 'active') k.status = 'retired';
-      state.keys.forEach((k, n) =>
-        row.keys.push({ id: bytesToHex(randomBytes(8)), keyNo: n, keyHex: bytesToHex(k.key), version: k.version, status: 'active', createdAt: now(), note: own ? 'Demo key' : 'Factory default' }),
-      );
+      for (const k of row.keys) if (k.status === 'active' || k.status === 'pending') k.status = 'retired';
+      if (own) {
+        state.keys.forEach((k, n) =>
+          row.keys.push({ id: bytesToHex(randomBytes(8)), keyNo: n, keyHex: bytesToHex(k.key), version: k.version, status: 'active', createdAt: now(), note: 'Demo key' }),
+        );
+      }
       row.updatedAt = now();
     }
     setTimeout(() => demoControls.setCardPresent(true), 400);

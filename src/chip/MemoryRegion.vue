@@ -9,8 +9,8 @@ defineProps<{ compact?: boolean }>();
 
 <template>
   <Region caption="Memory" hint="3 files · the rules on top say who may do what" class="flex flex-col">
-    <div class="flex flex-1 flex-col gap-2">
-      <FileDrawer v-for="n in FILE_NUMBERS" :key="n" :file-no="n" :compact="compact" class="flex-1" />
+    <div class="flex flex-1 flex-col justify-start gap-2.5">
+      <FileDrawer v-for="n in FILE_NUMBERS" :key="n" :file-no="n" :compact="compact" />
     </div>
   </Region>
 </template>
