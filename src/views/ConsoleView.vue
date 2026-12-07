@@ -98,7 +98,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
 <template>
   <div>
-    <PageHeader title="APDU Console" subtitle="Send raw command APDUs to the tag through the reader." />
+    <PageHeader title="Command console" subtitle="Send raw command APDUs to the tag through the reader." />
 
     <div class="banner banner-warn mb-4">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-warn" />

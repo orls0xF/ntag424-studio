@@ -71,16 +71,45 @@ interface VaultFile {
   entries: VaultRow[];
 }
 
-function initialFiles(): Map<number, MockFile> {
+/** Simulated tag set-ups selectable in the demo (status bar, "Demo tag" menu). */
+export type DemoPreset = 'secure-link' | 'blank' | 'simple-link' | 'protected' | 'locked';
+
+/** Demo presets, in menu order. */
+export const DEMO_PRESETS: { id: DemoPreset; label: string }[] = [
+  { id: 'secure-link', label: 'Secure link, factory keys' },
+  { id: 'blank', label: 'New tag (empty, factory keys)' },
+  { id: 'simple-link', label: 'Simple link, factory keys' },
+  { id: 'protected', label: 'Secure link, own keys' },
+  { id: 'locked', label: 'Locked forever, own keys' },
+];
+
+const SECURE_URL = `https://google.it/?p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`;
+/** File 02 settings (GetFileSettings layout) for the secure link: SDM with encrypted PICCData (key 0) and a MAC (key 1). */
+const SDM_SETTINGS = (access: string) => `0040${access}000100C1FE01140000370000370000`;
+
+function ndefImage(uri: string | null): Uint8Array {
+  const ndef = new Uint8Array(256);
+  if (uri) ndef.set(uriFile(uri).file);
+  return ndef;
+}
+
+function initialFiles(preset: DemoPreset = 'secure-link'): Map<number, MockFile> {
   const cc = hexToBytes('001720010000FF0406E10401000000' + '0506E105008082830000');
   const ccData = new Uint8Array(32);
   ccData.set(cc);
-  const ndef = new Uint8Array(256);
-  ndef.set(uriFile(`https://google.it/?p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`).file);
-  const f2 = decodeFileSettings(2, '0040E0EE000100C1FE01140000370000370000');
+  // AccessRights bytes, LSB first: EEE0 = read/write free, change key 0; E000 = write needs key 0; EFFF = nothing can change.
+  const f2raw = {
+    'secure-link': SDM_SETTINGS('E0EE'),
+    blank: '0000E0EE000100',
+    'simple-link': '0000E0EE000100',
+    protected: SDM_SETTINGS('00E0'),
+    locked: SDM_SETTINGS('FFEF'),
+  }[preset];
+  const f2 = decodeFileSettings(2, f2raw);
+  const uri = preset === 'blank' ? null : preset === 'simple-link' ? 'https://example.com/hello' : SECURE_URL;
   return new Map<number, MockFile>([
     [1, { fileType: 0, size: 32, settings: { commMode: 'plain', access: { read: FREE, write: 0, readWrite: 0, change: 0 }, sdmEnabled: false, sdm: null }, data: ccData }],
-    [2, { fileType: 0, size: 256, settings: { commMode: f2.commMode, access: f2.access, sdmEnabled: f2.sdmEnabled, sdm: f2.sdm }, data: ndef }],
+    [2, { fileType: 0, size: 256, settings: { commMode: f2.commMode, access: f2.access, sdmEnabled: f2.sdmEnabled, sdm: f2.sdm }, data: ndefImage(uri) }],
     [3, { fileType: 0, size: 128, settings: { commMode: 'full', access: { read: 2, write: 3, readWrite: 3, change: 0 }, sdmEnabled: false, sdm: null }, data: new Uint8Array(128) }],
   ]);
 }
@@ -128,6 +157,8 @@ const state = {
   vaultOpen: null as VaultFile | null,
   logId: 0,
 };
+
+let currentPreset: DemoPreset = 'secure-link';
 
 /** Password of the pre-made demo vault, shown in the UI in demo mode only. */
 export const DEMO_VAULT_PASSWORD = 'demo-password';
@@ -832,6 +863,34 @@ export const demoControls = {
     const info = ndefInfoFrom(await mirroredImage(2));
     return info.records.find((r) => r.uri)?.uri ?? null;
   },
-  /** Current simulated SDM read counter. */
+  /** Current simulated SDM read counter (the tap counter). */
   counter: () => state.sdmCounter,
+  /** Current demo preset. */
+  preset: () => currentPreset,
+  /**
+   * Simulates swapping the tag for one in another state: removes the tag,
+   * rebuilds it from the preset (keys, link file, counter) and places it back.
+   * For presets with own keys, the demo vault entry gets the new keys as active.
+   */
+  loadPreset(preset: DemoPreset) {
+    demoControls.setCardPresent(false);
+    currentPreset = preset;
+    const own = preset === 'protected' || preset === 'locked';
+    state.keys = Array.from({ length: 5 }, () => ({ key: own ? randomBytes(16) : new Uint8Array(16), version: own ? 1 : 0 }));
+    state.files = initialFiles(preset);
+    state.sdmCounter = preset === 'blank' || preset === 'simple-link' ? 0 : 6;
+    state.randomId = false;
+    state.lrp = false;
+    state.failedCtr = { enabled: false, limit: 1000, decrement: 10 };
+    const vault = state.vaultFiles.get('/Users/demo/Documents/ntag424.vault');
+    const row = vault?.entries.find((e) => e.uid === REAL_UID);
+    if (row) {
+      for (const k of row.keys) if (k.status === 'active') k.status = 'retired';
+      state.keys.forEach((k, n) =>
+        row.keys.push({ id: bytesToHex(randomBytes(8)), keyNo: n, keyHex: bytesToHex(k.key), version: k.version, status: 'active', createdAt: now(), note: own ? 'Demo key' : 'Factory default' }),
+      );
+      row.updatedAt = now();
+    }
+    setTimeout(() => demoControls.setCardPresent(true), 400);
+  },
 };

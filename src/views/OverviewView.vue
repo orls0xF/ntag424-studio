@@ -65,14 +65,15 @@ function storage(n: number): string {
   const exp = n >> 1;
   return n & 1 ? `between ${2 ** exp} and ${2 ** (exp + 1)} bytes` : `${2 ** exp} bytes`;
 }
+/** Version as the datasheet writes it: the two raw bytes, e.g. `30h.00h` (not `48.0`). */
 function ver(major: number, minor: number) {
-  return `${major}.${minor}`;
+  return `${byteHex(major)}h.${byteHex(minor)}h`;
 }
 </script>
 
 <template>
   <div>
-    <PageHeader title="Overview" subtitle="Reader, tag identity and quick checks. Nothing here writes to the tag.">
+    <PageHeader title="Tag details" subtitle="Reader, tag identity, GetVersion and quick checks. Nothing here writes to the tag.">
       <button class="btn" :disabled="!cardReady || app.tagLoading" @click="loadTag">
         <RefreshCw :size="14" :class="app.tagLoading ? 'spin' : ''" /> Re-read tag
       </button>

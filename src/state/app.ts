@@ -9,14 +9,25 @@ import { toast, toastError } from './toasts';
 import { pushApdu } from './apduLog';
 import { loadPref, savePref } from './storage';
 
-/** Identifiers of the main views. */
-export type ViewId = 'overview' | 'files' | 'sun' | 'keys' | 'config' | 'vault' | 'console';
+/** Identifiers of the guided tasks opened from Home (see src/views/tasks/tasks.ts). */
+export type TaskId = 'read' | 'write-link' | 'secure-link' | 'protect-keys' | 'lock-forever' | 'check-link';
 
-const VIEW_IDS: ViewId[] = ['overview', 'files', 'sun', 'keys', 'config', 'vault', 'console'];
+/** Identifiers of the advanced (expert) views, grouped under "Advanced" in the sidebar. */
+export type AdvancedViewId = 'overview' | 'files' | 'sun' | 'keys' | 'config' | 'console';
+
+/** Identifiers of every view: Home, the vault ("Your keys"), the advanced views and the task views. */
+export type ViewId = 'home' | 'vault' | AdvancedViewId | `task-${TaskId}`;
 
 /** Reactive application state. */
 export const app = reactive({
-  view: (VIEW_IDS.includes(loadPref('view') as ViewId) ? loadPref('view') : 'overview') as ViewId,
+  /** The app always opens on Home. */
+  view: 'home' as ViewId,
+  /** Bumped every time a task is opened, so each opening starts a fresh instance. */
+  taskRun: 0,
+  /** "Advanced" sidebar group expanded (remembered). */
+  advancedOpen: loadPref('advancedOpen') === '1',
+  /** Command (APDU) log turned on from the Advanced group (remembered). Shown only while Advanced is open. */
+  logVisible: loadPref('logVisible') === '1',
   reader: null as ReaderStatus | null,
   tag: null as TagInfo | null,
   /** Real UID obtained with GetCardUID (needed when Random ID is on). */
@@ -27,6 +38,7 @@ export const app = reactive({
   /** Cache of file settings read in this card session, by file number. */
   fileSettings: {} as Record<number, FileSettings>,
   tagLoading: false,
+  /** The command log panel is expanded (as opposed to collapsed to its title bar). */
   logOpen: loadPref('logOpen') !== '0',
   authOpen: false,
   authKeyNo: 0,
@@ -44,10 +56,34 @@ export const app = reactive({
 /** Navigates to a view. */
 export function goTo(view: ViewId): void {
   app.view = view;
-  savePref('view', view);
 }
 
-/** Shows or hides the bottom APDU log. */
+/** Opens a guided task with a fresh state (see also `goHome` in src/views/tasks/tasks.ts). */
+export function openTask(id: TaskId): void {
+  app.taskRun += 1;
+  app.view = `task-${id}`;
+}
+
+/** True when the current view is a guided task. */
+export const inTask = computed(() => app.view.startsWith('task-'));
+
+/** Expands or collapses the "Advanced" sidebar group. */
+export function setAdvancedOpen(open: boolean): void {
+  app.advancedOpen = open;
+  savePref('advancedOpen', open ? '1' : '0');
+}
+
+/** Turns the command (APDU) log panel on or off. Turning it on also expands it. */
+export function setLogVisible(visible: boolean): void {
+  app.logVisible = visible;
+  savePref('logVisible', visible ? '1' : '0');
+  if (visible) setLogOpen(true);
+}
+
+/** True when the command log panel is on screen: turned on and the Advanced group is open. */
+export const logShown = computed(() => app.advancedOpen && app.logVisible);
+
+/** Expands or collapses the bottom APDU log. */
 export function setLogOpen(open: boolean): void {
   app.logOpen = open;
   savePref('logOpen', open ? '1' : '0');
@@ -168,7 +204,7 @@ function applyReaderStatus(s: ReaderStatus) {
   const hasCard = !!s.connected && s.cardPresent;
   if (hadCard && !hasCard) {
     clearCardState();
-    if (app.booted) toast('info', 'Card removed', 'Tag state and session were cleared.');
+    if (app.booted) toast('info', 'Tag removed', 'Place it back on the reader to keep working with it.');
   } else if (!hadCard && hasCard) {
     clearCardState();
     void loadTag();
