@@ -178,7 +178,7 @@ password) is remembered in the app config dir as `settings.json`.
 ## UI (`src`)
 
 Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
-`lucide-vue-next` icons. Modern dark-first design, light mode supported.
+`@lucide/vue` icons. Modern dark-first design, light mode supported.
 Layout: left sidebar navigation, top bar with reader/card/session/vault status
 chips, main panel, collapsible bottom APDU log.
 
