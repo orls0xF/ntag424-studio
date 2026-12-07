@@ -1,15 +1,18 @@
 <script setup lang="ts">
-// TAP COUNTER: how many times the link was read, on an odometer whose wheels
-// roll when the count changes. The counter exists only with a secure link; it
-// can need a key to be read.
+// TAP COUNTER: the SDM read counter on an odometer whose wheels roll when the
+// count changes. It exists only with SDM on the NDEF file. Its read pad (R, on
+// the edge facing the keys) shows who may read it (SDMCtrRet); when that is a
+// key, the key's trace lands there.
 import { computed } from 'vue';
 import { Lock } from '@lucide/vue';
 import { FREE, NEVER } from '../lib/fileSettings';
 import Explain from '../components/Explain.vue';
 import Region from './Region.vue';
 import Odometer from './Odometer.vue';
+import PermissionBadge from './PermissionBadge.vue';
 import { activeKey, present, summary } from './chipState';
-import { isKeyNo, keyColor, keyInk, keyShort } from './keys';
+import { isKeyNo, keyInk, keyShort } from './keys';
+import { TERMS } from './terms';
 
 const sdm = computed(() => {
   const fs = summary.files[2].settings;
@@ -30,27 +33,18 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
 
 <template>
   <Region caption="Tap counter" part="counter">
-    <div class="flex items-center gap-3">
-      <div
-        class="relative cx-dimmable rounded-[10px]"
-        :data-opens="needKey !== null ? String(needKey) : undefined"
-        data-trace="counter:read"
-        :style="needKey !== null ? { '--hit-color': keyColor(needKey) } : undefined"
-      >
+    <div class="flex items-center gap-2">
+      <div class="relative cx-dimmable rounded-[10px]" :data-opens="needKey !== null ? String(needKey) : undefined" data-trace="counter:value">
         <Odometer :value="state === 'shown' ? summary.counter : null" />
         <div v-if="state === 'locked' && needKey !== null" class="lock-veil cx-locked" :style="{ color: keyInk(needKey) }">
-          <Lock :size="15" :stroke-width="2.4" /> {{ keyShort(needKey) }}
+          <Lock :size="14" :stroke-width="2.4" /> {{ keyShort(needKey) }}
         </div>
       </div>
     </div>
-    <p class="mt-1.5 text-[12px] leading-snug whitespace-nowrap text-muted">
-      <template v-if="state === 'shown'">+1 per tap</template>
-      <template v-else-if="state === 'off'">Off · no <Explain term="secure link">secure link</Explain></template>
-      <template v-else-if="state === 'locked' && needKey !== null">&nbsp;</template>
-      <template v-else-if="state === 'never'">Not readable</template>
-      <template v-else-if="state === 'absent'">No tag</template>
-      <template v-else>Reading…</template>
-    </p>
+    <div v-if="sdm" class="pad-row">
+      <PermissionBadge label="R" title="Read counter (SDMCtrRet)" :cond="sdm.ctrRet" trace="counter:read" side="left" />
+    </div>
+    <p v-else-if="state === 'off'" class="note" @click.stop><Explain :title="TERMS.sdm.title" :text="TERMS.sdm.text">SDM</Explain> off</p>
   </Region>
 </template>
 
@@ -65,5 +59,17 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
   border-radius: 10px;
   font-size: 13px;
   font-weight: 700;
+}
+.note {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--c-muted);
+  white-space: nowrap;
+}
+/* The pad sits on the region's left edge (the side facing the gutter). */
+.pad-row {
+  display: flex;
+  margin: 8px 0 0 -13px;
 }
 </style>

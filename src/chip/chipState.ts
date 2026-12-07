@@ -106,11 +106,11 @@ export function canDo(conds: AccessCond | readonly AccessCond[] | null | undefin
   return present.value && (a === 'free' || a === 'unlocked');
 }
 
-/** Name and purpose of each file, in plain words. */
+/** Technical name of each file ('File 02 · NDEF') and what it is. */
 export const FILE_META: Record<FileNo, { name: string; purpose: string; title: string }> = {
-  1: { name: 'Card info', purpose: 'NDEF pointer', title: 'File 1 · Card info' },
-  2: { name: 'Link', purpose: 'NDEF', title: 'File 2 · Link' },
-  3: { name: 'Private data', purpose: 'Proprietary', title: 'File 3 · Private data' },
+  1: { name: 'CC', purpose: 'Capability Container', title: 'File 01 · CC' },
+  2: { name: 'NDEF', purpose: 'NDEF message', title: 'File 02 · NDEF' },
+  3: { name: 'Data', purpose: 'Proprietary', title: 'File 03 · Data' },
 };
 
 /** Everything a file drawer or the file inspector needs. */

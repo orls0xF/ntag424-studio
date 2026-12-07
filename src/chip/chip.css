@@ -29,8 +29,7 @@
   --coil: #a4622a;
   --coil-hi: #c98446;
   --coil-shadow: rgb(120 70 20 / 0.25);
-  --die-top: #fbfcfd;
-  --die-bottom: #eef1f5;
+  --die-bg: #f7f9fb;
   --die-border: #bcc5d1;
   --die-shadow: 0 18px 40px -24px rgb(20 30 50 / 0.35);
   --die-grid: rgb(20 40 70 / 0.045);
@@ -61,7 +60,9 @@
   --rivet: radial-gradient(circle at 35% 35%, #ffffff 0 18%, #aab3bf 45%, #7d8794 100%);
   --drawer-bg: #ffffff;
   --drawer-inset: #f4f6f9;
-  --trace-glow: 0.55;
+  --wire-idle: 0.8;
+  --wire-dim: 0.18;
+  --wire-halo: var(--die-bg);
   --dim: 0.28;
 }
 
@@ -80,8 +81,7 @@
   --coil: #b97a44;
   --coil-hi: #f0b273;
   --coil-shadow: rgb(240 160 80 / 0.28);
-  --die-top: #151a23;
-  --die-bottom: #0c1016;
+  --die-bg: #0e1218;
   --die-border: #29313e;
   --die-grid: rgb(150 180 220 / 0.035);
   --gold-1: #f3d184;
@@ -110,7 +110,9 @@
   --rivet: radial-gradient(circle at 35% 35%, #c9d0da 0 16%, #6b7482 46%, #2b3139 100%);
   --drawer-bg: #10141b;
   --drawer-inset: #0b0e13;
-  --trace-glow: 0.75;
+  --wire-idle: 0.5;
+  --wire-dim: 0.12;
+  --wire-halo: var(--die-bg);
   --dim: 0.22;
 }
 
@@ -140,20 +142,46 @@
   text-shadow: 0 1px 0 var(--etch-light);
 }
 
-/* Things a hovered key does not open fade back while its traces are shown.
-   One attribute on the screen root switches it; opacity only, no transitions
-   (cheap in WKWebView).
+/* Key highlight (TraceLayer.vue sets data-tracing="N" on the screen root while
+   key N is pointed at). Opacity only, no transitions (cheap in WKWebView).
+   Things key N does not open (no N in their data-opens) fade back.
    Dimmable things are always positioned, so a hover never switches position. */
 .cx-dimmable {
   position: relative;
 }
-[data-tracing] .cx-dimmable:not(.cx-hit) {
+[data-tracing='0'] .cx-dimmable:not([data-opens~='0']),
+[data-tracing='1'] .cx-dimmable:not([data-opens~='1']),
+[data-tracing='2'] .cx-dimmable:not([data-opens~='2']),
+[data-tracing='3'] .cx-dimmable:not([data-opens~='3']),
+[data-tracing='4'] .cx-dimmable:not([data-opens~='4']) {
   opacity: var(--dim);
 }
-.cx-hit {
-  position: relative;
-  z-index: 1;
-  box-shadow: 0 0 0 1.5px var(--hit-color, var(--c-accent));
+
+/* Copper traces (BoardTraces.vue): always drawn, faint; the pointed key's
+   traces at full strength, the others nearly off. */
+.cx-wire .core {
+  opacity: var(--wire-idle);
+}
+[data-tracing] .cx-wire .core {
+  opacity: var(--wire-dim);
+}
+/* While a key is pointed at, only its traces cut gaps where they cross others. */
+[data-tracing] .cx-wire .halo {
+  opacity: 0;
+}
+[data-tracing='0'] .cx-wire[data-k='0'] .halo,
+[data-tracing='1'] .cx-wire[data-k='1'] .halo,
+[data-tracing='2'] .cx-wire[data-k='2'] .halo,
+[data-tracing='3'] .cx-wire[data-k='3'] .halo,
+[data-tracing='4'] .cx-wire[data-k='4'] .halo {
+  opacity: 1;
+}
+[data-tracing='0'] .cx-wire[data-k='0'] .core,
+[data-tracing='1'] .cx-wire[data-k='1'] .core,
+[data-tracing='2'] .cx-wire[data-k='2'] .core,
+[data-tracing='3'] .cx-wire[data-k='3'] .core,
+[data-tracing='4'] .cx-wire[data-k='4'] .core {
+  opacity: 1;
 }
 
 /* Paint and layout containment for the chip's regions and drawers. */

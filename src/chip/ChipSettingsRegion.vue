@@ -1,39 +1,38 @@
 <script setup lang="ts">
-// CHIP SETTINGS: Random ID, LRP mode and the failed-try counter. Only Random ID
-// can be seen from outside; LRP is known to be off once any key was accepted;
-// the failed-try counter cannot be read back. Changing any of them needs the
-// master key.
+// CHIP SETTINGS: Random ID, LRP and the failed-authentication limit. Only
+// Random ID can be seen from outside; LRP is known to be off once any key was
+// accepted; the failed-auth limit cannot be read back. Changing any of them
+// (SetConfiguration) needs Key 0: the C pad on the edge facing the keys, where
+// Key 0's trace lands.
 import { computed } from 'vue';
-import { Lock, LockOpen } from '@lucide/vue';
 import Explain from '../components/Explain.vue';
 import Region from './Region.vue';
-import { activeKey, present } from './chipState';
+import PermissionBadge from './PermissionBadge.vue';
+import { present } from './chipState';
 import { configFacts } from './chipConfig';
+import { TERMS } from './terms';
 
 const rows = computed(() => [
   {
     id: 'rid',
     label: 'Random ID',
-    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'On next tap' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
+    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'Next tap' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
     tone: configFacts.value.randomId.state === 'on' ? 'warn' : '',
-    term: 'random UID' as const,
-    text: undefined as string | undefined,
+    term: TERMS.randomId as { title: string; text: string } | null,
   },
   {
     id: 'lrp',
-    label: 'LRP mode',
-    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'On' : configFacts.value.lrp.state === 'off' ? 'Off' : 'Not known',
+    label: 'LRP',
+    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'On' : configFacts.value.lrp.state === 'off' ? 'Off' : '–',
     tone: configFacts.value.lrp.state === 'on' ? 'warn' : '',
-    term: undefined,
-    text: 'Alternative crypto mode. Irreversible. Not supported by this app.',
+    term: TERMS.lrp,
   },
   {
     id: 'ctr',
-    label: 'Failed-try limit',
-    value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? `${configFacts.value.failedCtr.limit} tries` : 'Off') : 'Not shown',
+    label: 'Failed-auth limit',
+    value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? String(configFacts.value.failedCtr.limit) : 'Off') : '–',
     tone: '',
-    term: undefined,
-    text: undefined,
+    term: null,
   },
 ]);
 </script>
@@ -42,33 +41,20 @@ const rows = computed(() => [
   <Region caption="Chip settings" part="settings">
     <dl class="space-y-1.5 text-[12.5px]">
       <div v-for="r in rows" :key="r.id" class="flex items-center justify-between gap-2">
-        <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain v-if="r.term || r.text" :term="r.term" :title="r.term ? undefined : r.label" :text="r.text">{{ r.label }}</Explain><template v-else>{{ r.label }}</template></dt>
-        <dd class="shrink-0 font-semibold whitespace-nowrap" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'Off' ? 'text-fg' : 'text-subtle'">{{ r.value }}</dd>
+        <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain v-if="r.term" :title="r.term.title" :text="r.term.text">{{ r.label }}</Explain><template v-else>{{ r.label }}</template></dt>
+        <dd class="shrink-0 font-semibold whitespace-nowrap" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'Off' ? 'text-fg' : 'text-subtle'" :title="r.value === '–' ? 'Not known' : undefined">{{ r.value }}</dd>
       </div>
     </dl>
-    <p class="needs cx-dimmable" :class="{ open: activeKey === 0 }" data-opens="0" data-trace="settings:change" style="--hit-color: var(--key-0)">
-      <template v-if="activeKey === 0"><LockOpen :size="11" :stroke-width="2.6" /> Key 0 unlocked</template>
-      <template v-else><Lock :size="11" :stroke-width="2.6" /> Change: Key 0</template>
-    </p>
+    <div class="pad-row">
+      <PermissionBadge label="C" title="Change chip settings" :cond="present ? 0 : null" trace="settings:change" side="left" />
+    </div>
   </Region>
 </template>
 
 <style scoped>
-.needs {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  padding: 2px 8px;
-  border-radius: 99px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--key-0-ink);
-  background: color-mix(in srgb, var(--key-0) 12%, transparent);
-}
-.needs.open {
-  background: color-mix(in srgb, var(--key-0) 18%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--key-0) 55%, transparent);
+/* The pad sits on the region's left edge (the side facing the gutter). */
+.pad-row {
+  display: flex;
+  margin: 10px 0 0 -13px;
 }
 </style>

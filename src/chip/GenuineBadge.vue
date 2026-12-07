@@ -1,34 +1,36 @@
 <script setup lang="ts">
-// Result of the originality check: a static holographic "Genuine NXP" seal once the
-// chip's NXP signature checked out, a red badge when it did not, otherwise a
-// dashed "Not checked yet".
+// Result of the originality signature check (NXP ECC signature over the UID):
+// "Genuine" once it checked out, "Not genuine" when it did not, otherwise a
+// dashed "Unchecked". A "?" names the originality signature.
 import { computed } from 'vue';
 import { BadgeCheck, LoaderCircle, ShieldQuestion, ShieldX } from '@lucide/vue';
+import Explain from '../components/Explain.vue';
 import { summary } from './chipState';
+import { TERMS } from './terms';
 
 const state = computed(() => (summary.checkingGenuine ? 'checking' : summary.genuine));
 </script>
 
 <template>
-  <div v-if="state === 'yes'" class="holo" title="Valid NXP originality signature">
-    <BadgeCheck :size="16" :stroke-width="2.4" />
-    <span><span class="block text-[12.5px] leading-tight font-bold">Genuine NXP</span><span class="block text-[10px] leading-tight font-semibold opacity-75">signature valid</span></span>
-  </div>
-  <div v-else-if="state === 'no'" class="badge bad"><ShieldX :size="15" /> Not genuine</div>
-  <div v-else-if="state === 'checking'" class="badge"><LoaderCircle :size="14" class="spin" /> Checking…</div>
-  <div v-else class="badge dashed" title="Check in Identity"><ShieldQuestion :size="14" /> Not checked</div>
+  <span class="inline-flex items-center gap-1.5" @click.stop>
+    <span v-if="state === 'yes'" class="badge ok" title="Originality signature valid"><BadgeCheck :size="13" :stroke-width="2.4" /> Genuine</span>
+    <span v-else-if="state === 'no'" class="badge bad" title="Originality signature invalid"><ShieldX :size="13" /> Not genuine</span>
+    <span v-else-if="state === 'checking'" class="badge"><LoaderCircle :size="12" class="spin" /> Checking…</span>
+    <span v-else class="badge dashed" title="Originality signature not checked"><ShieldQuestion :size="13" /> Unchecked</span>
+    <Explain :title="TERMS.signature.title" :text="TERMS.signature.text" />
+  </span>
 </template>
 
 <style scoped>
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 9px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--c-muted);
   border: 1px solid var(--region-border-hover);
   white-space: nowrap;
@@ -36,21 +38,14 @@ const state = computed(() => (summary.checkingGenuine ? 'checking' : summary.gen
 .badge.dashed {
   border-style: dashed;
 }
+.badge.ok {
+  color: var(--access-free-ink);
+  border-color: color-mix(in srgb, var(--access-free) 50%, transparent);
+  background: color-mix(in srgb, var(--access-free) 10%, transparent);
+}
 .badge.bad {
   color: var(--access-never-ink);
   border-color: color-mix(in srgb, var(--access-never) 50%, transparent);
   background: color-mix(in srgb, var(--access-never) 10%, transparent);
-}
-.holo {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 12px 5px 9px;
-  border-radius: 10px;
-  color: #1b1530;
-  background: linear-gradient(115deg, #ffd6f5, #c8f7ff, #fff6c2, #d9c6ff, #b9ffe1, #ffd6f5);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5) inset;
-  white-space: nowrap;
 }
 </style>

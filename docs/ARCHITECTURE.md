@@ -252,36 +252,45 @@ chip drawing (`ChipCanvas.vue`) and an inspector panel at the right
 (`DrawerHost.vue`). Keyboard: Escape closes the drawer, else the dialog (not
 while it talks to the tag), else the selection; `L` command log; `V` Your keys.
 
-- **Drawing**: PCB board, NFC antenna (`AntennaCoil.vue`: brighter while a tag is
-  present, the turns flash once on every `apdu-log` command), the die
-  with gold contacts and its regions: Identity (etched UID, holographic
-  "Genuine NXP" after the originality check), Tap counter (`Odometer.vue`),
-  Memory (`FileDrawer.vue` × 3: name, purpose, the four permission badges
-  `PermissionBadge.vue`, content text / hex, a locked plate when reading needs a
-  key that is not unlocked, sealed metal "Locked forever", fill bar; the secure
-  link split into p= / c= tiles `LinkTiles.vue`), Keys (`KeyRing.vue`: factory /
-  yours / not checked, the unlocked key in the keyhole), Chip settings.
-  No tag: greyed out with "Place a tag on the reader" / "Connect a reader".
+- **Drawing**: the board (faint grid), the NFC antenna (`AntennaCoil.vue`:
+  brighter while a tag is present, the turns flash once on every `apdu-log`
+  command, leads into the antenna pins LA / LB) and the chip with its regions:
+  Identity (UID, product and production week, originality signature check
+  `GenuineBadge.vue`), Tap counter (`Odometer.vue`, its R pad = SDMCtrRet),
+  Files (`FileDrawer.vue` × 3, named by their technical names "File 01 · CC",
+  "File 02 · NDEF", "File 03 · Data": content text / hex, a locked plate with
+  the key(s) that read it, "Locked forever", fill bar, and on the right edge a
+  column of contact pads `PermissionBadge.vue`: R / W / RW / C, plus p= / c=
+  for SDM), Keys (`KeyRing.vue`: five rows, a bar in the key colour, "Key N",
+  factory / own / unknown; the unlocked row is filled and says "unlocked"),
+  Chip settings (Random ID, LRP, failed-auth limit; its C pad = Key 0).
+  Main-screen copy is names, values and badges only; a "?" (`terms.ts`) only on
+  CC, NDEF, SDM, LRP, Random ID and the originality signature.
+  No tag: greyed out with "No tag" / "No reader".
 - **Design system** (`keys.ts`, `chip.css`): one colour per key, used wherever
-  that key is referenced (Key 0 gold "Master key", 1 blue, 2 violet, 3 teal,
-  4 rose), green Anyone, red Never with a seal; CSS variables `--key-N`
-  (fill) and `--key-N-ink` (text) for both themes. Motion respects
+  that key is referenced (Key 0 gold, 1 blue, 2 violet, 3 teal, 4 rose), green
+  Anyone, red Never with a seal; CSS variables `--key-N` (fill) and
+  `--key-N-ink` (text) for both themes. Motion respects
   `prefers-reduced-motion`.
-- **Traces** (`TraceLayer.vue`): pointing at a key draws PCB-like traces to every
-  element with `data-opens~="N"` (badges, locked content, actions in the
-  inspector) and dims the rest (`.cx-dimmable`).
+- **Traces** (`BoardTraces.vue`): copper only where a relation is real: from a
+  key row (`data-key-pad="N"`) to every pad that key grants (`data-wire="N"`).
+  Each key has its own lane in the gutter between the files and the keys
+  column; traces are orthogonal with 45° corners, always drawn and faint, with
+  a board-coloured halo that leaves a gap where they cross another lane.
+  Pointing at a key (or at a pad it grants) sets `data-tracing="N"` on the
+  screen root (`TraceLayer.vue`): its traces brighten, the other traces and
+  every `.cx-dimmable` without N in its `data-opens` fade (CSS only).
 - **Performance** (the macOS window is WKWebView, much slower than Chrome with
   effects): no `filter`, `backdrop-filter`, `drop-shadow` or SVG filters on the
-  chip screen (glows are a second, wider, faint stroke; locked content is an
-  opaque hatched plate `.cx-locked`, the real content is not rendered under
-  it); no infinite animations except the loading spinner (`.spin`); dimming is
-  opacity only, switched by one `data-tracing` attribute on the screen root, no
-  per-element transitions; regions and drawers use `contain: layout paint`
-  (`.cx-contain`); animate only `transform` / `opacity`. The traces wait ~60 ms
-  of hover intent, read every rect in one animation frame before writing, and
-  cache rects until a resize, a scroll, a tag change or a DOM change in the
-  chip screen (`MutationObserver`; decorations marked `data-no-layout` do not
-  count).
+  chip screen (locked content is an opaque hatched plate `.cx-locked`, the real
+  content is not rendered under it); no infinite animations except the loading
+  spinner (`.spin`); hover is opacity only, switched by one `data-tracing`
+  attribute on the screen root, no per-element transitions and no DOM reads;
+  regions and drawers use `contain: layout paint` (`.cx-contain`); animate only
+  `transform` / `opacity`. The traces are routed only when the layout changes
+  (a `ResizeObserver` on the board, its regions, drawers and key rows; a new
+  tag, new rules or another unlocked key), all reads in one animation frame
+  before one write; the SVG sits inside the board, so scrolling needs nothing.
 - **State** (`chipState.ts`) sits on `src/state/summary.ts`, which does all the
   reading: tag info, GetFileSettings of files 1–3, file 2 like a phone, files 1
   and 3 when free or opened by the unlocked key, the tap counter when it can be
