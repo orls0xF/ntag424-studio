@@ -51,6 +51,8 @@ const loadingSettings = ref(false);
 async function loadSettings(): Promise<boolean> {
   if (!summary.present) return false;
   loadingSettings.value = true;
+  // Never decide with the settings of a previous tag.
+  settings.value = null;
   try {
     settings.value = await call(() => api.fileGetSettings(2));
     settingsGen.value = app.cardGeneration;
@@ -64,10 +66,13 @@ async function loadSettings(): Promise<boolean> {
   }
 }
 // A tag placed (back) on the reader during the checks: read its settings again.
+// On the last step, go back to the checks so the warnings and the key choice are for this tag.
 watch(
   () => [summary.identified, app.cardGeneration] as const,
   ([identified, gen]) => {
-    if (identified && step.value >= 1 && !done.value && gen !== settingsGen.value) void loadSettings();
+    if (done.value || step.value < 1 || gen === settingsGen.value) return;
+    if (step.value === 2) step.value = 1;
+    if (identified) void loadSettings();
   },
 );
 
@@ -109,10 +114,16 @@ const canContinue = computed(() => {
   switch (step.value) {
     case 0:
       return !!check.value.url;
-    case 1:
-      return summary.present && !!settings.value && !loadingSettings.value && !blocked.value && (!needsKey.value || !!keyRef.value);
     default:
-      return summary.present;
+      // The checks of step 2 must hold for the tag on the reader now, also when writing.
+      return (
+        summary.present &&
+        !!settings.value &&
+        !loadingSettings.value &&
+        settingsGen.value === app.cardGeneration &&
+        !blocked.value &&
+        (!needsKey.value || !!keyRef.value)
+      );
   }
 });
 const continueLabel = computed(() => (step.value === 2 ? 'Write the link' : 'Continue'));

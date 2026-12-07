@@ -18,6 +18,24 @@ export const CONFIRM = {
   console: 'RAW RISK',
 } as const;
 
+/**
+ * What a command may have changed on the tag: 'content' (link, files, settings,
+ * configuration) or 'keys' (the master key, or anything when unsure).
+ */
+export type TagChange = 'content' | 'keys';
+const changeListeners = new Set<(change: TagChange) => void>();
+
+/** Calls `cb` after every command that may have changed the tag (whether it succeeded or not). Returns an unsubscribe function. */
+export function onTagChange(cb: (change: TagChange) => void): () => void {
+  changeListeners.add(cb);
+  return () => changeListeners.delete(cb);
+}
+
+/** Runs a command that may change the tag and tells the listeners when it ends (a failed write may still have changed something). */
+function changing<T>(change: TagChange, p: Promise<T>): Promise<T> {
+  return p.finally(() => changeListeners.forEach((cb) => cb(change)));
+}
+
 // reader
 export const readerList = () => invoke<ReaderInfo[]>('reader_list');
 export const readerConnect = (name: string | null) => invoke<ReaderStatus>('reader_connect', { name });
@@ -41,31 +59,31 @@ export const fileGetSettings = (fileNo: number) => invoke<FileSettings>('file_ge
 export const fileRead = (fileNo: number, offset: number, length: number, commMode: CommMode | null = null) =>
   invoke<FileData>('file_read', { fileNo, offset, length, commMode });
 export const fileWrite = (fileNo: number, offset: number, dataHex: Hex, commMode: CommMode | null = null) =>
-  invoke<void>('file_write', { fileNo, offset, dataHex, commMode });
+  changing('content', invoke<void>('file_write', { fileNo, offset, dataHex, commMode }));
 export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, confirm: string | null = null) =>
-  invoke<FileSettings>('file_change_settings', { fileNo, input, confirm });
+  changing('content', invoke<FileSettings>('file_change_settings', { fileNo, input, confirm }));
 export const fileGetCounters = (fileNo: number) => invoke<number>('file_get_counters', { fileNo });
 export const ndefRead = () => invoke<NdefReadInfo>('ndef_read');
-export const ndefWrite = (records: NdefRecordInput[]) => invoke<NdefInfo>('ndef_write', { records });
+export const ndefWrite = (records: NdefRecordInput[]) => changing('content', invoke<NdefInfo>('ndef_write', { records }));
 
 // keys
 export const keyGetVersion = (keyNo: number) => invoke<number>('key_get_version', { keyNo });
 export const keyGenerate = () => invoke<Hex>('key_generate');
 export const keyChange = (req: ChangeKeyRequest, confirm: string | null = null) =>
-  invoke<ChangeKeyResult>('key_change', { req, confirm });
+  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, confirm }));
 
 // configuration
-export const configSetRandomId = (confirm: string) => invoke<void>('config_set_random_id', { confirm });
-export const configEnableLrp = (confirm: string) => invoke<void>('config_enable_lrp', { confirm });
+export const configSetRandomId = (confirm: string) => changing('content', invoke<void>('config_set_random_id', { confirm }));
+export const configEnableLrp = (confirm: string) => changing('keys', invoke<void>('config_enable_lrp', { confirm }));
 export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, confirm: string | null = null) =>
-  invoke<void>('config_failed_ctr', { enabled, limit, decrement, confirm });
+  changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, confirm }));
 
 // SUN
 export const sunBuildTemplate = (input: SunTemplateInput) => invoke<SunTemplate>('sun_build_template', { input });
 export const sunVerify = (input: SunVerifyInput) => invoke<SunVerifyResult>('sun_verify', { input });
 
 // console
-export const apduRaw = (hex: Hex, confirm: string | null = null) => invoke<RawApduResult>('apdu_raw', { hex, confirm });
+export const apduRaw = (hex: Hex, confirm: string | null = null) => changing('keys', invoke<RawApduResult>('apdu_raw', { hex, confirm }));
 
 // vault
 export const vaultStatus = () => invoke<VaultStatus>('vault_status');

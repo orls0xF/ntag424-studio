@@ -281,16 +281,24 @@ each keeps its helpers in a folder next to it:
   then the master key with random keys, each saved in the vault first, with
   resume after an interruption.
 - **Lock forever** (`LockForeverTask.vue`, `lock/`): checklist, plan built
-  from a fresh read of the link file settings (write, read-write and change
-  become never; everything else copied), the `LOCK FOREVER` phrase, read-back.
+  from a fresh read of the link file settings and the link (write, read-write
+  and change become never; everything else copied), the `LOCK FOREVER` phrase,
+  read-back. The Done screen shows what was locked, not the tag on the reader now.
 - **Check a link** (`CheckLinkTask.vue`, `read-write-check/checkLink.ts`):
   offline `sunVerify` with the vault, factory or a typed key; remembers the last
   accepted tap number per UID (localStorage) to spot reused links.
 
-After any write a task sets `refresh-on-back` on `TaskPage` (or uses
-`goHome({ refresh: true })`), so Home reads the tag again. After a key change it
-calls `useTagSummary().noteKeys()` instead of re-checking, because a check
-against a protected tag costs one failed attempt.
+Every command that may change the tag (`ndefWrite`, `fileWrite`,
+`fileChangeSettings`, `keyChange`, `config*`, `apduRaw`) notifies
+`api.onTagChange`, wherever it was sent from (tasks or Advanced views). The
+summary then becomes stale (a master key change, LRP or a raw command also
+forgets the keys result) and is read again when Home or a task is shown, never
+in the middle of an Advanced view's work. Set up a secure link refreshes it
+right after writing; Lock forever reads the tag on entry and builds its plan,
+including the link named in the confirmation, from its own fresh read, which it
+compares again just before sending the lock. After a key change a task calls
+`useTagSummary().noteKeys()` instead of re-checking, because a check against a
+protected tag costs one failed attempt.
 
 The browser demo (`lib/mock.ts`) supports every flow: the "Demo tag" menu
 swaps the tag between presets (secure link, blank, simple link, own keys,

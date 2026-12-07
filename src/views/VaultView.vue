@@ -1,8 +1,10 @@
 <script setup lang="ts">
-// Vault: create/open/lock the encrypted key vault, list entries by UID with
-// labels and notes, per-key status and version, reveal (auto re-masked after
-// 20 s) and copy any key record (active, pending or retired), mark a record
-// active, add keys manually, change the password and back up.
+// Your keys (the vault): create/open/lock the encrypted keys file, one card per
+// tag (name, serial number, whether it is protected with your own keys). The
+// per-key history (version, status, reveal auto re-masked after 20 s, copy,
+// mark a record active) and adding keys by hand stay behind "Show key history
+// (advanced)", so a non-expert sees one plain row per tag. Also change the
+// password and back up.
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import {
   Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Plus, Search, Vault,
@@ -16,10 +18,13 @@ import { pickBackupPath, pickVaultToCreate, pickVaultToOpen } from '../lib/dialo
 import { app, refreshVault, run, tagUid } from '../state/app';
 import { toast } from '../state/toasts';
 import CopyButton from '../components/CopyButton.vue';
+import Explain from '../components/Explain.vue';
 import EmptyState from '../components/EmptyState.vue';
 import Modal from '../components/Modal.vue';
 import PageHeader from '../components/PageHeader.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
+import Disclosure from './tasks/read-write-check/Disclosure.vue';
+import { keyLabel } from './tasks/protect/replaceKeys';
 
 const REVEAL_SECONDS = 20;
 
@@ -65,8 +70,8 @@ async function submitPassword() {
   try {
     const pw = password.value;
     const s = await run(() => (pwMode.value === 'create' ? api.vaultCreate(pwPath.value, pw) : api.vaultOpen(pwPath.value, pw)), {
-      context: 'Vault',
-      success: pwMode.value === 'create' ? 'Vault created' : 'Vault unlocked',
+      context: 'Your keys',
+      success: pwMode.value === 'create' ? 'Keys file created' : 'Your keys are unlocked',
       noSessionSync: true,
     });
     if (s) {
@@ -82,7 +87,7 @@ async function submitPassword() {
 
 async function lock() {
   maskAll();
-  await run(() => api.vaultLock(), { success: 'Vault locked', noSessionSync: true });
+  await run(() => api.vaultLock(), { success: 'Your keys are locked', noSessionSync: true });
   await refreshVault();
 }
 
@@ -247,7 +252,7 @@ const addStatus = ref<KeyStatus>('pending');
 const addNote = ref('');
 const addBusy = ref(false);
 const addError = computed(() => {
-  if (!/^[0-9A-F]{14}$/.test(normalizeHex(addUid.value))) return 'The UID must be 7 bytes (14 hex digits).';
+  if (!/^[0-9A-F]{14}$/.test(normalizeHex(addUid.value))) return 'The serial number must be 7 bytes (14 hex digits).';
   if (!/^[0-9A-F]{32}$/.test(normalizeHex(addHex.value))) return 'The key must be 16 bytes (32 hex digits).';
   if (!Number.isInteger(addVersion.value) || addVersion.value < 0 || addVersion.value > 255) return 'The version must be 0..255.';
   return null;
@@ -268,7 +273,7 @@ async function submitAdd() {
   try {
     const r = await run(
       () => api.vaultPutKey(normalizeHex(addUid.value), addKeyNo.value, normalizeHex(addHex.value), addVersion.value, addStatus.value, addNote.value.trim() || null),
-      { context: 'Vault', success: 'Key stored in the vault', noSessionSync: true },
+      { context: 'Your keys', success: 'Key saved in Your keys file', noSessionSync: true },
     );
     if (r) {
       addOpen.value = false;
@@ -286,18 +291,25 @@ const addReplacesActive = computed(() => {
   return !!e?.keys.some((k) => k.keyNo === addKeyNo.value && k.status === 'active');
 });
 
+/** Plain state of a tag's keys, from its saved master key: a version-0 key is the factory key filed earlier. */
+function tagState(e: VaultEntry): { text: string; chip: string } {
+  const master = e.keys.find((k) => k.keyNo === 0 && k.status === 'active');
+  if (!master) return { text: 'Master key not saved', chip: 'chip-neutral' };
+  return master.version > 0 ? { text: 'Protected with your keys', chip: 'chip-ok' } : { text: 'Factory keys', chip: 'chip-warn' };
+}
+
 function fmtDate(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
 const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'chip-warn', retired: 'chip-neutral' };
+const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not confirmed', retired: 'Old' };
 </script>
 
 <template>
   <div>
     <PageHeader title="Your keys" subtitle="The keys of your tags, kept in an encrypted file on this computer and protected by your password. A key is shown only when you ask, and hidden again after 20 seconds.">
       <template v-if="unlocked">
-        <button class="btn" @click="startAdd()"><Plus :size="14" /> Add key</button>
         <button class="btn" @click="backup"><DatabaseBackup :size="14" /> Back up…</button>
         <button class="btn" @click="cpOpen = true"><KeyRound :size="14" /> Change password</button>
         <button class="btn btn-primary" @click="lock"><Lock :size="14" /> Lock</button>
@@ -316,7 +328,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
             <Lock v-else :size="18" />
           </div>
           <div>
-            <p class="font-semibold">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'No vault' }}</p>
+            <p class="font-semibold">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'No keys file yet' }}</p>
             <p class="text-xs text-muted">{{ unlocked ? `Auto-locks after ${app.vault?.autoLockMinutes ?? 15} minutes idle` : 'Keys cannot be saved or used until it is unlocked' }}</p>
           </div>
         </div>
@@ -324,20 +336,20 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
           <dt>File</dt>
           <dd class="mono truncate">{{ app.vault?.path ?? 'none selected' }}</dd>
           <template v-if="unlocked">
-            <dt>Entries</dt>
+            <dt>Tags</dt>
             <dd>{{ app.vault?.entryCount ?? 0 }}</dd>
           </template>
         </dl>
         <button v-if="!unlocked && app.vault?.path && app.vault.exists" class="btn" @click="openWithPath(app.vault.path)">
-          <LockOpen :size="14" /> Unlock this vault
+          <LockOpen :size="14" /> Unlock
         </button>
       </div>
       <p v-if="isDemo && !unlocked" class="border-t border-line px-4 py-2 text-xs text-violet">
-        Demo mode: the sample vault password is <span class="mono font-semibold">demo-password</span>.
+        Demo mode: the sample password is <span class="mono font-semibold">demo-password</span>.
       </p>
     </section>
 
-    <EmptyState v-if="!unlocked" :icon="Vault" title="The vault is locked" text="Open an existing vault or create a new one to store and use tag keys. The password is never stored.">
+    <EmptyState v-if="!unlocked" :icon="Vault" title="Your keys are locked" text="Open your keys file, or create a new one, to keep and use the keys of your tags. The password is never stored.">
       <button class="btn" @click="startCreate"><FilePlus :size="14" /> Create…</button>
       <button class="btn btn-primary" @click="startOpen"><FolderOpen :size="14" /> Open…</button>
     </EmptyState>
@@ -346,30 +358,30 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
       <div class="mb-3 flex items-center gap-3">
         <div class="relative w-80">
           <Search :size="14" class="absolute top-2.5 left-2.5 text-subtle" />
-          <input v-model="query" class="input pl-8" placeholder="Search UID, label or notes" aria-label="Search vault" />
+          <input v-model="query" class="input pl-8" placeholder="Search by name or serial number" aria-label="Search your tags" />
         </div>
-        <span class="text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }} entries</span>
+        <span class="text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }} tags</span>
+        <button class="btn btn-ghost btn-sm ml-auto" @click="startAdd()"><Plus :size="13" /> Add a key by hand (advanced)…</button>
       </div>
-      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No entries yet" text="Keys are added automatically when you change a key with the vault unlocked, or manually with Add key." />
+      <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" text="A tag appears here when you protect it with your own keys (“Protect with keys” on Home)." />
       <div class="space-y-4">
         <section v-for="e in filtered" :key="e.uid" class="card">
           <div class="card-header">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="mono text-[14px] font-semibold">{{ e.uid }}</span>
-              <CopyButton :value="e.uid" label="Copy UID" />
+            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <span class="truncate text-[14px] font-semibold">{{ e.label || 'Tag' }}</span>
+              <span class="flex items-center gap-1 text-muted">
+                Serial number <span class="mono text-fg">{{ e.uid }}</span>
+                <CopyButton :value="e.uid" label="Copy serial number" />
+              </span>
+              <span class="chip" :class="tagState(e).chip">{{ tagState(e).text }}</span>
               <span v-if="e.uid === tagUid" class="chip chip-accent">On the reader</span>
-              <span v-if="e.label && editUid !== e.uid" class="truncate font-medium text-muted">· {{ e.label }}</span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-subtle">Updated {{ fmtDate(e.updatedAt) }}</span>
-              <button class="btn btn-ghost btn-sm" @click="startAdd(e.uid)"><Plus :size="13" /> Key</button>
-              <button class="btn btn-ghost btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Edit</button>
-            </div>
+            <button class="btn btn-ghost btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Name and notes</button>
           </div>
           <div class="card-body space-y-3">
             <form v-if="editUid === e.uid" class="grid grid-cols-[1fr_2fr_auto] items-end gap-3" @submit.prevent="saveEdit">
               <div>
-                <label class="label" :for="`lbl-${e.uid}`">Label</label>
+                <label class="label" :for="`lbl-${e.uid}`">Name</label>
                 <input :id="`lbl-${e.uid}`" v-model="editLabel" class="input" />
               </div>
               <div>
@@ -383,11 +395,16 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
             </form>
             <p v-else-if="e.notes" class="text-muted">{{ e.notes }}</p>
 
+            <Disclosure label="Show key history (advanced)">
+            <p class="mb-2 text-xs text-muted">
+              Every key ever saved for this tag. “In use” is the one the app uses; older ones are kept as history. Updated {{ fmtDate(e.updatedAt) }}.
+              <button class="ml-1 text-accent hover:underline" @click="startAdd(e.uid)">Add a key by hand…</button>
+            </p>
             <div class="overflow-hidden rounded-lg border border-line">
               <table class="tbl">
                 <thead>
                   <tr class="bg-surface-2">
-                    <th class="w-16">Key</th>
+                    <th class="w-24">Key</th>
                     <th class="w-20">Version</th>
                     <th class="w-24">Status</th>
                     <th>Value</th>
@@ -398,11 +415,10 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
                 <tbody>
                   <tr v-if="!e.keys.length"><td colspan="6" class="text-center text-muted">No keys stored.</td></tr>
                   <tr v-for="k in keyRows(e)" :key="k.id">
-                    <td class="font-medium">Key {{ k.keyNo }}</td>
+                    <td class="font-medium">{{ keyLabel(k.keyNo) }}</td>
                     <td class="mono">{{ k.version }}</td>
                     <td>
-                      <span class="chip" :class="STATUS_CHIP[k.status]">{{ k.status }}</span>
-                      <span v-if="k.current" class="ml-1 text-xs text-muted" title="Used when a vault key is selected without a specific record">default</span>
+                      <span class="chip" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
                     </td>
                     <td>
                       <div class="flex items-center gap-1">
@@ -415,7 +431,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
                         </button>
                         <button class="btn btn-ghost btn-sm btn-icon" :aria-label="`Copy key ${k.keyNo} (${k.status})`" title="Copy key" @click="copyKey(e.uid, k)"><Copy :size="14" /></button>
                         <span v-if="revealed[rk(e.uid, k.id)]" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
-                        <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm ml-1" @click="promote = { uid: e.uid, key: k }">Mark active</button>
+                        <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm ml-1" @click="promote = { uid: e.uid, key: k }">Use this one</button>
                       </div>
                     </td>
                     <td class="text-xs text-muted">{{ fmtDate(k.createdAt) }}</td>
@@ -424,6 +440,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
                 </tbody>
               </table>
             </div>
+            </Disclosure>
           </div>
         </section>
       </div>
@@ -431,24 +448,24 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
 
     <ConfirmDialog
       :open="!!promote"
-      :title="promote ? `Mark key ${promote.key.keyNo} record active` : ''"
-      confirm-label="Mark active"
+      :title="promote ? `Use this saved ${keyLabel(promote.key.keyNo).toLowerCase()}?` : ''"
+      confirm-label="Use this one"
       :busy="promoteBusy"
       @close="promote = null"
       @confirm="confirmPromote"
     >
       <p v-if="promote">
-        The {{ promote.key.status }} record (version {{ promote.key.version }}, {{ fmtDate(promote.key.createdAt) }}) of key {{ promote.key.keyNo }}
-        for UID <span class="mono">{{ promote.uid }}</span> becomes the active key, and the current active record becomes retired.
+        The {{ keyLabel(promote.key.keyNo).toLowerCase() }} saved on {{ fmtDate(promote.key.createdAt) }} for the tag with serial number
+        <span class="mono">{{ promote.uid }}</span> becomes the one the app uses. The one in use now is kept as an old key.
       </p>
       <p class="mt-3 text-muted">
-        Nothing is sent to the tag. Do this only once you know the tag holds this key, for example after a successful authentication test with
-        this record (Keys view, Test auth, Vault source with this record selected), which marks it active by itself.
+        Nothing is sent to the tag. Do this only if you are sure the tag holds this key: with the wrong one, the guided tasks fail and each try
+        counts as a <Explain term="wrong try">wrong try</Explain>.
       </p>
     </ConfirmDialog>
 
     <!-- Password -->
-    <Modal :open="pwOpen" :title="pwMode === 'create' ? 'Create vault' : 'Unlock vault'" :subtitle="pwPath" size="sm" :persistent="pwBusy" @close="pwOpen = false">
+    <Modal :open="pwOpen" :title="pwMode === 'create' ? 'Create a keys file' : 'Unlock your keys'" :subtitle="pwPath" size="sm" :persistent="pwBusy" @close="pwOpen = false">
       <form class="space-y-3" @submit.prevent="submitPassword">
         <div>
           <label class="label" for="vpw">{{ pwMode === 'create' ? 'New password' : 'Password' }}</label>
@@ -457,7 +474,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
         <div v-if="pwMode === 'create'">
           <label class="label" for="vpw2">Repeat password</label>
           <input id="vpw2" v-model="password2" type="password" class="input" autocomplete="off" />
-          <p class="help">There is no recovery: if you forget this password, the keys in the vault are lost.</p>
+          <p class="help">There is no recovery: if you forget this password, the keys in the file are lost.</p>
         </div>
         <p v-if="password && pwError" class="field-error">{{ pwError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
@@ -471,7 +488,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
     </Modal>
 
     <!-- Change password -->
-    <Modal :open="cpOpen" title="Change vault password" size="sm" :persistent="cpBusy" @close="cpOpen = false">
+    <Modal :open="cpOpen" title="Change the password" size="sm" :persistent="cpBusy" @close="cpOpen = false">
       <form class="space-y-3" @submit.prevent="changePassword">
         <div>
           <label class="label" for="cp-old">Current password</label>
@@ -486,7 +503,7 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
           <input id="cp-new2" v-model="cpNew2" type="password" class="input" autocomplete="off" />
         </div>
         <p class="help">
-          The automatic <span class="mono">.bak</span> copy next to the vault is re-encrypted too. Backups you made earlier with Back up still open
+          The automatic <span class="mono">.bak</span> copy next to the keys file is re-encrypted too. Backups you made earlier with Back up still open
           with the old password: delete them if it may have leaked.
         </p>
         <p v-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
@@ -501,17 +518,17 @@ const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'ch
     </Modal>
 
     <!-- Add key -->
-    <Modal :open="addOpen" title="Add key to the vault" subtitle="Stores a key you already know, e.g. from another system." size="md" :persistent="addBusy" @close="addOpen = false">
+    <Modal :open="addOpen" title="Add a key by hand" subtitle="Stores a key you already know, e.g. from another system." size="md" :persistent="addBusy" @close="addOpen = false">
       <form class="space-y-3" @submit.prevent="submitAdd">
         <div class="grid grid-cols-[1fr_120px] gap-3">
           <div>
-            <label class="label" for="add-uid">UID</label>
+            <label class="label" for="add-uid">Serial number (UID)</label>
             <input id="add-uid" v-model="addUid" class="input mono" placeholder="14 hex digits" spellcheck="false" />
           </div>
           <div>
             <label class="label" for="add-no">Key</label>
             <select id="add-no" v-model.number="addKeyNo" class="select">
-              <option v-for="n in 5" :key="n" :value="n - 1">Key {{ n - 1 }}</option>
+              <option v-for="n in 5" :key="n" :value="n - 1">{{ keyLabel(n - 1) }}</option>
             </select>
           </div>
         </div>

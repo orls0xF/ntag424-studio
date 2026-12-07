@@ -41,7 +41,7 @@ export const GLOSSARY = {
     text: 'Freezes the tag’s settings for good: nobody, not even you, can change them again.',
   },
   vault: {
-    title: 'Your keys (the vault)',
+    title: 'Your keys file',
     text: 'An encrypted file on this computer where the app keeps the keys of your tags, protected by your password.',
   },
   UID: {
@@ -55,6 +55,10 @@ export const GLOSSARY = {
   'genuine NXP chip': {
     title: 'Genuine NXP chip',
     text: 'Every real chip carries a digital signature from NXP, its maker; checking it shows the chip is not a copy.',
+  },
+  'wrong try': {
+    title: 'Wrong try',
+    text: 'The tag counts the keys it refuses, but with its usual settings it takes hundreds of wrong tries before anything is blocked, so a few checks do no harm; just do not repeat them over and over.',
   },
   session: {
     title: 'Session',

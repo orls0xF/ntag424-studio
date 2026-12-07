@@ -27,3 +27,12 @@ export function linkIsDynamic(fs: FileSettings | null, nlen: number | null): boo
   if (start === null) return false;
   return nlen === null || start < 2 + nlen;
 }
+
+/**
+ * The part of a link that stays the same at every tap: for a secure link, the
+ * address without the per-tap codes at its end (`?p=…&c=…`, or `&p=…&c=…` when
+ * the address has its own query). Any other link is returned as it is.
+ */
+export function linkBase(url: string, dynamic: boolean): string {
+  return dynamic ? url.replace(/[?&]p=[0-9A-Fa-f]*&c=[0-9A-Fa-f]*$/, '') : url;
+}

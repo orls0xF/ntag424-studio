@@ -23,12 +23,13 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
   <div class="space-y-4">
     <RiskNotice variant="irreversible">
       <ul class="mt-1 list-disc space-y-1 pl-5">
-        <li>
+        <li v-if="linkUrl">
           The link
-          <span v-if="linkUrl" class="font-mono text-[12px] break-all">{{ linkUrl }}</span>
-          <template v-if="linkUrl && secure"> (with its changing code)</template>
+          <span class="font-mono text-[12px] break-all">{{ linkUrl }}</span>
+          <template v-if="secure"> (with its changing code)</template>
           can never be rewritten, by anyone, including you.
         </li>
+        <li v-else>What is on the tag now can never be rewritten, by anyone, including you.</li>
         <li>The tag’s settings can never be changed again{{ secure ? ', so the secure link stays exactly as it is' : '' }}.</li>
         <li>There is no reset, no factory restore and no workaround. Not even the chip maker can undo it.</li>
         <li class="text-muted">Phones keep reading the link{{ secure ? ', and the secure link keeps changing at every tap' : '' }}. The keys are not touched.</li>
@@ -44,7 +45,7 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
           <p class="text-muted">This tag lets anyone change its settings, so it can be locked without a key.</p>
         </template>
         <template v-else-if="keyPlan.kind === 'vault'">
-          <p class="font-medium">The app will use {{ keyLabel }} from <Explain term="vault">your keys</Explain></p>
+          <p class="font-medium">The app will use {{ keyLabel }} from <Explain term="vault">Your keys file</Explain></p>
           <p class="text-muted">The tag only accepts this change from someone who knows it.</p>
         </template>
         <template v-else-if="keyPlan.kind === 'factory'">
@@ -78,7 +79,7 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
         v-model="typed"
         class="input mono mt-2 h-12 max-w-md text-lg tracking-widest"
         :class="{ invalid: typed.length > 0 && !ok }"
-        :placeholder="PHRASE"
+        placeholder="Type the words above"
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"

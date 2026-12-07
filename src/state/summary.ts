@@ -6,6 +6,11 @@
 // The keys check (one authentication attempt with the factory key) and the
 // genuine-chip check run only when the user asks for them.
 //
+// Any command that may change the tag (see api.onTagChange) marks the summary
+// stale, wherever it was sent from (guided tasks or Advanced views); a change
+// of the master key also forgets the keys result. A stale summary is read again
+// when Home or a guided task is shown, never in the middle of another view's work.
+//
 //   const { summary, refresh, checkKeys, checkGenuine, noteKeys } = useTagSummary();
 //   summary.present / summary.keys / summary.link.url …   (readonly, reactive, no .value)
 
@@ -16,7 +21,7 @@ import { FREE, NEVER } from '../lib/fileSettings';
 import { linkIsDynamic } from '../lib/secureLink';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
-import { app, call, cardReady, loadTag, tagUid } from './app';
+import { app, call, cardReady, inTask, loadTag, tagUid } from './app';
 
 /** Whether the tag still uses the factory master key. Only known after `checkKeys()` (or a task's `noteKeys`). */
 export type KeysState = 'unknown' | 'factory' | 'custom' | 'checking';
@@ -82,6 +87,8 @@ const state = reactive({
   ndef: null as NdefReadInfo | null,
   settingsNote: null as string | null,
   linkNote: null as string | null,
+  /** Something may have changed on the tag since the last read. */
+  stale: false,
 });
 
 /** Incremented on reset and on each detail read, so stale results are dropped. */
@@ -102,6 +109,7 @@ function reset(): void {
   state.ndef = null;
   state.settingsNote = null;
   state.linkNote = null;
+  state.stale = false;
 }
 
 /** Reads the link file settings and the link (read-only). */
@@ -146,6 +154,7 @@ async function readDetails(): Promise<void> {
 function refresh(): Promise<void> {
   if (!cardReady.value) return Promise.resolve();
   inflight ??= (async () => {
+    state.stale = false;
     manualRefresh = true;
     try {
       await loadTag();
@@ -273,6 +282,20 @@ function install(): void {
   installed = true;
   effectScope(true).run(() => {
     watch(() => app.cardGeneration, reset);
+    api.onTagChange((change) => {
+      state.stale = true;
+      if (change === 'keys') {
+        state.keys = 'unknown';
+        state.keysNote = null;
+      }
+    });
+    // Home and the guided tasks always start from what is on the tag now.
+    watch(
+      () => [app.view, app.taskRun],
+      () => {
+        if (state.stale && (app.view === 'home' || inTask.value)) void refresh();
+      },
+    );
     watch(
       () => app.tag,
       (t, old) => {

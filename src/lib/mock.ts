@@ -136,7 +136,7 @@ const state = {
           {
             uid: REAL_UID,
             label: 'Demo tag',
-            notes: 'Factory keys, used by the browser demo.',
+            notes: '',
             createdAt: '2026-11-30T09:00:00.000Z',
             updatedAt: '2026-11-30T09:00:00.000Z',
             keys: [0, 1, 2, 3, 4].map((n) => ({

@@ -54,8 +54,7 @@ const before = computed(() => settingsToInput(props.current));
         <KeyRound :size="14" class="mt-0.5 shrink-0 text-muted" />
         <span>
           <span class="font-semibold">Keys:</span> not touched. You can still change them with the
-          <Explain term="master key">master key</Explain>. Some people also remove the master key so the keys can never change either; that
-          is a separate step and is not part of this guide.
+          <Explain term="master key">master key</Explain>.
         </span>
       </li>
     </ul>

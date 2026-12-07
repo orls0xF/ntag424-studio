@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import { ArrowRight, DatabaseBackup, LoaderCircle, Play, ShieldQuestion } from '@lucide/vue';
 import { app } from '../../../state/app';
+import { linkBase } from '../../../lib/secureLink';
 import { useTagSummary } from '../../../state/summary';
 import { openTask } from '../tasks';
 import Explain from '../../../components/Explain.vue';
@@ -39,10 +40,7 @@ const testValue = computed(() => {
   return ({ idle: 'Not tested yet', running: 'Testing…', valid: 'It works', invalid: 'It does not match your keys', unsure: 'Could not confirm' })[s.value.test];
 });
 /** The link without the one-time code of a secure link (the part that never changes). */
-const linkAddress = computed(() => {
-  const url = summary.link.url ?? '';
-  return summary.link.dynamic ? url.split('?')[0] : url;
-});
+const linkAddress = computed(() => linkBase(summary.link.url ?? '', summary.link.dynamic));
 const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved', confirmed: 'You have a backup' })[s.value.backup]);
 </script>
 
@@ -69,7 +67,8 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved
           this tag or take over its keys. You can still change the keys after locking, but it is safer to do it first.
         </p>
         <p v-else>
-          Find out whether the tag still has the keys it came with. If it already has its own keys, the check counts as one failed attempt.
+          Find out whether the tag still has the keys it came with. If it already has its own keys, the check counts as one
+          <Explain term="wrong try">wrong try</Explain>.
         </p>
         <p v-if="summary.keysNote" class="mt-1 text-danger">{{ summary.keysNote }}</p>
         <template v-if="st.keys !== 'ok'" #actions>
@@ -146,7 +145,7 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved
       <ChecklistItem v-model:skip="s.skip.backup" title="Your keys are backed up" :status="st.backup" :value="backupValue" skip-label="Continue without a backup">
         <p>
           Locking does not touch the keys, but if you lose them you can no longer check the secure link or change the keys. Keep a copy of
-          <Explain term="vault">your keys</Explain> file somewhere safe, away from this computer.
+          <Explain term="vault">Your keys file</Explain> somewhere safe, away from this computer.
         </p>
         <p v-if="s.backupError" class="mt-1 text-danger">{{ s.backupError }}</p>
         <p v-if="!vaultUnlocked" class="mt-1">Unlock your keys above to make a backup copy here.</p>
@@ -157,7 +156,7 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved
           <button type="button" class="btn btn-sm" @click="s.backup = 'confirmed'">I already have a recent backup</button>
         </template>
         <template #done>
-          {{ s.backup === 'made' ? 'A copy of your keys file was saved where you chose.' : 'You said you have a recent copy of your keys file.' }}
+          {{ s.backup === 'made' ? 'A copy of Your keys file was saved where you chose.' : 'You said you have a recent copy of Your keys file.' }}
         </template>
       </ChecklistItem>
     </ul>

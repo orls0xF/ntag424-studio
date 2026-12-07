@@ -15,6 +15,7 @@ import * as api from '../../lib/api';
 import type { FileSettings, FileSettingsInput } from '../../lib/types';
 import { isCardGone, toAppError } from '../../lib/errors';
 import { plainError } from '../../lib/plainErrors';
+import { linkBase, linkIsDynamic } from '../../lib/secureLink';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import Explain from '../../components/Explain.vue';
@@ -58,6 +59,19 @@ const sent = ref(false);
 const current = ref<FileSettings | null>(null);
 const planned = ref<FileSettingsInput | null>(null);
 const planUid = ref<string | null>(null);
+/** Card generation when the plan was made: the tag left the reader since if it changed (a tag that hides its serial number cannot be told apart otherwise). */
+const planGen = ref(-1);
+
+/** What the tag holds, as the confirmation names it: the link (for a secure link, without its per-tap codes). */
+interface PlanLink {
+  url: string | null;
+  dynamic: boolean;
+  /** False when the content is protected by a key and could not be read. */
+  readable: boolean;
+}
+const planLink = ref<PlanLink | null>(null);
+/** What was locked, kept for the Done screen even if another tag is put on the reader. */
+const lockedSnap = ref<{ link: PlanLink | null; uid: string | null; gen: number } | null>(null);
 const typed = ref('');
 
 type Verify =
@@ -85,7 +99,8 @@ const keyPlan = computed<KeyPlan>(() => {
   if (n === null) return { kind: 'none' };
   const uid = tagUid.value;
   if (app.vault?.unlocked && vaultHasKey(app.vaultEntries, uid, n)) return { kind: 'vault', keyNo: n };
-  if (summary.keys === 'factory') return { kind: 'factory', keyNo: n };
+  // The keys check only tells about the master key.
+  if (n === 0 && summary.keys === 'factory') return { kind: 'factory', keyNo: n };
   if (!uid) {
     return {
       kind: 'missing',
@@ -135,7 +150,33 @@ async function onContinue(at: number) {
   } else await readBack();
 }
 
-/** Reads the current settings of the link file and builds the locked version of them. */
+/** Reads the link on the tag (like a phone tap, it moves a secure link's tap counter on by one). */
+async function readPlanLink(fs: FileSettings): Promise<PlanLink> {
+  try {
+    const info = await call(() => api.ndefRead());
+    const uri = info.records.find((r) => r.uri)?.uri ?? null;
+    const dynamic = !!uri && linkIsDynamic(fs, info.nlen);
+    return { url: uri ? linkBase(uri, dynamic) : null, dynamic, readable: true };
+  } catch (e) {
+    if (toAppError(e).sw === 0x919d) return { url: null, dynamic: false, readable: false };
+    throw e;
+  }
+}
+
+function sameLink(a: PlanLink | null, b: PlanLink | null): boolean {
+  return !!a && !!b && a.url === b.url && a.dynamic === b.dynamic && a.readable === b.readable;
+}
+
+/** Keeps what was just read from the tag as the plan to review and confirm. */
+function setPlan(now: FileSettings, link: PlanLink) {
+  current.value = now;
+  planned.value = settingsFrozen(now) ? null : buildLockInput(now);
+  planUid.value = tagUid.value;
+  planGen.value = app.cardGeneration;
+  planLink.value = link;
+}
+
+/** Reads the current settings and link of the tag and builds the locked version of the settings. */
 async function makePlan() {
   busy.value = true;
   error.value = null;
@@ -145,9 +186,7 @@ async function makePlan() {
       error.value = isFullyLocked(now) ? 'This tag is already locked forever.' : 'The settings of this tag were frozen earlier, so it cannot be locked any more.';
       return;
     }
-    current.value = now;
-    planned.value = buildLockInput(now);
-    planUid.value = tagUid.value;
+    setPlan(now, await readPlanLink(now));
     step.value = S.review;
   } catch (e) {
     error.value = plainError(e);
@@ -163,14 +202,14 @@ async function lock() {
   error.value = null;
   let sending = false;
   try {
-    // The tag must still be the one the user reviewed, with the same settings.
+    // The tag must still be the one the user reviewed, with the same settings and the same link.
     const now = await call(() => api.fileGetSettings(LINK_FILE));
-    if (now.raw !== current.value.raw || (planUid.value !== null && tagUid.value !== planUid.value)) {
-      current.value = now;
-      planned.value = settingsFrozen(now) ? null : buildLockInput(now);
-      planUid.value = tagUid.value;
+    const link = await readPlanLink(now);
+    const moved = app.cardGeneration !== planGen.value || (planUid.value !== null && tagUid.value !== planUid.value);
+    if (moved || now.raw !== current.value.raw || !sameLink(link, planLink.value)) {
+      setPlan(now, link);
       step.value = S.review;
-      error.value = 'The tag changed since you reviewed it (or it is another tag). Look at the changes again before you lock it.';
+      error.value = 'The tag left the reader or changed since you reviewed it. Look at the changes again before you lock it.';
       return;
     }
     const plan = keyPlan.value;
@@ -180,6 +219,7 @@ async function lock() {
     else if (plan.kind !== 'none') return;
     sending = true;
     sent.value = true;
+    lockedSnap.value = { link: planLink.value, uid: tagUid.value, gen: app.cardGeneration };
     const input = JSON.parse(JSON.stringify(planned.value)) as FileSettingsInput;
     const result = await call(() => api.fileChangeSettings(LINK_FILE, input, typed.value));
     accepted.value = true;
@@ -245,12 +285,11 @@ async function logout() {
   }
 }
 
-/** The link as it will stay; for a secure link, the address without its one-time code. */
-const linkUrl = computed(() => {
-  if (summary.link.status !== 'link' || !summary.link.url) return null;
-  return summary.link.dynamic ? summary.link.url.split('?')[0] : summary.link.url;
-});
-const secure = computed(() => !!(planned.value?.sdmEnabled ?? fs.value?.sdmEnabled));
+/** The link as it will stay, read from the tag when the plan was made (for a secure link, without its per-tap codes). */
+const linkUrl = computed(() => planLink.value?.url ?? null);
+const secure = computed(() => !!planLink.value?.dynamic);
+/** The tag on the reader is no longer the one that was locked (or it left the reader). */
+const swappedSinceLock = computed(() => !!lockedSnap.value && app.cardGeneration !== lockedSnap.value.gen);
 const locked = computed(() => (verify.value.state === 'locked' || verify.value.state === 'locked-different' ? verify.value.fs : null));
 
 // When the tag comes back after a failed read-back, check it again on its own.
@@ -261,8 +300,8 @@ watch(
   },
 );
 
-// Load the settings when the task opens on a tag that was not read yet.
-if (summary.present && !summary.fileSettings && !summary.loading) void refresh();
+// Always start from what is on the tag now (another task or view may have changed it).
+if (summary.present) void refresh();
 </script>
 
 <template>
@@ -398,7 +437,12 @@ if (summary.present && !summary.fileSettings && !summary.loading) void refresh()
       </template>
 
       <template #done>
-        <LockDone :secure="secure" :link-url="linkUrl" />
+        <LockDone
+          :secure="!!lockedSnap?.link?.dynamic"
+          :link-url="lockedSnap?.link?.url ?? null"
+          :uid="lockedSnap?.uid ?? null"
+          :swapped="swappedSinceLock"
+        />
       </template>
     </WizardShell>
   </TaskPage>

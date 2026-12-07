@@ -9,7 +9,7 @@
 //   keyMode:  KeyMode       own keys (from the vault) or factory keys
 //   uid:      string|null   tag serial number, for the vault keys
 // Events
-//   checked(ok)   after each read: ok = the link passed the check
+//   checked(ok, url)   after each read: ok = the link passed the check, url = the link read (null when none)
 import { computed, onMounted, ref } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, RefreshCw, Smartphone } from '@lucide/vue';
 import * as api from '../../../lib/api';
@@ -22,7 +22,7 @@ import { LINK_KEYS, keyRef, type KeyMode } from './secureLink';
 import LinkText from './LinkText.vue';
 
 const props = defineProps<{ sdm: SdmSettings; keyMode: KeyMode; uid: string | null }>();
-const emit = defineEmits<{ checked: [ok: boolean] }>();
+const emit = defineEmits<{ checked: [ok: boolean, url: string | null] }>();
 
 interface Read {
   url: string;
@@ -53,7 +53,7 @@ async function read() {
     const url = info.records.find((r) => r.uri)?.uri;
     if (!url) {
       error.value = 'The tag did not give back a link. Go back and set it up again.';
-      emit('checked', false);
+      emit('checked', false, null);
       return;
     }
     const res = await call(() =>
@@ -66,7 +66,7 @@ async function read() {
       }),
     );
     reads.value = [...reads.value, { url, counter: res.counter, verdict: res.verdict }].slice(-5);
-    emit('checked', res.verdict === 'valid');
+    emit('checked', res.verdict === 'valid', url);
   } catch (e) {
     error.value = plainError(e);
   } finally {

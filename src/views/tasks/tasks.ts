@@ -88,7 +88,8 @@ export function taskHint(id: TaskId, s: Readonly<TagSummary>): TaskHint | null {
     case 'secure-link':
       if (s.writeProtection === 'locked') return { text: 'This tag is locked forever', tone: 'warn' };
       if (s.keys === 'factory') return { text: 'Protect the keys first', tone: 'warn' };
-      if (s.link.dynamic) return { text: 'Already set up', tone: 'ok' };
+      // With keys not checked yet, the secure link may still be forgeable: say nothing rather than "done".
+      if (s.link.dynamic && s.keys === 'custom') return { text: 'Already set up', tone: 'ok' };
       return null;
     case 'protect-keys':
       if (s.keys === 'factory') return { text: 'Recommended', tone: 'warn' };

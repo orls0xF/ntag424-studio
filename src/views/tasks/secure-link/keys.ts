@@ -28,12 +28,20 @@ export type KeysReadiness =
 
 const NEEDED = [LINK_KEYS.master, LINK_KEYS.picc, LINK_KEYS.mac];
 
+/** True when the unlocked vault has active (in use) records of every key the secure link needs for `uid`. */
+function hasActive(uid: string | null): boolean {
+  if (!uid || !app.vault?.unlocked) return false;
+  const active = new Set((tagVaultEntry.value?.keys ?? []).filter((k) => k.status === 'active' && k.version > 0).map((k) => k.keyNo));
+  return NEEDED.every((n) => active.has(n));
+}
+
 /** Reactive readiness of the keys for the secure link. */
 export function useKeysReadiness(): ComputedRef<KeysReadiness> {
   const { summary } = useTagSummary();
   return computed<KeysReadiness>(() => {
     if (!summary.present) return { state: 'no-tag' };
-    if (summary.keys === 'unknown') return { state: 'unknown' };
+    // Keys already saved as in use for this tag: no need to try the factory key (it would count as a wrong try).
+    if (summary.keys === 'unknown') return hasActive(tagUid.value) ? { state: 'ready', uid: tagUid.value! } : { state: 'unknown' };
     if (summary.keys === 'checking') return { state: 'checking' };
     if (summary.keys === 'factory') return { state: 'factory' };
     const uid = tagUid.value;

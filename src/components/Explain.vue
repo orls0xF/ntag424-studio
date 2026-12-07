@@ -5,7 +5,7 @@
 // Props
 //   term?:  GlossaryTerm   key of GLOSSARY in src/lib/glossary.ts ('master key', 'keys', 'factory keys',
 //                          'secure link', 'tap counter', 'lock forever', 'vault', 'UID', 'random UID',
-//                          'genuine NXP chip', 'session')
+//                          'genuine NXP chip', 'session', 'wrong try')
 //   title?: string         popover title; defaults to the glossary title (or nothing)
 //   text?:  string         explanation; overrides the glossary text (use it for one-off terms)
 // Slot

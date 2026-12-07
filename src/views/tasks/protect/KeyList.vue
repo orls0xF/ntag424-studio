@@ -28,7 +28,7 @@ function icon(r: KeyRow) {
 /** The three plain checks shown for a key that has started. */
 function steps(r: KeyRow): { label: string; state: 'yes' | 'no' | 'maybe' }[] {
   return [
-    { label: 'Saved in your keys file', state: r.saved ? 'yes' : 'no' },
+    { label: 'Saved in Your keys file', state: r.saved ? 'yes' : 'no' },
     { label: r.written === null ? 'Maybe written to the tag' : 'Written to the tag', state: r.written === null ? 'maybe' : r.written ? 'yes' : 'no' },
     { label: 'Verified', state: r.verified ? 'yes' : 'no' },
   ];

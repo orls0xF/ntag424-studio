@@ -147,6 +147,8 @@ export function useKeyReplacement() {
     running: false,
     started: false,
     failure: null as RunFailure | null,
+    /** Card generation of the tag known to be the right one (see confirmSameTag). */
+    gen: -1,
   });
 
   const finished = computed(() => state.rows.length > 0 && state.rows.every((r) => r.phase === 'done'));
@@ -158,6 +160,31 @@ export function useKeyReplacement() {
     state.rows = buildRows(uid, source, master);
     state.started = false;
     state.failure = null;
+    state.gen = app.cardGeneration;
+  }
+
+  /**
+   * The tag left the reader since the run was prepared (or last confirmed) and
+   * hides its serial number: authenticate with a key this tag is known to hold
+   * (a key already replaced in this run, else the master key, which is changed
+   * last) and read its real serial number. Returns false when it is another tag.
+   */
+  async function confirmSameTag(uid: string, master: KeyRef): Promise<boolean> {
+    const doneRow = state.rows.find((r) => r.phase === 'done');
+    const keyNo = doneRow ? doneRow.keyNo : 0;
+    const key: KeyRef = doneRow ? { kind: 'vault', uid, keyNo } : master;
+    try {
+      await call(() => api.auth(keyNo, key));
+    } catch (e) {
+      if (toAppError(e).sw === 0x91ae) return false;
+      throw e;
+    }
+    const real = await call(() => api.tagGetCardUid());
+    await call(() => api.authLogout()).catch(() => undefined);
+    if (real !== uid) return false;
+    app.realUid = real;
+    state.gen = app.cardGeneration;
+    return true;
   }
 
   function stop(row: KeyRow, message: string, extra: Partial<RunFailure> = {}): void {
@@ -210,6 +237,21 @@ export function useKeyReplacement() {
       row.written = true;
       row.verified = r.verified;
       row.pendingId = r.pendingKeyId;
+      if (r.verified && r.savedToVault && r.pendingKeyId) {
+        // The tag holds the new key, but the backend could not mark it as in use: do it here,
+        // or every later use of "the saved key" would pick the old one.
+        try {
+          await call(() => api.vaultSetKeyStatus(uid, row.keyNo, r.pendingKeyId!, 'active'));
+          await refreshVault();
+          row.pendingId = null;
+        } catch {
+          stop(
+            row,
+            `The tag took the new ${keyLabel(row.keyNo)} and it works, but Your keys file could not record it as the key in use. It is saved there as not yet confirmed. Try again to finish.`,
+          );
+          return false;
+        }
+      }
       if (r.verified && r.savedToVault) {
         row.phase = 'done';
         return true;
@@ -259,12 +301,17 @@ export function useKeyReplacement() {
           stop(row, 'The tag is not on the reader.', { tagGone: true });
           return;
         }
+        const otherTag = () => stop(row, 'This is a different tag. Put back the tag you started with, then try again.', { otherTag: true });
         if (tagUid.value && tagUid.value !== uid) {
-          stop(row, 'This is a different tag. Put back the tag you started with, then try again.', { otherTag: true });
+          otherTag();
           return;
         }
         row.phase = 'working';
         try {
+          if (!tagUid.value && app.cardGeneration !== state.gen && !(await confirmSameTag(uid, master))) {
+            otherTag();
+            return;
+          }
           if (row.pendingId && (await settlePending(row, uid))) continue;
         } catch (e) {
           if (isCardGone(toAppError(e))) stop(row, 'The tag moved away from the reader.', { tagGone: true });

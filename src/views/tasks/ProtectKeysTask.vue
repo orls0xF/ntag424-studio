@@ -7,7 +7,7 @@
 // before it is written (the backend refuses otherwise; NO BACKUP is never sent).
 // The orchestration lives in ./protect/replaceKeys.ts.
 import { computed, reactive, ref, watch } from 'vue';
-import { CircleCheck, DatabaseBackup, KeyRound, LoaderCircle, Nfc, ShieldCheck } from '@lucide/vue';
+import { ArrowRight, CircleCheck, DatabaseBackup, Info, KeyRound, LoaderCircle, Nfc, ShieldCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { KeyRef } from '../../lib/types';
 import { isDemo, loadMock } from '../../lib/bridge';
@@ -23,7 +23,7 @@ import WizardShell, { type WizardStep } from '../../components/wizard/WizardShel
 import KeyList from './protect/KeyList.vue';
 import VaultGate from './protect/VaultGate.vue';
 import { currentRecord, keyLabel, listLabels, newerPending, useKeyReplacement, vaultEntryFor } from './protect/replaceKeys';
-import { goHome, taskById } from './tasks';
+import { goHome, openTask, taskById } from './tasks';
 
 const task = taskById('protect-keys');
 const { summary, noteKeys } = useTagSummary();
@@ -48,10 +48,31 @@ type CheckResult = 'none' | 'factory' | 'custom' | 'saved-ok' | 'saved-wrong';
 const check = reactive({ busy: false, result: 'none' as CheckResult, uid: null as string | null, master: null as KeyRef | null });
 /** The saved master key of this tag, if the vault has one. */
 const savedMaster = computed(() => currentRecord(vaultEntryFor(check.uid), 0));
+/** Saved master key records the tag refused in this check. */
+const refused = ref<string[]>([]);
+/**
+ * Saved master key records still to try, one per press: a newer pending one
+ * first (an interrupted change most likely left the tag with it), then the active one.
+ */
+const masterCandidates = computed(() => {
+  const entry = vaultEntryFor(check.uid);
+  const active = currentRecord(entry, 0, true);
+  return [newerPending(entry, 0, active), active].filter((r): r is NonNullable<typeof r> => !!r && !refused.value.includes(r.id));
+});
 
 function resetCheck() {
   Object.assign(check, { result: 'none', uid: null, master: null });
+  refused.value = [];
 }
+
+/** Uses what is already known about the master key (from Home or another task), so the tag is not tried again. */
+function useKnownKeys() {
+  if (stepId.value !== 'check' || check.result !== 'none' || check.busy || !cardReady.value) return;
+  const uid = tagUid.value;
+  if (summary.keys === 'factory' && uid) Object.assign(check, { uid, master: { kind: 'default' }, result: 'factory' });
+  else if (summary.keys === 'custom') Object.assign(check, { uid, master: null, result: 'custom' });
+}
+watch([stepId, () => summary.keys, () => check.result], useKnownKeys);
 
 // Another tag (or the same one put back) before the run started: check again.
 watch(
@@ -71,6 +92,8 @@ async function runCheck() {
         await call(() => api.auth(0, { kind: 'default' }));
         // The serial number is needed to file the keys; a tag that hides it gives it once the key is accepted.
         const uid = tagUid.value ?? (await call(() => api.tagGetCardUid()));
+        // Remembered for this tag, so the "different tag" checks work even when it hides its serial number.
+        app.realUid = uid;
         await call(() => api.authLogout()).catch(() => undefined);
         Object.assign(check, { uid, master: { kind: 'default' }, result: 'factory' });
         noteKeys('factory');
@@ -90,38 +113,34 @@ async function runCheck() {
 }
 
 /**
- * Tries the saved master key: the active record first, then a newer pending one
- * (left by an interrupted change, the tag may hold it). The record that works is
- * marked active. Each refused key counts as one wrong try on the tag.
+ * Tries one saved master key per press (see masterCandidates). The record that
+ * works is marked active. A refused key counts as one wrong try on the tag.
  */
 async function useSavedKeys() {
   const uid = check.uid;
-  if (!uid || !savedMaster.value) return;
-  const entry = vaultEntryFor(uid);
-  const active = currentRecord(entry, 0, true);
-  const pending = newerPending(entry, 0, active);
-  const candidates = [active, pending].filter((r): r is NonNullable<typeof r> => !!r);
+  const rec = masterCandidates.value[0];
+  if (!uid || !rec) return;
   check.busy = true;
   error.value = null;
   try {
-    for (const rec of candidates) {
-      const master: KeyRef = { kind: 'vault', uid, keyNo: 0, id: rec.id };
-      try {
-        await call(() => api.auth(0, master));
-      } catch (e) {
-        if (toAppError(e).sw === 0x91ae) continue;
+    const master: KeyRef = { kind: 'vault', uid, keyNo: 0, id: rec.id };
+    try {
+      await call(() => api.auth(0, master));
+    } catch (e) {
+      if (toAppError(e).sw !== 0x91ae) {
         error.value = plainError(e);
         return;
       }
-      if (rec.status === 'pending') {
-        await call(() => api.vaultSetKeyStatus(uid, 0, rec.id, 'active'));
-        await refreshVault();
-      }
-      await call(() => api.authLogout()).catch(() => undefined);
-      Object.assign(check, { master, result: 'saved-ok' });
+      refused.value = [...refused.value, rec.id];
+      if (!masterCandidates.value.length) check.result = 'saved-wrong';
       return;
     }
-    check.result = 'saved-wrong';
+    if (rec.status === 'pending') {
+      await call(() => api.vaultSetKeyStatus(uid, 0, rec.id, 'active'));
+      await refreshVault();
+    }
+    await call(() => api.authLogout()).catch(() => undefined);
+    Object.assign(check, { master, result: 'saved-ok' });
   } catch (e) {
     error.value = plainError(e);
   } finally {
@@ -192,7 +211,7 @@ const canContinue = computed(() => {
     case 'check':
       if (!tagReady.value) return false;
       if (check.result === 'none' || check.result === 'factory' || check.result === 'saved-ok') return true;
-      return check.result === 'custom' && !!savedMaster.value;
+      return check.result === 'custom' && masterCandidates.value.length > 0;
     case 'review':
       return understood.value && tagReady.value;
     case 'run':
@@ -209,7 +228,8 @@ const continueLabel = computed(() => {
       return gate.value?.actionLabel ?? 'Continue';
     case 'check':
       if (check.result === 'none') return 'Check the tag';
-      return check.result === 'custom' ? 'Use my saved keys' : 'Continue';
+      if (check.result === 'custom') return refused.value.length ? 'Try the other saved key' : 'Use my saved keys';
+      return 'Continue';
     case 'review':
       return 'Replace the 5 keys';
     case 'run':
@@ -223,7 +243,7 @@ const busy = computed(() => check.busy || !!gate.value?.busy || rs.running);
 const canGoBack = computed(() => stepId.value !== 'run');
 const showStop = computed(
   () =>
-    (stepId.value === 'check' && (check.result === 'saved-wrong' || (check.result === 'custom' && !savedMaster.value))) ||
+    (stepId.value === 'check' && (check.result === 'saved-wrong' || (check.result === 'custom' && !masterCandidates.value.length))) ||
     (stepId.value === 'run' && !!rs.failure && !rs.running),
 );
 
@@ -267,7 +287,7 @@ function onBack(from: number) {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Replace the factory keys with new secret keys, saved first in your keys file." :refresh-on-back="touched">
+  <TaskPage :title="task.title" subtitle="Replace the factory keys with new secret keys, saved first in Your keys file." :refresh-on-back="touched">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -290,7 +310,7 @@ function onBack(from: number) {
           <ul class="max-w-2xl space-y-2 text-[14px] leading-6">
             <li>Every new tag comes with the same <Explain term="factory keys">factory keys</Explain>, and anyone can look them up.</li>
             <li>New secret <Explain term="keys">keys</Explain> make the tag yours: only you can change its protected settings.</li>
-            <li>Each new key is saved in your <Explain term="vault">keys file</Explain> before it is written to the tag, so it cannot be lost.</li>
+            <li>Each new key is saved in <Explain term="vault">Your keys file</Explain> before it is written to the tag, so it cannot be lost.</li>
           </ul>
         </div>
       </template>
@@ -316,11 +336,11 @@ function onBack(from: number) {
             <p v-if="summary.keys === 'custom'" class="text-muted">
               This tag is already known to have its own keys, so the app will not try the factory key again.
             </p>
-            <p v-else class="text-xs text-subtle">If the tag already has its own keys, this counts as one wrong try.</p>
+            <p v-else class="text-xs text-subtle">If the tag already has its own keys, this counts as one <Explain term="wrong try">wrong try</Explain>.</p>
           </template>
 
-          <div v-else-if="check.result === 'factory'" class="banner banner-ok">
-            <CircleCheck :size="18" class="mt-0.5 shrink-0 text-ok" />
+          <div v-else-if="check.result === 'factory'" class="banner banner-info">
+            <Info :size="18" class="mt-0.5 shrink-0 text-info" />
             <div>
               <p class="font-semibold">The tag still has its factory keys</p>
               <p class="text-muted">Anyone could use them to take control of it. Continue to replace them.</p>
@@ -334,6 +354,10 @@ function onBack(from: number) {
             <p v-if="!check.uid">
               This tag hides its <Explain term="random UID">serial number</Explain>, so the app cannot find its saved keys here. Use Advanced → Keys
               instead.
+            </p>
+            <p v-else-if="refused.length">
+              The tag refused the newest master key saved for it. Your keys file has one more saved master key for this tag. Trying it counts as
+              one more <Explain term="wrong try">wrong try</Explain>.
             </p>
             <p v-else-if="savedMaster">
               Your keys file has keys for this tag. The app can use them to replace the keys with new ones. It first checks that your saved
@@ -361,7 +385,7 @@ function onBack(from: number) {
       <template #review>
         <div class="space-y-4">
           <template v-if="!vaultUnlocked">
-            <p class="font-medium">The keys can only be replaced while your keys file is unlocked.</p>
+            <p class="font-medium">The keys can only be replaced while Your keys file is unlocked.</p>
             <VaultGate ref="gate" />
           </template>
           <template v-else>
@@ -370,7 +394,7 @@ function onBack(from: number) {
               The master key is changed last, because it is needed to change the others. This takes a few seconds: keep the tag still on the reader
               until all five are done.
             </p>
-            <RiskNotice variant="warning" title="Keep your keys file safe">
+            <RiskNotice variant="warning" title="Keep Your keys file safe">
               After this, the tag only accepts the new keys, and they exist only in <span class="mono break-all">{{ app.vault?.path }}</span>. If
               that file is lost, or you forget its password, nobody can ever change this tag’s keys or protected settings again.
             </RiskNotice>
@@ -413,7 +437,7 @@ function onBack(from: number) {
               </li>
               <li v-if="notYet.length">Not changed yet: {{ listLabels(notYet) }}.</li>
             </ul>
-            <p class="font-medium">Every new key is safe in your keys file, so nothing is lost.</p>
+            <p class="font-medium">Every new key is safe in Your keys file, so nothing is lost.</p>
             <p v-if="!rs.failure.vaultLocked" class="text-muted">
               “Try again” carries on from {{ failedRow ? keyLabel(failedRow.keyNo) : 'the first unfinished key' }}.
             </p>
@@ -421,7 +445,7 @@ function onBack(from: number) {
           </div>
 
           <template v-if="!vaultUnlocked">
-            <p class="font-medium">The keys can only be replaced while your keys file is unlocked.</p>
+            <p class="font-medium">The keys can only be replaced while Your keys file is unlocked.</p>
             <VaultGate ref="gate" />
           </template>
         </div>
@@ -443,12 +467,12 @@ function onBack(from: number) {
             <div>
               <p class="text-[15px] font-semibold">Your tag now has its own keys</p>
               <p class="mx-auto mt-1 max-w-lg text-muted">
-                All five keys were replaced with new secret keys and checked on the tag. They are saved in your keys file.
+                All five keys were replaced with new secret keys and checked on the tag. They are saved in Your keys file.
               </p>
             </div>
           </div>
           <KeyList :rows="rs.rows" mode="progress" />
-          <RiskNotice v-if="!backup.path" variant="warning" title="Back up your keys file now">
+          <RiskNotice v-if="!backup.path" variant="warning" title="Back up Your keys file now">
             Copy it to another drive or a USB stick. Without it, nobody can change this tag’s keys again.
           </RiskNotice>
           <div v-else class="banner banner-ok">
@@ -456,6 +480,9 @@ function onBack(from: number) {
             <p>Backup saved to <span class="mono break-all">{{ backup.path }}</span>. Keep it away from this computer.</p>
           </div>
           <p v-if="backup.error" class="field-error" role="alert">{{ backup.error }}</p>
+          <p v-if="summary.writeProtection === 'open'" class="text-muted">
+            Anyone can still rewrite the link on the tag. Next: “Set up a secure link” makes rewriting need your master key.
+          </p>
         </div>
       </template>
       <template #done-actions>
@@ -463,6 +490,9 @@ function onBack(from: number) {
           <LoaderCircle v-if="backup.busy" :size="14" class="spin" />
           <DatabaseBackup v-else :size="14" />
           {{ backup.path ? 'Back up again…' : 'Back up now…' }}
+        </button>
+        <button v-if="summary.writeProtection === 'open'" type="button" class="btn" @click="openTask('secure-link')">
+          Set up a secure link <ArrowRight :size="14" />
         </button>
       </template>
     </WizardShell>

@@ -40,7 +40,7 @@ const { checkKeys } = useTagSummary();
         <p class="font-semibold">First, check if this tag still has its factory keys</p>
         <p class="text-muted">
           The app tries the factory <Explain term="master key">master key</Explain> once. Nothing on the tag changes. If the tag has its own keys, the check counts as one
-          failed attempt.
+          <Explain term="wrong try">wrong try</Explain>.
         </p>
         <button class="btn btn-primary" :disabled="readiness.state === 'checking'" @click="checkKeys">
           <LoaderCircle v-if="readiness.state === 'checking'" :size="14" class="spin" />

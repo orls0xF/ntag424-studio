@@ -8,17 +8,19 @@
 // change the link file settings) → test (read like a phone, verify with the
 // keys) → done. The recipe itself is in ./secure-link/secureLink.ts.
 import { computed, ref, watch } from 'vue';
-import { Check, CircleX, LoaderCircle, Nfc, SearchCheck, Settings2 } from '@lucide/vue';
+import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { FileSettings, SunTemplate } from '../../lib/types';
 import { plainError } from '../../lib/plainErrors';
-import { app, call, goTo, setAdvancedOpen, tagUid } from '../../state/app';
+import { linkBase } from '../../lib/secureLink';
+import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import Explain from '../../components/Explain.vue';
 import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
-import { builderSeed, sunTab } from '../sun/shared';
+import Disclosure from './read-write-check/Disclosure.vue';
+import { checkThisLink } from './read-write-check/handoff';
 import { openTask, taskById } from './tasks';
 import { useKeysReadiness } from './secure-link/keys';
 import KeysStep from './secure-link/KeysStep.vue';
@@ -31,7 +33,7 @@ import {
 } from './secure-link/secureLink';
 
 const task = taskById('secure-link');
-const { summary, noteKeys } = useTagSummary();
+const { summary, noteKeys, refresh } = useTagSummary();
 
 const STEPS: WizardStep[] = [
   { id: 'intro', title: 'What it is', description: 'A web address with a code at the end that changes at every tap.' },
@@ -73,7 +75,7 @@ const keysReady = computed(() => readiness.value.state === 'ready' || (readiness
 /** Base address of the current secure link, if the tag has one (to start from it). */
 function currentBase(): string {
   const url = summary.link.dynamic ? summary.link.url : null;
-  return url ? url.replace(/[?&]p=[0-9A-Fa-f]*&c=[0-9A-Fa-f]*$/, '') : '';
+  return url ? linkBase(url, true) : '';
 }
 const base = ref(currentBase());
 const baseTrim = computed(() => base.value.trim());
@@ -122,14 +124,6 @@ const addressError = computed(() => {
   return null;
 });
 const addressReady = computed(() => !baseProblem.value && !!template.value && !building.value && !tooLong.value && !buildError.value);
-
-/** Opens the advanced builder with this recipe filled in. */
-function customize() {
-  builderSeed.value = templateInput(baseProblem.value ? DEMO_BASE : baseTrim.value);
-  sunTab.value = 'builder';
-  setAdvancedOpen(true);
-  goTo('sun');
-}
 
 // ---------------------------------------------------------------- step 4: write
 
@@ -205,6 +199,8 @@ async function apply(): Promise<boolean> {
   } catch {
     /* the test read closes the session anyway */
   }
+  // Home and the other tasks show the new link from now on.
+  await refresh();
   return true;
 }
 
@@ -212,9 +208,18 @@ async function apply(): Promise<boolean> {
 
 const tested = ref(false);
 const testOk = ref(false);
-function onChecked(ok: boolean) {
+/** The last link read in the test, handed to "Check a link". */
+const testedUrl = ref<string | null>(null);
+function onChecked(ok: boolean, url: string | null) {
   tested.value = true;
   testOk.value = ok;
+  testedUrl.value = url;
+}
+
+/** Opens "Check a link" with the link the test just read. */
+function checkLink() {
+  if (testedUrl.value) checkThisLink(testedUrl.value);
+  else openTask('check-link');
 }
 
 // ---------------------------------------------------------------- wizard
@@ -339,7 +344,7 @@ function onBack() {
         <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_auto]">
           <div class="space-y-4">
             <div>
-              <label class="label" for="sl-base">Address of the page that checks the codes</label>
+              <label class="label" for="sl-base">Web address</label>
               <input
                 id="sl-base"
                 v-model="base"
@@ -353,6 +358,9 @@ function onBack() {
               />
               <p v-if="addressError" class="field-error">{{ addressError }}</p>
               <p v-else class="help">Type only the address, for example {{ DEMO_BASE }}. The app adds the codes for you.</p>
+              <p class="help">
+                This page of your website should check the codes. If it does not yet, the link still opens, but copies cannot be spotted.
+              </p>
             </div>
             <div class="space-y-2">
               <p class="font-medium">The app adds two codes at the end:</p>
@@ -433,12 +441,6 @@ function onBack() {
         <TestStep v-if="applied?.sdm && keys" :sdm="applied.sdm" :key-mode="keys.mode" :uid="keys.uid" @checked="onChecked" />
       </template>
 
-      <template #footer-start>
-        <button v-if="stepId === 'address'" type="button" class="btn btn-ghost btn-sm" title="Open the full secure link builder in Advanced" @click="customize">
-          <Settings2 :size="13" /> Customize
-        </button>
-      </template>
-
       <!-- 6 · Done -->
       <template #done>
         <div class="flex flex-col items-center gap-3 py-4 text-center">
@@ -454,9 +456,31 @@ function onBack() {
             <p v-else class="text-muted">The link can still be changed with your master key. To freeze it for good, use “Lock forever”.</p>
           </div>
         </div>
+        <div v-if="keys?.mode === 'own'" class="mx-auto max-w-xl rounded-xl border border-line px-4 py-3">
+          <p class="font-semibold">For your website</p>
+          <p class="mt-1 text-muted">
+            Copies can only be spotted if the page at this address checks the codes at every visit. Until it does, the link still opens
+            normally. Meanwhile you can check any link by hand with “Check a link”.
+          </p>
+          <Disclosure label="Show what your web developer needs">
+            <ul class="list-disc space-y-1.5 pl-5 text-muted">
+              <li>The address, and that each tap adds two codes at the end: <span class="mono text-fg">p</span> and <span class="mono text-fg">c</span>.</li>
+              <li>
+                Two of the tag’s keys, from <Explain term="vault">Your keys file</Explain>: Key 1 (it reads the serial number and
+                <Explain term="tap counter">tap count</Explain> hidden in <span class="mono text-fg">p</span>) and Key 2 (it checks
+                <span class="mono text-fg">c</span>).
+              </li>
+              <li class="text-fg">Never share the master key. Send the two keys only over a safe channel, never by plain email or chat.</li>
+              <li class="text-xs">
+                Technical details: NXP NTAG 424 DNA “SUN” message, AES. p = encrypted PICC data (key 1); c = truncated CMAC with the session key
+                from key 2, over the link text from just after “https://” to just before the c value.
+              </li>
+            </ul>
+          </Disclosure>
+        </div>
       </template>
       <template #done-actions>
-        <button type="button" class="btn" @click="openTask('check-link')"><SearchCheck :size="14" /> Check a link</button>
+        <button type="button" class="btn" @click="checkLink"><SearchCheck :size="14" /> Check a link</button>
       </template>
     </WizardShell>
   </TaskPage>

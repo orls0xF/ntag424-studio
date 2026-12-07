@@ -129,7 +129,7 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
 
     <!-- Unlock an existing file -->
     <form v-else-if="mode === 'unlock'" class="space-y-3" @submit.prevent>
-      <p>Your <Explain term="vault">keys file</Explain> is locked. Enter its password to unlock it.</p>
+      <p><Explain term="vault">Your keys file</Explain> is locked. Enter its password to unlock it.</p>
       <dl class="dl">
         <dt>File</dt>
         <dd class="mono break-all">{{ path }}</dd>
