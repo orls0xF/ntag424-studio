@@ -41,7 +41,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
     out.push({
       id: 'link-open',
       text: `${fileName(2)} · W: Anyone`,
-      fix: { label: 'Restrict', task: 'secure-link' },
+      fix: { label: `Restrict ${fileName(2)} W`, task: 'secure-link' },
       part: 'file:2',
     });
   }
@@ -60,7 +60,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
     out.push({
       id: 'factory-keys',
       text: 'Key 0 · factory',
-      fix: { label: 'Replace keys', task: 'protect-keys' },
+      fix: { label: 'Replace all keys', task: 'protect-keys' },
       part: 'key:0',
     });
   }

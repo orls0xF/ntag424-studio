@@ -4,9 +4,10 @@
 // originality checks only on request (buttons in the footer). "Raw" shows the
 // File 02 settings, the NDEF bytes and the GetVersion fields.
 import { computed, onMounted, ref, watch } from 'vue';
-import { BadgeCheck, KeyRound, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, Usb } from '@lucide/vue';
+import { BadgeCheck, KeyRound, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, TriangleAlert, Usb } from '@lucide/vue';
+import { accessColor, accessInk } from '../../chip/keys';
 import * as api from '../../lib/api';
-import { sdmRanges } from '../../lib/fileSettings';
+import { FREE, sdmRanges } from '../../lib/fileSettings';
 import { byteHex } from '../../lib/hex';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, connectReader, refreshReader } from '../../state/app';
@@ -35,7 +36,9 @@ onMounted(() => {
 // ---- rewrite protection
 const rewrite = computed(() => rewriteAccess(summary.fileSettings));
 const protection = computed(() => protectionAccess(summary.fileSettings));
-const keysBadge = computed(() => ({ unknown: '', checking: '', factory: 'vbadge-warn', custom: 'vbadge-ok' } as const)[summary.keys]);
+const keysBadge = computed(() => ({ unknown: '', checking: '', factory: '', custom: 'vbadge-ok' } as const)[summary.keys]);
+/** Badge colours of an access condition (key colour, Anyone green, Never red). */
+const condStyle = (c: number) => ({ '--bc': accessColor(c), '--bi': accessInk(c) });
 const keysText = computed(() => ({ unknown: 'unknown', checking: 'checking…', factory: 'factory', custom: 'own' } as const)[summary.keys]);
 const genuineBadge = computed(() => ({ unknown: '', yes: 'vbadge-ok', no: 'vbadge-danger' } as const)[summary.genuine]);
 const genuineText = computed(() => (summary.checkingGenuine ? 'checking…' : ({ unknown: 'not checked', yes: 'valid · NXP', no: 'invalid' } as const)[summary.genuine]));
@@ -109,8 +112,8 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
           <dl class="info-dl">
             <dt>W (NDEF)</dt>
             <dd>
-              <template v-if="rewrite.kind === 'anyone'"><span class="vbadge vbadge-warn">Anyone</span></template>
-              <template v-else-if="rewrite.kind === 'key'">{{ keyName(rewrite.keyNo) }}</template>
+              <span v-if="rewrite.kind === 'anyone'" class="vbadge" :style="condStyle(FREE)"><TriangleAlert :size="11" class="text-warn" /> Anyone</span>
+              <span v-else-if="rewrite.kind === 'key'" class="vbadge" :style="condStyle(rewrite.keyNo)">{{ keyName(rewrite.keyNo) }}</span>
               <template v-else-if="rewrite.kind === 'off' && rewrite.forever">Never · locked forever</template>
               <template v-else-if="rewrite.kind === 'off'">Never</template>
               <template v-else-if="summary.loading">…</template>
@@ -119,13 +122,13 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
             <template v-if="protection === 'anyone' || (typeof protection === 'number' && rewrite.kind !== 'off')">
               <dt>C (NDEF)</dt>
               <dd>
-                <span v-if="protection === 'anyone'" class="vbadge vbadge-warn">Anyone</span>
-                <template v-else-if="typeof protection === 'number'">{{ keyName(protection) }}</template>
+                <span v-if="protection === 'anyone'" class="vbadge" :style="condStyle(FREE)"><TriangleAlert :size="11" class="text-warn" /> Anyone</span>
+                <span v-else-if="typeof protection === 'number'" class="vbadge" :style="condStyle(protection)">{{ keyName(protection) }}</span>
               </dd>
             </template>
             <dt>Key 0</dt>
             <dd>
-              <span class="vbadge" :class="keysBadge">{{ keysText }}</span>
+              <span class="vbadge" :class="keysBadge"><TriangleAlert v-if="summary.keys === 'factory'" :size="11" class="text-warn" />{{ keysText }}</span>
               <span v-if="summary.keysNote" class="text-danger">{{ summary.keysNote }}</span>
             </dd>
             <dt><Explain term="originality">Originality</Explain></dt>

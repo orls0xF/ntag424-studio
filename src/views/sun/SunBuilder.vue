@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { Check, CircleX, LoaderCircle, Send, TriangleAlert, Wand } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { AccessCond, AccessRights, AppError, CommMode, SunOffsetName, SunTemplate, SunTemplateInput } from '../../lib/types';
-import { FREE, NEVER, accessLabel, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
+import { FREE, NEVER, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
 import { toAppError } from '../../lib/errors';
 import { app, call, cardReady, loadFileSettings, run } from '../../state/app';
 import { toastError } from '../../state/toasts';
@@ -36,12 +36,12 @@ const access = ref<AccessRights>({ read: FREE, write: 0, readWrite: 0, change: 0
 const commMode = ref<CommMode>('plain');
 
 const TOKENS = [
-  { t: '{PICC}', help: 'Encrypted PICCData (UID + counter), 32 hex. Needs a MetaRead key.' },
-  { t: '{UID}', help: 'Plain UID, 14 hex. MetaRead = Free.' },
-  { t: '{CTR}', help: 'Plain read counter, 6 hex. MetaRead = Free.' },
-  { t: '{MAC}', help: 'SDMMAC, 16 hex. Needs a FileRead key.' },
-  { t: '{MACSTART}', help: 'Zero-width marker: where the MAC input starts (default: right after the abbreviated URI prefix, e.g. "https://" or "https://www.").' },
-  { t: '{ENC:32}', help: 'Encrypted file data, n hex (multiple of 32). Needs {MAC}.' },
+  { t: '{PICC}', help: 'PICCData · 32 hex · MetaRead key' },
+  { t: '{UID}', help: 'UID · 14 hex · MetaRead Anyone' },
+  { t: '{CTR}', help: 'Read ctr · 6 hex · MetaRead Anyone' },
+  { t: '{MAC}', help: 'SDMMAC · 16 hex · FileRead key' },
+  { t: '{MACSTART}', help: 'MAC input start · 0 B' },
+  { t: '{ENC:32}', help: 'ENC file data · n×32 hex · needs {MAC}' },
 ];
 
 const input = ref<HTMLInputElement | null>(null);
@@ -183,12 +183,12 @@ const changeKey = computed<number | null>(() => {
 });
 const keyConflict = computed(() => writeKey.value !== null && changeKey.value !== null && writeKey.value !== changeKey.value);
 const applyBlocked = computed(() => {
-  if (!template.value || buildError.value) return 'Fix the template first.';
-  if (!cardReady.value) return 'No tag on the reader.';
-  if (!current.value) return 'Read the current settings of file 02 first.';
-  if (current.value.access.change === NEVER) return 'File 02 settings are locked forever.';
-  if (notWritable.value) return 'File 02 is not writable: Write and Read & Write are Never.';
-  if (template.value.fileLength > current.value.size) return 'The NDEF file does not fit in file 02.';
+  if (!template.value || buildError.value) return 'Template error';
+  if (!cardReady.value) return 'No tag';
+  if (!current.value) return 'File 02 settings not read';
+  if (current.value.access.change === NEVER) return 'Locked forever';
+  if (notWritable.value) return 'W, RW: Never';
+  if (template.value.fileLength > current.value.size) return 'Too big for File 02';
   return null;
 });
 
@@ -225,7 +225,7 @@ async function apply() {
   );
   if (!wrote) {
     steps.value.write = 'failed';
-    stepError.value = 'Writing the NDEF file failed. Nothing else was changed.';
+    stepError.value = 'WriteData failed · nothing changed';
     return;
   }
   steps.value = { write: 'done', settings: 'running' };
@@ -243,8 +243,8 @@ async function apply() {
     // Input, confirmation and vault errors are raised before anything is sent.
     const nothingSent = !!err && ['input', 'confirmation_required', 'vault'].includes(err.code);
     stepError.value = nothingSent
-      ? 'NDEF written, ChangeFileSettings not sent: old SDM settings still active.'
-      : 'NDEF written, ChangeFileSettings state unknown. Re-read file 02 settings before retrying.';
+      ? 'NDEF written · ChangeFileSettings not sent · old SDM active'
+      : 'NDEF written · ChangeFileSettings state unknown · re-read File 02';
     void loadFileSettings(2, true);
     return;
   }
@@ -272,19 +272,19 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
         </div>
         <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div>
-            <label class="label" for="sun-meta">MetaRead key ({PICC})</label>
+            <label class="label" for="sun-meta">MetaRead · p= {PICC}</label>
             <AccessSelect id="sun-meta" v-model="metaReadKey" :options="KEYS" />
           </div>
           <div>
-            <label class="label" for="sun-file">FileRead key ({MAC})</label>
+            <label class="label" for="sun-file">FileRead · c= {MAC}</label>
             <AccessSelect id="sun-file" v-model="fileReadKey" :options="KEYS" />
           </div>
           <div>
-            <label class="label" for="sun-ctr">CtrRet (GetFileCounters)</label>
+            <label class="label" for="sun-ctr">CtrRet · GetFileCounters</label>
             <AccessSelect id="sun-ctr" v-model="ctrRetKey" :options="[...KEYS, FREE, NEVER]" />
           </div>
           <div>
-            <label class="label" for="sun-limit">Read counter limit</label>
+            <label class="label" for="sun-limit">Read ctr limit</label>
             <div class="flex items-center gap-2">
               <input v-model="limitOn" type="checkbox" class="checkbox" aria-label="Enable counter limit" />
               <input id="sun-limit" v-model.number="limit" type="number" min="0" max="16777215" class="input mono" :class="{ invalid: !!limitError }" :disabled="!limitOn" />
@@ -302,19 +302,19 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
             </select>
           </div>
           <div>
-            <label class="label" for="sun-ar">Read</label>
+            <label class="label" for="sun-ar">R</label>
             <AccessSelect id="sun-ar" v-model="access.read" />
           </div>
           <div>
-            <label class="label" for="sun-aw">Write</label>
+            <label class="label" for="sun-aw">W</label>
             <AccessSelect id="sun-aw" v-model="access.write" />
           </div>
           <div>
-            <label class="label" for="sun-arw">Read & Write</label>
+            <label class="label" for="sun-arw">RW</label>
             <AccessSelect id="sun-arw" v-model="access.readWrite" />
           </div>
           <div>
-            <label class="label" for="sun-ac">Change</label>
+            <label class="label" for="sun-ac">C</label>
             <AccessSelect id="sun-ac" v-model="access.change" />
           </div>
         </div>
@@ -336,11 +336,10 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           <p class="rounded-lg border border-line bg-surface-2 p-3 font-mono text-[13px] break-all">
             <span v-for="(s, i) in urlSegments" :key="i" :class="s.tone ? `${TONE_CLASS[s.tone]} rounded-sm` : ''" :title="s.name ?? undefined">{{ s.text }}</span>
           </p>
-          <p v-if="macInput" class="text-xs text-muted">
-            MAC input ({{ macInput.length }} bytes):
-            <span v-if="macInput.length" class="mono text-fg">{{ macInputText }}</span>
-            <span v-else>empty, the MAC authenticates only UID and counter through the session key.</span>
-          </p>
+          <dl v-if="macInput" class="info-dl">
+            <dt>MAC input · {{ macInput.length }} B</dt>
+            <dd><span v-if="macInput.length" class="mono break-all">{{ macInputText }}</span><span v-else class="text-muted">empty</span></dd>
+          </dl>
           <ul v-if="template.warnings.length" class="space-y-1.5">
             <li v-for="w in template.warnings" :key="w" class="flex items-start gap-2 text-warn">
               <TriangleAlert :size="14" class="mt-0.5 shrink-0" /> <span>{{ w }}</span>
@@ -370,8 +369,8 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Resulting ChangeFileSettings for file 02</h2>
-          <span v-if="!current" class="text-xs text-subtle">Current settings not loaded: showing the new settings only.</span>
+          <h2 class="card-title">ChangeFileSettings · File 02</h2>
+          <span v-if="!current" class="text-xs text-subtle">current not read</span>
         </div>
         <div class="card-body space-y-4">
           <SettingsDiff :file-no="2" :before="before" :after="template.settings" />
@@ -387,12 +386,11 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
 
     <Modal :open="applyOpen" title="Apply SUN template to file 02" :tone="phraseNeeded ? 'danger' : 'default'" size="lg" :persistent="running" @close="applyOpen = false">
       <div v-if="template" class="space-y-4">
-        <p>2 commands, in order · step 2 only after step 1</p>
         <ol class="space-y-3">
           <li class="rounded-lg border border-line p-3">
             <div class="flex items-center gap-2 font-medium">
               <span class="flex size-6 items-center justify-center rounded-full bg-surface-3 text-xs">1</span>
-              WriteData · file 02, offset 0, {{ template.fileLength }} bytes
+              WriteData · File 02 · offset 0 · {{ template.fileLength }} B
               <span class="flex-1" />
               <LoaderCircle v-if="steps.write === 'running'" :size="15" class="spin text-accent" />
               <Check v-else-if="steps.write === 'done'" :size="15" class="text-ok" />
@@ -403,7 +401,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           <li class="rounded-lg border border-line p-3">
             <div class="flex items-center gap-2 font-medium">
               <span class="flex size-6 items-center justify-center rounded-full bg-surface-3 text-xs">2</span>
-              ChangeFileSettings · file 02
+              ChangeFileSettings · File 02
               <span class="flex-1" />
               <LoaderCircle v-if="steps.settings === 'running'" :size="15" class="spin text-accent" />
               <Check v-else-if="steps.settings === 'done'" :size="15" class="text-ok" />
@@ -415,30 +413,21 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
         <div class="space-y-2">
           <SessionGate v-if="writeKey !== null" :key-no="writeKey" what="Step 1 (WriteData)" />
           <SessionGate v-if="changeKey !== null" :key-no="changeKey" what="Step 2 (ChangeFileSettings)" />
-          <p v-if="keyConflict" class="banner banner-warn text-xs">
-            Write needs key {{ writeKey }}, Change needs key {{ changeKey }}: run the steps separately (Files view).
-          </p>
+          <p v-if="keyConflict" class="text-xs font-medium text-warn">W: Key {{ writeKey }} · C: Key {{ changeKey }} · run separately (Expert)</p>
         </div>
-        <p class="text-muted">The SDM read counter restarts from 0 when SDM is (re)enabled.</p>
+        <p class="text-muted">read ctr → 0</p>
         <div v-if="phraseNeeded" class="space-y-3">
-          <div class="banner banner-danger">
-            <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-danger" />
-            <div v-if="lockForever">
-              <p class="font-semibold text-danger">This cannot be undone.</p>
-              <p class="text-muted">Change becomes {{ accessLabel(NEVER) }}: file 02 settings frozen.</p>
-            </div>
-            <div v-else-if="freeChange">
-              <p class="font-semibold text-danger">Settings changeable by anyone</p>
-              <p class="text-muted">Change becomes {{ accessLabel(FREE) }}: anyone can disable SDM or lock file 02 forever.</p>
-            </div>
-          </div>
+          <p class="flex items-center gap-2 font-semibold text-danger">
+            <TriangleAlert :size="16" class="shrink-0" />
+            {{ lockForever ? 'Irreversible · C: Never' : freeChange ? 'C: Anyone' : '' }}
+          </p>
           <div>
-            <label class="label" for="sun-phrase">Type <span class="mono font-semibold text-danger">{{ phraseNeeded }}</span> to confirm</label>
+            <label class="label" for="sun-phrase">Type <span class="mono font-semibold text-danger">{{ phraseNeeded }}</span></label>
             <input id="sun-phrase" v-model="phrase" class="input mono" autocomplete="off" spellcheck="false" :disabled="running || finished" />
           </div>
         </div>
         <p v-if="stepError" class="banner banner-danger">{{ stepError }}</p>
-        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied · verify in the Verifier tab</p>
+        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Applied · Verifier</p>
       </div>
       <template #footer>
         <button class="btn" :disabled="running" @click="applyOpen = false">{{ finished ? 'Close' : 'Cancel' }}</button>

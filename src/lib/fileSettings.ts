@@ -16,7 +16,7 @@ export const ACCESS_CHOICES: AccessCond[] = [0, 1, 2, 3, 4, FREE, NEVER];
 
 /** Short label for an access condition: `Key 2`, `Free`, `Never`. */
 export function accessLabel(c: AccessCond): string {
-  if (c === FREE) return 'Free';
+  if (c === FREE) return 'Anyone';
   if (c === NEVER) return 'Never';
   if (c >= 0 && c <= 4) return `Key ${c}`;
   return `RFU ${c.toString(16).toUpperCase()}h`;

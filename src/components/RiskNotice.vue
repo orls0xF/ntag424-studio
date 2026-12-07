@@ -34,7 +34,7 @@ const heading = computed(() => props.title ?? (props.variant === 'irreversible' 
   <div class="flex flex-wrap items-start gap-x-2 gap-y-1 text-[13px]" :class="style.cls" role="note">
     <component :is="style.icon" :size="16" class="mt-0.5 shrink-0" />
     <p class="min-w-0 flex-1">
-      <span v-if="heading" class="font-semibold" :class="style.titleCls">{{ heading }}</span><template v-if="heading && $slots.default">. </template>
+      <span v-if="heading" class="font-semibold" :class="style.titleCls">{{ heading }}</span><template v-if="heading && $slots.default"> · </template>
       <span v-if="$slots.default" class="text-fg/90"><slot /></span>
     </p>
     <div v-if="$slots.actions" class="flex flex-wrap gap-2">

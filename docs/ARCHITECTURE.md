@@ -304,9 +304,10 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   re-reads only what depends on it.
 - **Inspector** (`inspectors/index.ts` registry): FileInspector, KeyInspector,
   IdentityInspector, CounterInspector, SettingsInspector; nothing selected shows
-  `ChipGuide.vue` (only the issues, one line each with its button, and the
-  colour key as coloured chips). Header: the real name ("File 02 · NDEF",
-  "Key 0" with a small "master" tag, "SDM read counter", "Configuration").
+  `ChipGuide.vue` (INFO: the issues, one plain line each, and the colour key
+  as coloured chips; ACTIONS: one fix button per issue). Header: the real name
+  only, no icon ("File 02 · NDEF", "Key 0" with a small "master" tag, "SDM
+  read counter", "Configuration").
   **Every panel has two zones** (`panel/PanelZones.vue`, classes `.zones`,
   `.zone-info`, `.zone-actions` in `styles.css`):
   - **INFO** at the top: plain labels, values and badges only (`.info-dl`,
@@ -317,7 +318,9 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     `ActionButton.vue` is a bordered, filled button with a hover state; when
     its key is not unlocked it is disabled and shows only a small padlock in
     that key's colour (seal for Never, grey padlock while the rules are not
-    read; the reason is in the tooltip). With `edit` it looks like an
+    read; the reason is in the tooltip). A padlock means "unavailable", so an
+    enabled button never shows one: if it uses a key it shows only a small dot
+    in that key's colour. With `edit` it looks like an
     editable value (input look, pencil). An inline editor (content, access
     rights, failed-auth counter, SDM test) opens in place of the buttons.
   - Files (`files/`): access rights as R / W / RW / C badges (`FileRules.vue`,
@@ -325,13 +328,14 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     (`FileContentView.vue`); actions: Unlock Key N (unlock dialog), Write URI,
     Raw bytes (`ContentEditor.vue`), Set up SDM, SDM off, Test SDM
     (`SecureLinkPanel.vue`), Check link, Access rights (`RulesEditor.vue` +
-    `AccessPicker.vue`, `LOCK FOREVER` / `FREE CHANGE`), Lock forever, Expert,
-    SDM layout.
+    `AccessPicker.vue`, `LOCK FOREVER` / `FREE CHANGE`), Lock forever (needs
+    the C key unlocked on every file), Expert, SDM layout.
   - Keys (`keysui/`): state (factory / own / unknown), last authentication and
     key version (`keyFacts.ts`), what it grants (`KeyOpensList.vue`, same data
     as the traces), its saved copy in Your keys (reveal / copy via
     `useReveal.ts`, masked again after 20 s); actions: unlock
-    (`UnlockKey.vue`), Replace Key N, Protect all, Reveal, Copy, Your keys, Version.
+    (`UnlockKey.vue`), Replace Key N, Replace all keys, Reveal, Copy, Version
+    (Your keys opens from the top bar or V).
   - Identity / SDM read counter / configuration: UID, originality signature
     and GetVersion fields; counter value and where it appears; Random ID, LRP,
     failed-auth counter (`chipConfig.ts`, with the `RANDOM UID FOREVER` /

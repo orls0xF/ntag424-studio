@@ -44,59 +44,51 @@ function setOffset(key: (typeof SDM_OFFSET_FIELDS)[number][0], v: string) {
         </select>
       </div>
       <div>
-        <label class="label" :for="`ar-${fileNo}`">Read</label>
+        <label class="label" :for="`ar-${fileNo}`">R</label>
         <AccessSelect :id="`ar-${fileNo}`" v-model="model.access.read" />
       </div>
       <div>
-        <label class="label" :for="`aw-${fileNo}`">Write</label>
+        <label class="label" :for="`aw-${fileNo}`">W</label>
         <AccessSelect :id="`aw-${fileNo}`" v-model="model.access.write" />
       </div>
       <div>
-        <label class="label" :for="`arw-${fileNo}`">Read & Write</label>
+        <label class="label" :for="`arw-${fileNo}`">RW</label>
         <AccessSelect :id="`arw-${fileNo}`" v-model="model.access.readWrite" />
       </div>
       <div>
-        <label class="label" :for="`ac-${fileNo}`">Change</label>
+        <label class="label" :for="`ac-${fileNo}`">C</label>
         <AccessSelect :id="`ac-${fileNo}`" v-model="model.access.change" />
       </div>
     </div>
-    <p v-if="model.access.change === NEVER" class="banner banner-danger py-2 text-xs">
-      Change = Never: irreversible. Requires LOCK FOREVER.
-    </p>
-    <p v-else-if="model.access.change === FREE" class="banner banner-danger py-2 text-xs">
-      Change = Free: anyone can change or lock these settings. Requires FREE CHANGE.
-    </p>
+    <p v-if="model.access.change === NEVER" class="text-xs font-medium text-danger">C: Never · irreversible</p>
+    <p v-else-if="model.access.change === FREE" class="text-xs font-medium text-danger">C: Anyone</p>
 
     <label v-if="fileNo === 2" class="flex cursor-pointer items-center gap-2">
       <input v-model="model.sdmEnabled" type="checkbox" class="checkbox" />
-      <span class="font-medium">Secure Dynamic Messaging (SDM)</span>
-      <span class="text-xs text-subtle">FileOption bit 6</span>
+      <span class="font-medium">SDM</span>
+      <span class="mono text-xs text-subtle">FileOption bit 6</span>
     </label>
-    <p v-else class="help mt-0">SDM: file 02 only.</p>
 
     <div v-if="fileNo === 2 && model.sdmEnabled && model.sdm" class="space-y-4 rounded-lg border border-line p-3">
       <div class="flex flex-wrap gap-x-5 gap-y-2">
         <label class="flex items-center gap-2"><input v-model="model.sdm.uidMirror" type="checkbox" class="checkbox" /> UID mirror</label>
-        <label class="flex items-center gap-2"><input v-model="model.sdm.readCtrMirror" type="checkbox" class="checkbox" /> Read counter mirror</label>
-        <label class="flex items-center gap-2"><input v-model="model.sdm.readCtrLimitEnabled" type="checkbox" class="checkbox" /> Counter limit</label>
-        <label class="flex items-center gap-2"><input v-model="model.sdm.encFileData" type="checkbox" class="checkbox" /> Encrypted file data</label>
-        <label class="flex items-center gap-2"><input v-model="model.sdm.asciiEncoding" type="checkbox" class="checkbox" /> ASCII encoding</label>
+        <label class="flex items-center gap-2"><input v-model="model.sdm.readCtrMirror" type="checkbox" class="checkbox" /> Read ctr mirror</label>
+        <label class="flex items-center gap-2"><input v-model="model.sdm.readCtrLimitEnabled" type="checkbox" class="checkbox" /> Read ctr limit</label>
+        <label class="flex items-center gap-2"><input v-model="model.sdm.encFileData" type="checkbox" class="checkbox" /> ENC file data</label>
+        <label class="flex items-center gap-2"><input v-model="model.sdm.asciiEncoding" type="checkbox" class="checkbox" /> ASCII</label>
       </div>
       <div class="grid grid-cols-3 gap-3">
         <div>
-          <label class="label" :for="`mr-${fileNo}`">MetaRead</label>
+          <label class="label" :for="`mr-${fileNo}`">MetaRead · p=</label>
           <AccessSelect :id="`mr-${fileNo}`" v-model="model.sdm.metaRead" :options="META_CHOICES" />
-          <p class="help">Key: encrypted PICCData · Free: plain UID/counter · Never: none</p>
         </div>
         <div>
-          <label class="label" :for="`fr-${fileNo}`">FileRead</label>
+          <label class="label" :for="`fr-${fileNo}`">FileRead · c=</label>
           <AccessSelect :id="`fr-${fileNo}`" v-model="model.sdm.fileRead" :options="FILEREAD_CHOICES" />
-          <p class="help">Key used for SDMMAC and ENC data</p>
         </div>
         <div>
-          <label class="label" :for="`cr-${fileNo}`">CtrRet</label>
+          <label class="label" :for="`cr-${fileNo}`">CtrRet · GetFileCounters</label>
           <AccessSelect :id="`cr-${fileNo}`" v-model="model.sdm.ctrRet" :options="[...KEYS_ONLY, FREE, NEVER]" />
-          <p class="help">Access to GetFileCounters</p>
         </div>
       </div>
       <div v-if="offsetFields.length" class="grid grid-cols-2 gap-3 xl:grid-cols-4">

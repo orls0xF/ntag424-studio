@@ -3,14 +3,15 @@
 //   INFO     type, size, comm mode, "Locked forever"; the four access rights
 //            (files/FileRules.vue); SDM of file 2 (p= / c= and the key that makes
 //            each, the read counter); the content (files/FileContentView.vue)
-//   ACTIONS  real buttons, each with a padlock in the colour of the key it needs
-//            and enabled only when that key (or free access) allows it:
+//   ACTIONS  real buttons, enabled only when the key they need (or free access)
+//            allows it; a disabled one shows a padlock in that key's colour:
 //              content locked: Unlock Key N (the unlock dialog, one try per press)
 //              file 2:  Write URI (wizard), Raw bytes (hex editor), Set up SDM (wizard),
 //                       SDM off, Test SDM (files/SecureLinkPanel.vue), Check link
 //              files 1 and 3: Content (editor, files/ContentEditor.vue)
 //              all: Access rights (files/RulesEditor.vue, exact phrases for the risky ones),
-//                   Lock forever (wizard for file 2, rules editor preset to Never otherwise),
+//                   Lock forever (needs the C key unlocked on every file; wizard for
+//                   file 2, rules editor preset to Never otherwise),
 //                   Expert (raw settings and bytes), SDM layout (file 2)
 //            An editor opens in place of the buttons. Writes run inside holdTag();
 //            the chip is read again afterwards on its own.
@@ -21,7 +22,7 @@
 // Props
 //   fileNo: 1 | 2 | 3
 import { computed, ref, watch } from 'vue';
-import { FlaskConical, KeyRound, Link, Lock, SearchCheck, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
+import { FlaskConical, KeyRound, Link, SearchCheck, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
 import * as api from '../../lib/api';
 import { CONFIRM } from '../../lib/api';
 import { FREE, settingsToInput } from '../../lib/fileSettings';
@@ -198,9 +199,8 @@ async function turnOff(phrase: string | null) {
         <ActionButton label="Access rights" edit :needs="change" :trace-id="`file:${fileNo}:action-rules`" @click="toggle('rules')" />
         <ActionButton
           label="Lock forever"
-          :icon="Lock"
+          :icon="SealIcon"
           :needs="change"
-          :asks-for-key="fileNo === 2"
           :disabled-reason="view.sealed ? 'Locked forever' : null"
           danger
           :trace-id="`file:${fileNo}:action-lock`"

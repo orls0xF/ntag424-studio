@@ -29,7 +29,7 @@ const changes = computed(() => rows.value.filter((r) => r.changed).length);
         </thead>
         <tbody>
           <tr v-if="!visible.length">
-            <td :colspan="before ? 3 : 2" class="text-center text-muted">No changes.</td>
+            <td :colspan="before ? 3 : 2" class="text-center text-muted">No changes</td>
           </tr>
           <tr v-for="r in visible" :key="r.label" :class="r.changed && before ? 'bg-warn-soft/50' : ''">
             <td class="font-medium whitespace-nowrap">{{ r.label }}</td>
@@ -48,12 +48,10 @@ const changes = computed(() => rows.value.filter((r) => r.changed).length);
     <div>
       <div class="mb-1.5 flex items-center justify-between">
         <span class="section-label">ChangeFileSettings command data</span>
-        <span v-if="before" class="text-xs" :class="changes ? 'text-warn' : 'text-subtle'">{{ changes }} field{{ changes === 1 ? '' : 's' }} changed</span>
+        <span v-if="before" class="text-xs" :class="changes ? 'text-warn' : 'text-subtle'">{{ changes }} changed</span>
       </div>
       <BytesDiff :before="encBefore" :after="enc.hex" />
-      <p class="help">
-        Sent as <span class="mono">90 5F 00 00 Lc {{ byteHex(fileNo) }} || E(data) || MAC 00</span> in Full mode (the data above is encrypted on the wire).
-      </p>
+      <p class="help">Wire: <span class="mono">90 5F 00 00 Lc {{ byteHex(fileNo) }} ‖ E(data) ‖ MAC 00</span> (Full)</p>
       <ul v-if="enc.errors.length" class="mt-2 space-y-1">
         <li v-for="e in enc.errors" :key="e" class="field-error mt-0">{{ e }}</li>
       </ul>

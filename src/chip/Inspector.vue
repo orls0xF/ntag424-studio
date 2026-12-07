@@ -29,8 +29,7 @@ const accentInk = computed(() => {
 <template>
   <aside data-inspector class="inspector flex min-h-0 flex-col border-l border-line bg-surface" aria-label="Inspector">
     <template v-if="chip.selected && entry">
-      <header class="flex shrink-0 items-start gap-3 border-b border-line px-5 py-3.5" :style="{ '--ac': accent }">
-        <span class="ic"><component :is="entry.icon" :size="17" /></span>
+      <header class="flex shrink-0 items-center gap-3 border-b border-line px-5 py-3.5" :style="{ '--ac': accent }">
         <div class="flex min-w-0 flex-1 items-center gap-2 self-center">
           <h2 class="truncate text-[15px] font-semibold tracking-tight">{{ entry.title(chip.selected) }}</h2>
           <span v-if="entry.tag(chip.selected)" class="vbadge" :style="{ '--bc': accent, '--bi': accentInk }">{{ entry.tag(chip.selected) }}</span>
@@ -47,17 +46,3 @@ const accentInk = computed(() => {
   </aside>
 </template>
 
-<style scoped>
-.ic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  color: var(--ac);
-  background: color-mix(in srgb, var(--ac) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ac) 30%, transparent);
-}
-</style>

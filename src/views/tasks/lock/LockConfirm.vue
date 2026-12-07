@@ -49,7 +49,6 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
         v-model="typed"
         class="input mono h-11 max-w-md text-lg tracking-widest"
         :class="{ invalid: typed.length > 0 && !ok }"
-        :placeholder="PHRASE"
         autocomplete="off"
         autocapitalize="characters"
         spellcheck="false"

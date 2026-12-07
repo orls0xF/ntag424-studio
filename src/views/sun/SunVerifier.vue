@@ -5,12 +5,13 @@ import { computed, onActivated, ref, watch } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, Radio, ShieldCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { KeyRef, SdmSettings, SunVerifyResult } from '../../lib/types';
-import { FREE, NEVER, accessLabel } from '../../lib/fileSettings';
+import { FREE, NEVER } from '../../lib/fileSettings';
 import { isDemo, loadMock } from '../../lib/bridge';
 import { app, cardReady, loadFileSettings, run } from '../../state/app';
 import { toast } from '../../state/toasts';
 import KeyRefPicker from '../../components/KeyRefPicker.vue';
 import CopyButton from '../../components/CopyButton.vue';
+import AccessChip from '../../components/AccessChip.vue';
 import { lastTemplate } from './shared';
 
 const url = ref('');
@@ -110,10 +111,10 @@ function acceptCounter() {
 }
 
 const VERDICT = {
-  valid: { label: 'Valid', text: 'MAC verified and the counter is fresh.', cls: 'border-ok/40 bg-ok-soft text-ok', icon: CircleCheck },
-  invalid: { label: 'Invalid', text: 'Does not authenticate with these keys and settings.', cls: 'border-danger/40 bg-danger-soft text-danger', icon: CircleX },
-  replay: { label: 'Replay', text: 'MAC valid, counter not newer than the last accepted.', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
-  incomplete: { label: 'Incomplete', text: 'Not enough data or keys to reach a verdict.', cls: 'border-line bg-surface-2 text-muted', icon: CircleHelp },
+  valid: { label: 'Valid', text: 'MAC ok · ctr fresh', cls: 'border-ok/40 bg-ok-soft text-ok', icon: CircleCheck },
+  invalid: { label: 'Invalid', text: 'MAC wrong for these keys / settings', cls: 'border-danger/40 bg-danger-soft text-danger', icon: CircleX },
+  replay: { label: 'Replay', text: 'MAC ok · ctr not newer', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
+  incomplete: { label: 'Incomplete', text: 'Missing data or keys', cls: 'border-line bg-surface-2 text-muted', icon: CircleHelp },
 } as const;
 </script>
 
@@ -143,8 +144,8 @@ const VERDICT = {
             </div>
           </div>
           <div v-if="sdm" class="flex flex-wrap gap-1.5 text-xs">
-            <span class="chip chip-neutral">MetaRead {{ accessLabel(sdm.metaRead) }}</span>
-            <span class="chip chip-neutral">FileRead {{ accessLabel(sdm.fileRead) }}</span>
+            <span class="inline-flex items-center gap-1">MetaRead <AccessChip :cond="sdm.metaRead" /></span>
+            <span class="inline-flex items-center gap-1">FileRead <AccessChip :cond="sdm.fileRead" /></span>
             <span v-if="sdm.piccDataOffset !== null" class="chip chip-info">PICCData @{{ sdm.piccDataOffset }}</span>
             <span v-if="sdm.uidOffset !== null" class="chip chip-info">UID @{{ sdm.uidOffset }}</span>
             <span v-if="sdm.readCtrOffset !== null && sdm.readCtrOffset !== 0xffffff" class="chip chip-violet">Ctr @{{ sdm.readCtrOffset }}</span>
@@ -152,10 +153,10 @@ const VERDICT = {
             <span v-if="sdm.macOffset !== null" class="chip chip-ok">MAC @{{ sdm.macOffset }}</span>
           </div>
           <p v-else-if="source === 'tag'" class="help mt-0">
-            {{ app.fileSettings[2] ? 'SDM is disabled on file 02.' : 'File 02 settings not loaded.' }}
-            <button v-if="!app.fileSettings[2] && cardReady" type="button" class="text-accent hover:underline" @click="loadTagSettings">Load them</button>
+            {{ app.fileSettings[2] ? 'SDM off' : 'File 02 settings not read' }}
+            <button v-if="!app.fileSettings[2] && cardReady" type="button" class="btn btn-sm ml-2" @click="loadTagSettings">Read</button>
           </p>
-          <p v-else class="help mt-0">No template with dynamic tokens</p>
+          <p v-else class="help mt-0">No SDM tokens</p>
         </div>
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <KeyRefPicker
@@ -164,20 +165,20 @@ const VERDICT = {
             v-model="metaKey"
             v-model:valid="metaValid"
             :key-no="metaKeyNo"
-            :label="`MetaRead key (key ${metaKeyNo})`"
+            :label="`MetaRead · Key ${metaKeyNo}`"
             id-prefix="sv-meta"
           />
-          <p v-else-if="sdm" class="help mt-0">{{ sdm.metaRead === FREE ? 'UID and counter are mirrored in plain text.' : 'No PICC data is mirrored.' }}</p>
+          <p v-else-if="sdm" class="help mt-0">{{ sdm.metaRead === FREE ? 'MetaRead Anyone · plain UID / ctr' : 'MetaRead Never · no PICCData' }}</p>
           <KeyRefPicker
             v-if="fileKeyNo !== null"
             :key="`f${fileKeyNo}`"
             v-model="fileKey"
             v-model:valid="fileValid"
             :key-no="fileKeyNo"
-            :label="`FileRead key (key ${fileKeyNo})`"
+            :label="`FileRead · Key ${fileKeyNo}`"
             id-prefix="sv-file"
           />
-          <p v-else-if="sdm && sdm.fileRead === NEVER" class="help mt-0">No SDMMAC configured: links cannot be authenticated.</p>
+          <p v-else-if="sdm && sdm.fileRead === NEVER" class="help mt-0">FileRead Never · no SDMMAC</p>
         </div>
         <div class="flex items-end gap-3">
           <div class="w-48">
@@ -210,7 +211,7 @@ const VERDICT = {
             <div>
               <p class="text-lg font-semibold">{{ VERDICT[result.verdict].label }}</p>
               <p class="text-xs opacity-90">
-                {{ result.verdict === 'valid' && result.counterFresh === null ? 'MAC verified. Replay not checked (no last counter).' : VERDICT[result.verdict].text }}
+                {{ result.verdict === 'valid' && result.counterFresh === null ? 'MAC ok · replay not checked' : VERDICT[result.verdict].text }}
               </p>
             </div>
           </div>

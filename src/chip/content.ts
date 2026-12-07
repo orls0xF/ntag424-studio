@@ -73,10 +73,10 @@ function hexRows(bytes: Uint8Array, used: number): string {
   return spacedHex(bytesToHex(bytes.slice(0, n)));
 }
 
-function fileName(id: number): string {
-  if (id === 0xe104) return 'File 2';
-  if (id === 0xe105) return 'File 3';
-  return `File ${id.toString(16).toUpperCase()}`;
+function fileName(id: number, kind: string): string {
+  if (id === 0xe104) return 'File 02 · NDEF';
+  if (id === 0xe105) return 'File 03 · Data';
+  return `File ${id.toString(16).toUpperCase()} · ${kind}`;
 }
 
 /** Card info (Capability Container, file 1). */
@@ -94,19 +94,18 @@ function describeCc(bytes: Uint8Array): ContentView {
       const max = (bytes[p + 4] << 8) | bytes[p + 5];
       const read = bytes[p + 6];
       if (t === 0x04) {
-        linkFile = fileName(id);
-        facts.push({ label: 'NDEF file', value: `${linkFile} (${max} bytes)` });
-        facts.push({ label: 'NDEF read', value: read === 0x00 ? 'allowed' : 'denied' });
-        // Whether phones may write is decided by the file's own rules (the badges), not by the card info.
+        linkFile = fileName(id, 'NDEF');
+        facts.push({ label: linkFile, value: `${max} B · R ${read === 0x00 ? 'Anyone' : 'denied'}` });
+        // Who may write is decided by the file's own rules (the badges), not by the CC.
       } else {
-        facts.push({ label: 'Proprietary', value: `${fileName(id)} (${max} bytes)` });
+        facts.push({ label: fileName(id, 'Data'), value: `${max} B` });
       }
     }
     p += 2 + l;
   }
   return {
     kind: 'cc',
-    text: linkFile ? `NDEF in ${linkFile}` : 'Non-standard layout',
+    text: linkFile ?? 'Non-standard layout',
     facts,
     parts: null,
     template: false,

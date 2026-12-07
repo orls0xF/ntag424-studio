@@ -126,13 +126,13 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
         <dd><span class="vbadge" :class="rid.tone">{{ rid.text }}</span></dd>
         <dt><Explain term="LRP">LRP</Explain></dt>
         <dd><span class="vbadge" :class="lrp.tone">{{ lrp.text }}</span></dd>
-        <dt>Failed-auth ctr</dt>
+        <dt>Failed-auth counter</dt>
         <dd>
           <span class="vbadge" :class="ctr.tone" title="Limit / decrement per success">{{ ctr.text }}</span>
           <span v-if="!configFacts.failedCtr && present" class="text-[11.5px] text-subtle">factory {{ FAILED_CTR_FACTORY.limit }} / −{{ FAILED_CTR_FACTORY.decrement }}</span>
         </dd>
       </dl>
-      <p v-if="configFacts.lrp.state === 'on'" class="mt-3 text-[12px] text-warn">LRP: this app cannot authenticate</p>
+      <p v-if="configFacts.lrp.state === 'on'" class="mt-3 text-[12px] text-warn">LRP · no auth in this app</p>
     </template>
 
     <template #actions>
@@ -152,7 +152,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           </div>
         </div>
         <p v-if="ctrInvalid" class="field-error">{{ ctrInvalid }}</p>
-        <p v-else-if="ctrRisky" class="text-[12px] text-danger">Key 0 can be blocked for good.</p>
+        <p v-else-if="ctrRisky" class="text-[12px] text-danger">Key 0 may lock out forever</p>
         <div class="flex items-center gap-2">
           <button type="button" class="btn btn-ghost btn-sm" @click="factoryValues">Factory</button>
           <div class="flex-1" />
@@ -189,7 +189,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     confirm-label="Turn on"
     :phrase="CONFIRM.randomId"
     irreversible
-    warning="Irreversible. UID and originality check then need a key."
+    warning="Irreversible · UID and originality check need a key"
     :busy="ridBusy"
     @close="ridOpen = false"
     @confirm="confirmRandomId"
@@ -203,7 +203,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     confirm-label="Turn on"
     :phrase="CONFIRM.lrp"
     irreversible
-    warning="Irreversible. This app cannot authenticate with LRP."
+    warning="Irreversible · no LRP auth in this app"
     :busy="lrpBusy"
     @close="lrpOpen = false"
     @confirm="confirmLrp"
@@ -222,7 +222,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
   >
     <p v-if="ctrEnabled">Limit <span class="font-semibold">{{ ctrLimit }}</span> · decrement <span class="font-semibold">{{ ctrDecr }}</span></p>
     <p v-else>Off</p>
-    <p v-if="ctrRisky" class="mt-3 font-medium text-danger">Key 0 can be blocked for good.</p>
+    <p v-if="ctrRisky" class="mt-3 font-medium text-danger">Key 0 may lock out forever</p>
     <p v-if="ctrError" class="mt-3 text-danger">{{ ctrError }}</p>
   </ConfirmDialog>
 </template>

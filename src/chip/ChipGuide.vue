@@ -1,34 +1,48 @@
 <script setup lang="ts">
-// What the inspector shows when nothing is selected: the issues anyone could
-// abuse (one line each, with the button that fixes it) and the colour key (one
-// coloured chip per key, Anyone, Never). No tag: only the colour key.
+// What the inspector shows when nothing is selected, in two zones.
+//   INFO     the issues anyone could abuse (one plain line each) and the colour
+//            key (one coloured chip per key, Anyone, Never). No tag: only the colour key.
+//   ACTIONS  one button per issue: the guided task that fixes it, or the part to open.
 import { computed } from 'vue';
 import { CircleCheck, TriangleAlert } from '@lucide/vue';
 import { openTask } from '../state/app';
-import { activeKey, present, select, summary, KEY_NUMBERS } from './chipState';
+import { activeKey, partFile, present, select, summary, KEY_NUMBERS } from './chipState';
 import { keyColor, keyInk, keyShort } from './keys';
 import { keysUnchecked, safetyIssues } from './safety';
+import { fileName } from './panel/names';
+import ActionButton from './ActionButton.vue';
+import PanelZones from './panel/PanelZones.vue';
 import SealIcon from './SealIcon.vue';
 
 const rulesKnown = computed(() => !!summary.files[2].settings);
+
+/** One button per issue, in the same order as the lines. */
+const fixes = computed(() => {
+  if (!present.value || !rulesKnown.value) return [];
+  const out: { id: string; label: string; run: () => void }[] = safetyIssues.value.map((i) => {
+    const fix = i.fix;
+    if (fix) return { id: i.id, label: fix.label, run: () => openTask(fix.task) };
+    const n = partFile(i.part);
+    return { id: i.id, label: `Open ${n ? fileName(n) : i.part}`, run: () => select(i.part) };
+  });
+  if (keysUnchecked.value) out.push({ id: 'check-key-0', label: 'Check Key 0', run: () => select('key:0') });
+  return out;
+});
 </script>
 
 <template>
-  <div class="zones">
-    <div class="zone-info">
+  <PanelZones>
+    <template #info>
       <template v-if="present && rulesKnown">
         <p class="info-title">Issues</p>
         <ul class="issues" aria-label="Issues">
           <li v-for="i in safetyIssues" :key="i.id" class="issue">
             <TriangleAlert :size="14" class="shrink-0 text-warn" />
             <span class="min-w-0 flex-1 truncate" :title="i.text">{{ i.text }}</span>
-            <button v-if="i.fix" type="button" class="btn btn-sm shrink-0" @click="openTask(i.fix.task)">{{ i.fix.label }}</button>
-            <button v-else type="button" class="btn btn-sm shrink-0" @click="select(i.part)">Open</button>
           </li>
           <li v-if="keysUnchecked" class="issue">
             <TriangleAlert :size="14" class="shrink-0 text-subtle" />
             <span class="min-w-0 flex-1 truncate">Key 0 · unknown</span>
-            <button type="button" class="btn btn-sm shrink-0" @click="select('key:0')">Check</button>
           </li>
           <li v-if="!safetyIssues.length && !keysUnchecked" class="issue text-ok">
             <CircleCheck :size="14" class="shrink-0" /> <span>None</span>
@@ -44,8 +58,14 @@ const rulesKnown = computed(() => !!summary.files[2].settings);
         <li class="kchip" style="--cc: var(--access-free); color: var(--access-free-ink)">Anyone</li>
         <li class="kchip" style="--cc: var(--access-never); color: var(--access-never-ink)"><SealIcon :size="12" /> Never</li>
       </ul>
-    </div>
-  </div>
+    </template>
+
+    <template v-if="fixes.length" #actions>
+      <div class="act-grid">
+        <ActionButton v-for="f in fixes" :key="f.id" class="wide" :label="f.label" @click="f.run()" />
+      </div>
+    </template>
+  </PanelZones>
 </template>
 
 <style scoped>

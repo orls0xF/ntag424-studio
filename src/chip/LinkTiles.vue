@@ -87,7 +87,7 @@ function chunks(v: string): string[] {
           <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>
         </span>
       </template>
-      <span v-if="template" class="leg text-subtle">Placeholders while a key is unlocked</span>
+      <span v-if="template" class="leg text-subtle">template</span>
     </p>
   </div>
 </template>

@@ -69,7 +69,6 @@ const INSET = computed(() => (compact.value ? 32 : 44));
           </div>
         </div>
       </div>
-      <p class="die-mark cx-etched">NTAG 424 DNA</p>
     </div>
 
     <BoardTraces :board="board" :width="size.w" :height="size.h" />
@@ -164,14 +163,6 @@ const INSET = computed(() => (compact.value ? 32 : 44));
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-}
-.die-mark {
-  position: absolute;
-  right: 26px;
-  bottom: 12px;
-  font: 700 9.5px/1 var(--font-mono);
-  letter-spacing: 0.3em;
-  opacity: 0.6;
 }
 .reading {
   position: absolute;

@@ -4,8 +4,8 @@
 // anyone may do it). When it is not available it is a disabled button with a
 // small padlock in the colour of the key it needs (a red seal for Never, a grey
 // padlock while the rules are not read); the reason is only in its tooltip.
-// An enabled action that uses a key shows a small open padlock in that key's
-// colour. `edit` draws it as an editable value instead (input look: border,
+// A padlock means "unavailable", so it is never drawn on an enabled button: an
+// enabled action that uses a key shows only a small dot in that key's colour. `edit` draws it as an editable value instead (input look: border,
 // recessed fill, pencil at the right). An action that opens a guided dialog
 // which asks for the key itself stays enabled. It takes part in the key traces.
 //
@@ -27,7 +27,7 @@
 // Events
 //   click   the action was pressed (only when enabled)
 import { computed, type Component } from 'vue';
-import { LoaderCircle, Lock, LockOpen, Pencil } from '@lucide/vue';
+import { LoaderCircle, Lock, Pencil } from '@lucide/vue';
 import type { AccessCond } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
 import { allowFor, present } from './chipState';
@@ -68,13 +68,16 @@ const blocked = computed<string | null>(() => {
   return null;
 });
 const enabled = computed(() => !blocked.value && !props.busy);
-/** Which mark sits at the right: a key padlock (closed / open), the Never seal, or nothing. */
-const mark = computed<'seal' | 'lock' | 'open' | 'unknown' | null>(() => {
+/** Which mark sits at the right: disabled, a padlock in the key's colour (or the Never seal); enabled, a key-coloured dot; or nothing. */
+const mark = computed<'seal' | 'lock' | 'dot' | 'unknown' | null>(() => {
   if (!props.needsTag) return null;
-  if (unknown.value) return 'unknown';
-  if (free.value || cond.value === FREE) return null;
-  if (cond.value === NEVER) return 'seal';
-  return allow.value === 'unlocked' ? 'open' : 'lock';
+  if (!enabled.value) {
+    if (unknown.value) return 'unknown';
+    if (free.value || cond.value === FREE) return null;
+    return cond.value === NEVER ? 'seal' : 'lock';
+  }
+  if (unknown.value || free.value || cond.value === FREE || cond.value === NEVER) return null;
+  return 'dot';
 });
 const tip = computed(() => {
   if (blocked.value) return blocked.value;
@@ -102,7 +105,7 @@ const tip = computed(() => {
     <span class="lbl">{{ label }}</span>
     <span v-if="mark" class="mk" :class="mark" aria-hidden="true">
       <SealIcon v-if="mark === 'seal'" :size="12" />
-      <LockOpen v-else-if="mark === 'open'" :size="12" :stroke-width="2.6" />
+      <span v-else-if="mark === 'dot'" class="dot" />
       <Lock v-else :size="12" :stroke-width="2.6" />
     </span>
     <Pencil v-if="edit && enabled" :size="13" class="pen" aria-hidden="true" />
@@ -199,5 +202,11 @@ const tip = computed(() => {
 }
 .mk.unknown {
   color: var(--c-subtle);
+}
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hit-color);
 }
 </style>

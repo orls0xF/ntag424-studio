@@ -16,21 +16,21 @@ const rows = computed(() => [
   {
     id: 'rid',
     label: 'Random ID',
-    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'Pending' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
+    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'pending' : configFacts.value.randomId.state === 'on' ? 'on' : 'off',
     tone: configFacts.value.randomId.state === 'on' ? 'warn' : '',
     term: TERMS.randomId as { title: string; text: string } | null,
   },
   {
     id: 'lrp',
     label: 'LRP',
-    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'On' : configFacts.value.lrp.state === 'off' ? 'Off' : '–',
+    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'on' : configFacts.value.lrp.state === 'off' ? 'off' : 'unknown',
     tone: configFacts.value.lrp.state === 'on' ? 'warn' : '',
     term: TERMS.lrp,
   },
   {
     id: 'ctr',
-    label: 'Failed-auth limit',
-    value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? String(configFacts.value.failedCtr.limit) : 'Off') : '–',
+    label: 'Failed-auth counter',
+    value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? String(configFacts.value.failedCtr.limit) : 'off') : 'unknown',
     tone: '',
     term: null,
   },
@@ -42,7 +42,7 @@ const rows = computed(() => [
     <dl class="space-y-1.5 text-[12.5px]">
       <div v-for="r in rows" :key="r.id" class="flex items-center justify-between gap-2">
         <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain v-if="r.term" :title="r.term.title" :text="r.term.text">{{ r.label }}</Explain><template v-else>{{ r.label }}</template></dt>
-        <dd class="shrink-0 font-semibold whitespace-nowrap" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'Off' ? 'text-fg' : 'text-subtle'" :title="r.value === '–' ? 'Not known' : undefined">{{ r.value }}</dd>
+        <dd class="shrink-0 font-semibold whitespace-nowrap" :class="r.tone === 'warn' ? 'text-warn' : r.value === 'off' ? 'text-fg' : 'text-subtle'" :title="r.value === '–' ? 'Not known' : undefined">{{ r.value }}</dd>
       </div>
     </dl>
     <div class="pad-row">

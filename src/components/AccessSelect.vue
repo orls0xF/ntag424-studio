@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Select for an access condition (keys 0..4, Free, Never), optionally restricted.
+// Select for an access condition (Key 0..4, Anyone, Never; nibble after the name), optionally restricted.
 import { computed } from 'vue';
 import type { AccessCond } from '../lib/types';
 import { ACCESS_CHOICES, accessLabel, accessNibble } from '../lib/fileSettings';
@@ -15,6 +15,6 @@ const opts = computed(() => props.options);
 
 <template>
   <select :id="id" v-model.number="model" class="select" :disabled="disabled">
-    <option v-for="o in opts" :key="o" :value="o">{{ accessLabel(o) }} ({{ accessNibble(o) }})</option>
+    <option v-for="o in opts" :key="o" :value="o">{{ accessLabel(o) }} · {{ accessNibble(o) }}</option>
   </select>
 </template>

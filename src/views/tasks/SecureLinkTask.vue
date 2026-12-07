@@ -327,7 +327,7 @@ function onBack() {
           </dl>
           <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
           <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible">{{ introBlock }}</RiskNotice>
-          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces the current SDM">read counter resets to 0</RiskNotice>
+          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces current SDM">read ctr → 0</RiskNotice>
         </div>
       </template>
 

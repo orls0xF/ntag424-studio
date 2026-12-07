@@ -84,7 +84,7 @@ async function write() {
       <div class="space-y-3">
         <div v-if="current" class="space-y-2 rounded-lg border border-line p-3">
           <p class="section-label">On the tag · NLEN {{ current.nlen }}</p>
-          <p v-if="!current.records.length" class="text-muted">Empty message.</p>
+          <p v-if="!current.records.length" class="text-muted">Empty</p>
           <div v-for="(r, i) in current.records" :key="i" class="flex items-start gap-2">
             <span class="chip chip-neutral">{{ r.uri ? 'URI' : r.text !== null ? 'Text' : `TNF ${r.tnf}` }}</span>
             <span class="min-w-0 flex-1 font-mono text-[12px] break-all">{{ r.uri ?? r.text ?? r.payloadHex }}</span>
@@ -105,16 +105,13 @@ async function write() {
           </button>
         </div>
         <button class="btn btn-sm" @click="rows.push({ kind: 'uri', value: '', lang: 'en' })"><Plus :size="13" /> Add record</button>
-        <p class="help">SDM URI: use SDM layout (sets the offsets).</p>
       </div>
       <div class="space-y-3">
         <p class="section-label">T4T file preview · {{ preview.hex.length / 2 }} / {{ size }} bytes</p>
         <p v-if="preview.error" class="field-error mt-0">{{ preview.error }}</p>
         <HexViewer v-else :hex="preview.hex" max-height="12rem" />
-        <p v-if="tooBig" class="banner banner-danger py-2 text-xs">The message does not fit in file 02.</p>
-        <p v-if="sdmOverlap" class="banner banner-warn py-2 text-xs">
-          SDM mirror offsets fall inside the new message: the tag overwrites those bytes on every read.
-        </p>
+        <p v-if="tooBig" class="text-xs font-medium text-danger">Too big for File 02</p>
+        <p v-if="sdmOverlap" class="text-xs font-medium text-warn">Overlaps the SDM offsets</p>
         <div class="flex justify-end">
           <button class="btn btn-primary" :disabled="!!preview.error || tooBig" @click="confirm = true">Write NDEF…</button>
         </div>
@@ -122,7 +119,7 @@ async function write() {
     </div>
 
     <ConfirmDialog :open="confirm" title="Write NDEF message" confirm-label="Write" :busy="writing" @close="confirm = false" @confirm="write">
-      <p>File 02 rewritten in 3 steps: NLEN = 0, message, NLEN = {{ preview.hex.length / 2 - 2 }}.</p>
+      <p class="mono text-[12px]">NLEN 0 → message → NLEN {{ preview.hex.length / 2 - 2 }}</p>
       <ul class="mt-3 space-y-1">
         <li v-for="(r, i) in records" :key="i" class="font-mono text-[12px] break-all">
           {{ r.kind === 'uri' ? 'URI' : 'Text' }} · {{ r.kind === 'uri' ? r.uri : r.kind === 'text' ? r.text : '' }}

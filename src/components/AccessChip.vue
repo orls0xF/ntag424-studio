@@ -1,16 +1,17 @@
 <script setup lang="ts">
-// Chip for an access condition: key N (accent), free E (green), never F (red).
-import { computed } from 'vue';
+// Badge for an access condition, in the chip screen's colours: Key N in its key
+// colour, Anyone green, Never red; the nibble as a small mono suffix. A value,
+// never a control.
 import type { AccessCond } from '../lib/types';
-import { FREE, NEVER, accessLabel, accessNibble } from '../lib/fileSettings';
+import { accessLabel, accessNibble } from '../lib/fileSettings';
+import { accessColor, accessInk } from '../chip/keys';
 
-const props = defineProps<{ cond: AccessCond; changed?: boolean }>();
-const tone = computed(() => (props.cond === FREE ? 'chip-ok' : props.cond === NEVER ? 'chip-danger' : 'chip-accent'));
+defineProps<{ cond: AccessCond; changed?: boolean }>();
 </script>
 
 <template>
-  <span class="chip" :class="[tone, changed ? 'ring-2 ring-warn/60' : '']" :title="`Access condition ${accessNibble(cond)}h`">
+  <span class="vbadge" :class="{ 'ring-2 ring-warn/60': changed }" :style="{ '--bc': accessColor(cond), '--bi': accessInk(cond) }">
     {{ accessLabel(cond) }}
-    <span class="mono opacity-60">{{ accessNibble(cond) }}</span>
+    <span class="mono text-[10px] opacity-60">{{ accessNibble(cond) }}</span>
   </span>
 </template>

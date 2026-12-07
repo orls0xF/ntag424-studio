@@ -21,7 +21,7 @@ import { Binary, Lock, LockOpen, Type } from '@lucide/vue';
 import { app } from '../state/app';
 import Explain from '../components/Explain.vue';
 import { chip, fileViews, select, summary, type FileNo } from './chipState';
-import { RIGHTS, RIGHT_LABELS, accessColor, effectiveCond, keyColor, keyInk, keyShort, keysOf, opensAttr, type Right } from './keys';
+import { RIGHTS, RIGHT_LABELS, accessColor, effectiveCond, keyInk, keyShort, keysOf, opensAttr, type Right } from './keys';
 import { FILE_TECH, TERMS } from './terms';
 import PermissionBadge from './PermissionBadge.vue';
 import LinkTiles from './LinkTiles.vue';
@@ -61,12 +61,6 @@ const sdmPads = computed(() => {
   if (s.fileRead <= 4) out.push({ id: `file:${props.fileNo}:mac`, label: nameOf('mac', 'MAC'), cond: s.fileRead, title: 'SDM MAC (CMAC)' });
   return out;
 });
-/** CC facts in short form: "NDEF File 02 · 256 B". */
-function shortFact(f: { label: string; value: string }): { label: string; value: string } {
-  const label = f.label === 'NDEF file' ? 'NDEF' : f.label;
-  const value = f.value.replace(/File (\d)\b/, 'File 0$1').replace(/\s*\((\d+) bytes\)/, ' · $1 B');
-  return { label, value };
-}
 
 function setMode(m: 'text' | 'hex') {
   chip.view[props.fileNo] = m;
@@ -117,7 +111,6 @@ function setMode(m: 'text' | 'hex') {
               <span class="text-[12.5px] font-semibold">
                 <template v-for="(k, i) in readKeys" :key="k"><span v-if="i" class="text-subtle"> / </span><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
               </span>
-              <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
             </div>
           </div>
 
@@ -132,7 +125,7 @@ function setMode(m: 'text' | 'hex') {
               <p v-if="mode === 'hex'" class="hex-view">{{ view.content.hex }}</p>
               <LinkTiles v-else-if="view.content.kind === 'link' && view.content.parts" :parts="view.content.parts" :template="view.content.template" :compact="compact" :legend="false" />
               <p v-else-if="view.content.kind === 'cc' && view.content.facts.length" class="facts" :class="{ 'one-line': compact }">
-                <span v-for="f in view.content.facts.map(shortFact)" :key="f.label" class="fact"><span class="text-muted">{{ f.label }}</span> {{ f.value }}</span>
+                <span v-for="f in view.content.facts" :key="f.label" class="fact"><span class="text-muted">{{ f.label }} ·</span> {{ f.value }}</span>
               </p>
               <p v-else class="text-view" :class="{ muted: view.content.kind === 'empty' || view.content.kind === 'data' }">{{ view.content.text }}</p>
             </slot>
@@ -155,7 +148,7 @@ function setMode(m: 'text' | 'hex') {
         </div>
         <span class="shrink-0 font-mono text-[11px] tabular-nums text-subtle">
           <template v-if="view.used !== null">{{ view.used }}/{{ view.size }} B</template>
-          <template v-else-if="view.size">?/{{ view.size }} B</template>
+          <template v-else-if="view.size">–/{{ view.size }} B</template>
           <template v-else>&nbsp;</template>
         </span>
         <template v-if="view.contentState === 'open' && view.content">
@@ -400,17 +393,6 @@ function setMode(m: 'text' | 'hex') {
   color: var(--lc);
   background: color-mix(in srgb, var(--lc) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--lc) 45%, transparent);
-}
-
-.key-dots {
-  display: flex;
-  gap: 3px;
-}
-.key-dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
-  box-shadow: 0 0 0 1.5px var(--drawer-bg);
 }
 
 /* Unlock: the padlock opens and lifts, then the plate fades out (opacity only) */

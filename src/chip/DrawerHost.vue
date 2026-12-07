@@ -5,7 +5,7 @@
 // start below the top bar, so its toggles (and "Unlocked with") stay in view.
 // Escape closes them (handled by App.vue).
 import { computed, provide } from 'vue';
-import { ScrollText, SquareTerminal, Vault, X } from '@lucide/vue';
+import { ScrollText, SquareTerminal, X } from '@lucide/vue';
 import { app, closeDrawer, openDrawer } from '../state/app';
 import ApduLogPanel from '../components/ApduLogPanel.vue';
 import VaultView from '../views/VaultView.vue';
@@ -33,10 +33,6 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
       >
         <header class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
           <template v-if="isLog">
-            <span class="ic" :class="app.drawer === 'console' ? 'warn' : 'accent'">
-              <SquareTerminal v-if="app.drawer === 'console'" :size="17" />
-              <ScrollText v-else :size="17" />
-            </span>
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold tracking-tight">{{ app.drawer === 'log' ? 'Command log' : 'Raw console' }}</h2>
             </div>
@@ -47,7 +43,6 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
             </div>
           </template>
           <template v-else>
-            <span class="ic neutral"><Vault :size="17" /></span>
             <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Your keys</h2>
             <div class="flex-1" />
           </template>
@@ -64,27 +59,6 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
 </template>
 
 <style scoped>
-.ic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  color: var(--ac);
-  background: color-mix(in srgb, var(--ac) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ac) 30%, transparent);
-}
-.ic.accent {
-  --ac: var(--c-accent);
-}
-.ic.warn {
-  --ac: var(--c-warn);
-}
-.ic.neutral {
-  --ac: var(--c-muted);
-}
 .scrim {
   background: rgb(15 20 30 / 0.12);
 }

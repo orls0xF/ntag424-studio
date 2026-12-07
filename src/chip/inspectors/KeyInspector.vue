@@ -5,15 +5,15 @@
 //            same data as the traces), and its saved copy in Your keys (status,
 //            version, date, masked value; revealed for 20 s on request)
 //   ACTIONS  unlock (../UnlockKey.vue: one try per press, one key at a time) or
-//            lock again; Replace Key N (change-key wizard, save-first), Protect
-//            (all keys), Reveal / Copy the saved key, Your keys, Read version
+//            lock again; Replace Key N (change-key wizard, save-first), Replace
+//            all keys, Reveal / Copy the saved key, Read version
 // Helpers live in ../keysui/.
 //
 // Props
 //   keyNo: 0..4
 import { computed, watch } from 'vue';
-import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, ShieldCheck, Vault } from '@lucide/vue';
-import { app, openTask, openVault, tagUid } from '../../state/app';
+import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, ShieldCheck, TriangleAlert } from '@lucide/vue';
+import { app, openTask, tagUid } from '../../state/app';
 import Explain from '../../components/Explain.vue';
 import { activeKey, keyStates, present, summary, type KeyNo } from '../chipState';
 import { keyColor, keyInk, keyShort } from '../keys';
@@ -31,7 +31,7 @@ const state = computed(() => keyStates.value[props.keyNo]);
 const isOpen = computed(() => activeKey.value === props.keyNo);
 const version = computed(() => keyVersions[props.keyNo]);
 const how = computed(() => evidenceText(props.keyNo, state.value));
-const tone = computed(() => ({ factory: 'vbadge-warn', custom: 'vbadge-ok' })[state.value as 'factory' | 'custom'] ?? '');
+const tone = computed(() => (state.value === 'custom' ? 'vbadge-ok' : ''));
 
 const versionText = computed(() => {
   const v = version.value;
@@ -79,7 +79,7 @@ function replace() {
       <dl class="info-dl">
         <dt>State</dt>
         <dd>
-          <span class="vbadge" :class="tone">{{ KEY_STATE[state] ?? state }}</span>
+          <span class="vbadge" :class="tone"><TriangleAlert v-if="state === 'factory'" :size="11" class="text-warn" />{{ KEY_STATE[state] ?? state }}</span>
           <span v-if="isOpen" class="vbadge on">unlocked</span>
         </dd>
         <dt>Last auth</dt>
@@ -122,7 +122,7 @@ function replace() {
       <UnlockKey :key-no="keyNo" />
       <div class="act-grid mt-2.5">
         <ActionButton :label="`Replace ${keyShort(keyNo)}`" :icon="RefreshCcw" :needs="0" :asks-for-key="true" trace-id="keys:replace" @click="replace" />
-        <ActionButton label="Protect all" :icon="ShieldCheck" :needs="0" :asks-for-key="true" @click="openTask('protect-keys')" />
+        <ActionButton label="Replace all keys" :icon="ShieldCheck" :needs="0" :asks-for-key="true" @click="openTask('protect-keys')" />
         <ActionButton
           :label="shown ? 'Hide' : 'Reveal'"
           :icon="shown ? EyeOff : Eye"
@@ -132,7 +132,6 @@ function replace() {
           @click="tagUid && rec && toggle(tagUid, rec)"
         />
         <ActionButton label="Copy" :icon="Copy" :needs-tag="false" :disabled-reason="savedWhy" @click="tagUid && rec && copy(tagUid, rec)" />
-        <ActionButton label="Your keys" :icon="Vault" :needs-tag="false" @click="openVault()" />
         <ActionButton label="Version" :icon="RotateCw" :busy="!!version?.loading" :disabled-reason="summary.loading ? 'Reading…' : null" @click="readKeyVersion(keyNo)" />
       </div>
     </template>

@@ -61,7 +61,6 @@ function submit() {
           autocomplete="off"
           spellcheck="false"
           autofocus
-          :placeholder="phrase"
         />
       </div>
       <button type="submit" class="hidden" aria-hidden="true" tabindex="-1" />

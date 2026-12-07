@@ -9,7 +9,7 @@ import { CONFIRM } from '../../lib/api';
 import type { CommMode, FileData, FileSettingsInput } from '../../lib/types';
 import { app, loadFileSettings, run } from '../../state/app';
 import {
-  FREE, NEVER, accessLabel, commModeLabel, encodeChangeFileSettings, needsFreeChange, needsLockForever, sdmRanges, settingsPhrase, settingsToInput,
+  FREE, NEVER, commModeLabel, encodeChangeFileSettings, needsFreeChange, needsLockForever, sdmRanges, settingsPhrase, settingsToInput,
   type HexRange,
 } from '../../lib/fileSettings';
 import { bytesToHex, hexLength, isHex, normalizeHex, utf8Bytes } from '../../lib/hex';
@@ -202,8 +202,8 @@ async function applySettings(phrase: string | null) {
       </div>
       <div class="card-body">
         <FileSettingsGrid v-if="settings" :settings="settings" />
-        <p v-else-if="loading" class="flex items-center gap-2 text-muted"><LoaderCircle :size="14" class="spin" /> Reading settings…</p>
-        <p v-else class="text-muted">Settings not loaded.</p>
+        <p v-else-if="loading" class="flex items-center gap-2 text-muted"><LoaderCircle :size="14" class="spin" /> Reading…</p>
+        <p v-else class="text-muted">Not read</p>
       </div>
     </section>
 
@@ -240,10 +240,8 @@ async function applySettings(phrase: string | null) {
           <p v-if="readError" class="field-error">{{ readError }}</p>
           <SessionGate v-if="readNeedsKey !== null" :key-no="readNeedsKey" what="Reading this file" />
           <template v-if="fileNo === 2 && settings?.sdmEnabled">
-            <p v-if="app.session" class="banner banner-warn py-2 text-xs">
-              Session active: no SDM mirroring (zero placeholders, no counter increment).
-            </p>
-            <p v-else class="help mt-0">Read from offset 0: SDM mirroring, counter +1.</p>
+            <p v-if="app.session" class="text-xs text-warn">Key {{ app.session.keyNo }} unlocked · no SDM mirroring · read ctr unchanged</p>
+            <p v-else class="help mt-0">Offset 0 · SDM mirroring · read ctr +1</p>
           </template>
           <HexViewer v-if="data" :hex="data.data" :base-offset="data.offset" :ranges="readRanges" />
         </div>
@@ -287,10 +285,10 @@ async function applySettings(phrase: string | null) {
             />
             <p v-if="writeInput && writeError" class="field-error">{{ writeError }}</p>
           </div>
-          <p v-if="writeImpossible" class="banner banner-danger py-2 text-xs">Write and Read&amp;Write are Never.</p>
+          <p v-if="writeImpossible" class="text-xs font-medium text-danger">W, RW: Never</p>
           <SessionGate v-else-if="writeNeedsKey !== null" :key-no="writeNeedsKey" what="Writing this file" />
           <div v-if="writeHex && !writeError">
-            <p class="section-label mb-1.5">Preview · {{ hexLength(writeHex) }} bytes at offset {{ writeOffset }}</p>
+            <p class="section-label mb-1.5">Preview · {{ hexLength(writeHex) }} B · offset {{ writeOffset }}</p>
             <HexViewer :hex="writeHex" :base-offset="writeOffset" max-height="10rem" />
           </div>
           <div class="flex justify-end">
@@ -314,20 +312,20 @@ async function applySettings(phrase: string | null) {
         </div>
       </div>
       <div class="card-body space-y-4">
-        <p v-if="settings.access.change === NEVER" class="banner banner-danger">Locked forever (Change = Never).</p>
+        <p v-if="settings.access.change === NEVER" class="font-medium text-danger">Locked forever · C: Never</p>
         <template v-else>
           <SessionGate v-if="changeKey !== FREE" :key-no="changeKey" what="ChangeFileSettings" />
-          <p v-else class="help mt-0">Change access is Free: ChangeFileSettings is sent in plain without a session.</p>
+          <p v-else class="help mt-0">C: Anyone · plain, no auth</p>
           <div class="grid grid-cols-1 gap-5 2xl:grid-cols-2">
             <FileSettingsEditor v-model="draft" :file-no="fileNo" :file-size="settings.size" />
             <div>
-              <p class="section-label mb-2">Live preview and diff</p>
+              <p class="section-label mb-2">Diff</p>
               <SettingsDiff :file-no="fileNo" :before="before" :after="draft" />
             </div>
           </div>
           <div class="flex items-center justify-end gap-3">
-            <span v-if="lockForever" class="text-xs text-danger">Change = Never: requires typing {{ CONFIRM.lockForever }}</span>
-            <span v-else-if="freeChange" class="text-xs text-danger">Change = Free: requires typing {{ CONFIRM.freeChange }}</span>
+            <span v-if="lockForever" class="text-xs text-danger">C: Never · {{ CONFIRM.lockForever }}</span>
+            <span v-else-if="freeChange" class="text-xs text-danger">C: Anyone · {{ CONFIRM.freeChange }}</span>
             <button
               class="btn"
               :class="phraseNeeded ? 'btn-danger' : 'btn-primary'"
@@ -343,37 +341,32 @@ async function applySettings(phrase: string | null) {
 
     <ConfirmDialog
       :open="writeConfirm"
-      :title="`Write ${writeHex ? hexLength(writeHex) : 0} bytes to file ${fileNo}`"
+      :title="`Write ${writeHex ? hexLength(writeHex) : 0} B · File 0${fileNo}`"
       confirm-label="Write"
       :busy="writing"
       @close="writeConfirm = false"
       @confirm="confirmWrite"
     >
-      <p>Overwrites bytes <span class="mono">{{ writeOffset }}</span>–<span class="mono">{{ writeOffset + (writeHex ? hexLength(writeHex) : 0) - 1 }}</span> of file {{ fileNo }}.</p>
+      <p>Bytes <span class="mono">{{ writeOffset }}</span>–<span class="mono">{{ writeOffset + (writeHex ? hexLength(writeHex) : 0) - 1 }}</span></p>
       <div v-if="writeHex" class="mt-3"><HexViewer :hex="writeHex" :base-offset="writeOffset" max-height="8rem" /></div>
     </ConfirmDialog>
 
     <ConfirmDialog
       v-if="draft"
       :open="applyOpen"
-      :title="`Change settings of file ${fileNo}`"
+      :title="`File 0${fileNo} settings`"
       :confirm-label="lockForever ? 'Lock forever' : freeChange ? 'Open Change access' : 'Apply'"
       :phrase="phraseNeeded"
       :irreversible="lockForever"
+      warning="Irreversible · C: Never"
       :busy="applying"
       size="lg"
       @close="applyOpen = false"
       @confirm="applySettings"
     >
-      <p class="mb-3">Changes to file {{ fileNo }}:</p>
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
-      <p v-if="lockForever" class="mt-3 font-medium text-danger">
-        Change access becomes Never: after this, nobody (not even with {{ accessLabel(changeKey).toLowerCase() }}) can ever change the settings of file {{ fileNo }} again.
-      </p>
-      <p v-else-if="freeChange" class="mt-3 font-medium text-danger">
-        Change becomes Free: anyone can alter, disable SDM or lock file {{ fileNo }} forever.
-      </p>
-      <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">Enabling or re-enabling SDM resets SDMReadCtr to 0.</p>
+      <p v-if="freeChange" class="mt-3 font-medium text-danger">C: Anyone</p>
+      <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">SDM on · read ctr → 0</p>
     </ConfirmDialog>
   </div>
 </template>
