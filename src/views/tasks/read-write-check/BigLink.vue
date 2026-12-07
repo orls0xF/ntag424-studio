@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A link shown large; clicking it copies it to the clipboard.
+// A link shown large as plain text, with a Copy button next to it.
 //
 // Props
 //   url: string
@@ -24,17 +24,12 @@ async function copy() {
 </script>
 
 <template>
-  <button
-    type="button"
-    class="group flex w-full cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3 text-left transition-colors hover:border-accent/60"
-    :title="copied ? 'Copied' : 'Click to copy'"
-    @click="copy"
-  >
-    <span class="min-w-0 flex-1 font-mono text-[15px] leading-6 break-all text-fg">{{ url }}</span>
-    <span class="flex shrink-0 items-center gap-1 pt-0.5 text-xs" :class="copied ? 'text-ok' : 'text-muted group-hover:text-accent'" aria-live="polite">
-      <Check v-if="copied" :size="14" />
-      <Copy v-else :size="14" />
+  <div class="flex w-full items-start gap-3">
+    <p class="min-w-0 flex-1 font-mono text-[15px] leading-6 break-all text-fg">{{ url }}</p>
+    <button type="button" class="btn btn-sm shrink-0" aria-live="polite" @click="copy">
+      <Check v-if="copied" :size="13" class="text-ok" />
+      <Copy v-else :size="13" />
       {{ copied ? 'Copied' : 'Copy' }}
-    </span>
-  </button>
+    </button>
+  </div>
 </template>

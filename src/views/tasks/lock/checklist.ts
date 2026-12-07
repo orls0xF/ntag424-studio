@@ -25,7 +25,7 @@ export function useLockChecklist() {
   const state = reactive({
     test: (recent ? 'valid' : 'idle') as TestState,
     /** Plain explanation of the last test result. */
-    testNote: (recent ? 'Tested minutes ago (secure link setup)' : null) as string | null,
+    testNote: (recent ? 'Tested in Set up SDM' : null) as string | null,
     /** The link read during the test. */
     testUrl: null as string | null,
     /** True when the test used keys from the vault (false: factory keys). */
@@ -79,7 +79,7 @@ export function useLockChecklist() {
       const sdm = fs.sdm;
       if (!fs.sdmEnabled || !sdm) {
         state.test = 'unsure';
-        state.testNote = 'No secure link';
+        state.testNote = 'No SDM';
         return;
       }
       const info = await call(() => api.ndefRead());
@@ -88,7 +88,7 @@ export function useLockChecklist() {
       state.testUrl = url;
       if (!url) {
         state.test = 'unsure';
-        state.testNote = 'No link';
+        state.testNote = 'No URI';
         return;
       }
       const uid = tagUid.value;
@@ -108,18 +108,18 @@ export function useLockChecklist() {
       if (gen !== app.cardGeneration) return;
       if (r.verdict === 'valid' || r.verdict === 'replay') {
         state.test = 'valid';
-        state.testNote = `Valid with ${state.testUsedVault ? 'Your keys' : 'factory keys'}${r.counter !== null ? ` (tap ${r.counter})` : ''}`;
+        state.testNote = `Valid · ${state.testUsedVault ? 'Your keys' : 'factory keys'}${r.counter !== null ? ` · read ctr ${r.counter}` : ''}`;
       } else if (r.verdict === 'invalid' && !state.testUsedVault && !app.vault?.unlocked && summary.keys !== 'factory') {
         state.test = 'unsure';
-        state.testNote = 'Unlock Your keys, then test again.';
+        state.testNote = 'Your keys locked';
       } else if (r.verdict === 'invalid') {
         state.test = 'invalid';
-        state.testNote = 'Codes do not match your keys.';
+        state.testNote = 'p= / c= do not match the keys';
       } else {
         state.test = 'unsure';
         state.testNote = fileNo === null
-          ? 'No signature (c=)'
-          : 'Link incomplete for a check';
+          ? 'No c='
+          : 'URI incomplete';
       }
     } catch (e) {
       if (gen !== app.cardGeneration) return;

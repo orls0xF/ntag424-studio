@@ -40,7 +40,7 @@ const { summary, refresh } = useTagSummary();
 const list = useLockChecklist();
 
 const STEPS: WizardStep[] = [
-  { id: 'about', title: 'Overview', description: 'Nothing changes until the last step.' },
+  { id: 'about', title: 'Plan' },
   { id: 'checklist', title: 'Checklist' },
   { id: 'review', title: 'Changes' },
   { id: 'confirm', title: 'Confirm' },
@@ -105,14 +105,14 @@ const keyPlan = computed<KeyPlan>(() => {
     return {
       kind: 'missing',
       keyNo: n,
-      reason: 'Random ID: saved keys not found. Use the Link file expert tools.',
+      reason: 'Random ID: UID hidden · use File 02 expert',
     };
   }
   if (!app.vault?.unlocked) return { kind: 'unlock', keyNo: n };
   return {
     kind: 'missing',
     keyNo: n,
-    reason: `No saved ${keyName(n)} for this tag. Factory keys? Check them in step 2.`,
+    reason: `No saved ${keyName(n)} for this UID · factory? Check in step 2`,
   };
 });
 
@@ -183,7 +183,7 @@ async function makePlan() {
   try {
     const now = await call(() => api.fileGetSettings(LINK_FILE));
     if (settingsFrozen(now)) {
-      error.value = isFullyLocked(now) ? 'Already locked forever.' : 'Rules already frozen: cannot lock.';
+      error.value = isFullyLocked(now) ? 'Already locked forever.' : 'C already Never: cannot lock.';
       return;
     }
     setPlan(now, await readPlanLink(now));
@@ -209,7 +209,7 @@ async function lock() {
     if (moved || now.raw !== current.value.raw || !sameLink(link, planLink.value)) {
       setPlan(now, link);
       step.value = S.review;
-      error.value = 'Tag changed since review. Review again.';
+      error.value = 'Tag changed since review.';
       return;
     }
     const plan = keyPlan.value;
@@ -305,7 +305,7 @@ if (summary.present) void refresh();
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Freeze the link and its rules" :refresh-on-back="sent">
+  <TaskPage :title="task.title" :refresh-on-back="sent">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -322,29 +322,15 @@ if (summary.present) void refresh();
       <!-- 1. What locking means -->
       <template #about>
         <div class="space-y-4">
-          <div class="grid grid-cols-2 gap-3">
-            <div class="rounded-xl border border-line p-4">
-              <p class="flex items-center gap-2 font-semibold"><Lock :size="15" class="text-danger" /> Frozen</p>
-              <ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
-                <li>Link content</li>
-                <li>Link rules and <Explain term="secure link">secure link</Explain> layout</li>
-              </ul>
-            </div>
-            <div class="rounded-xl border border-line p-4">
-              <p class="flex items-center gap-2 font-semibold"><LockOpen :size="15" class="text-ok" /> Unchanged</p>
-              <ul class="mt-2 list-disc space-y-1 pl-5 text-muted">
-                <li>Phones read the link</li>
-                <li>Secure link codes and checks</li>
-                <li>Keys (changeable with <Explain term="master key">Key 0</Explain>)</li>
-              </ul>
-            </div>
-          </div>
+          <dl class="info-dl">
+            <dt class="flex items-center gap-1.5"><Lock :size="13" class="text-danger" /> Frozen</dt>
+            <dd>File 02 · NDEF content · W, RW, C → Never · <Explain term="SDM">SDM</Explain> layout</dd>
+            <dt class="flex items-center gap-1.5"><LockOpen :size="13" class="text-ok" /> Unchanged</dt>
+            <dd>R (NDEF read) · SDM p= / c= · keys (Key 0)</dd>
+          </dl>
 
           <!-- Tag state -->
-          <div v-if="!summary.present" class="banner banner-info">
-            <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-            <p>Place the tag on the reader.</p>
-          </div>
+          <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
           <p v-else-if="!fs" class="flex items-center gap-2 text-muted">
             <template v-if="summary.loading"><LoaderCircle :size="14" class="spin" /> Reading…</template>
             <template v-else>
@@ -353,8 +339,8 @@ if (summary.present) void refresh();
             </template>
           </p>
           <RiskNotice v-else-if="alreadyLocked" variant="info" title="Already locked forever" />
-          <RiskNotice v-else-if="frozenOpen" variant="warning" title="Cannot be locked">Rules frozen earlier with the link writable.</RiskNotice>
-          <RiskNotice v-else variant="irreversible">Confirmation phrase required at the end.</RiskNotice>
+          <RiskNotice v-else-if="frozenOpen" variant="warning" title="Cannot be locked">C already Never, W still open</RiskNotice>
+          <RiskNotice v-else variant="irreversible" />
         </div>
       </template>
 
@@ -379,31 +365,20 @@ if (summary.present) void refresh();
           <p v-if="verify.state === 'checking'" class="flex items-center gap-2 text-muted"><LoaderCircle :size="16" class="spin" /> Reading…</p>
 
           <template v-else-if="verify.state === 'unreadable'">
-            <RiskNotice v-if="verify.accepted" variant="info" title="Locked, read-back failed">Put the tag back, then Check again.</RiskNotice>
-            <RiskNotice v-else variant="warning" title="Lock state unknown">Put the same tag back, then Check again.</RiskNotice>
+            <RiskNotice v-if="verify.accepted" variant="info" title="Locked, read-back failed">tag back, then Check again</RiskNotice>
+            <RiskNotice v-else variant="warning" title="Lock state unknown">same tag back, then Check again</RiskNotice>
             <p v-if="verify.note" class="text-xs text-muted">{{ verify.note }}</p>
-            <p v-if="!summary.present" class="flex items-center gap-2 text-muted"><Nfc :size="14" /> Waiting for the tag…</p>
+            <p v-if="!summary.present" class="flex items-center gap-2 text-muted"><Nfc :size="14" /> No tag</p>
           </template>
 
-          <RiskNotice v-else-if="verify.state === 'other-tag'" variant="warning" title="Different tag">Put the locked tag back.</RiskNotice>
+          <RiskNotice v-else-if="verify.state === 'other-tag'" variant="warning" title="Different tag" />
 
           <template v-else-if="verify.state === 'not-locked'">
-            <div class="banner banner-warn">
-              <CircleX :size="18" class="mt-0.5 shrink-0 text-warn" />
-              <div>
-                <p class="font-semibold">Not locked. Nothing changed.</p>
-              </div>
-            </div>
+            <p class="banner banner-warn font-semibold"><CircleX :size="16" class="mt-0.5 shrink-0" /> Not locked · nothing changed</p>
           </template>
 
           <template v-else-if="verify.state === 'locked-different' && locked && planned">
-            <div class="banner banner-warn">
-              <CircleCheck :size="18" class="mt-0.5 shrink-0 text-warn" />
-              <div>
-                <p class="font-semibold">Locked forever, differs from plan</p>
-                <p class="text-muted">{{ isFullyLocked(locked) ? 'Link not writable.' : 'Link still writable with a key.' }} Differences below.</p>
-              </div>
-            </div>
+            <p class="banner banner-warn"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> <span class="font-semibold">Locked forever, differs from plan</span> · {{ isFullyLocked(locked) ? 'W: Never' : 'W: still a key' }}</p>
             <SettingsDiff :file-no="LINK_FILE" :before="planned" :after="settingsToInput(locked)" only-changed />
           </template>
         </div>

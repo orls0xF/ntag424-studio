@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // TaskPage: the frame of a guided task inside its dialog over the chip: the
-// task's title and a one-line subtitle, a Close control (back to the chip, the
-// tag is then read again), then the content (usually a WizardShell). Close is
+// task's title, a Close control (back to the chip, the tag is then read
+// again), then the content (usually a WizardShell, whose buttons stay in a
+// footer). No subtitle is shown: names only. Close is
 // disabled while the task is talking to the tag (WizardShell `busy`).
 //
 // Props
 //   title:     string    task title (use the title from TASKS in src/views/tasks/tasks.ts)
-//   subtitle?: string    one plain sentence about what the task does
+//   subtitle?: string    kept for compatibility, not shown
 //   refreshOnBack?: boolean  kept for compatibility: closing always re-reads the tag when it may have changed
 // Slots
 //   default   the task content
@@ -26,10 +27,7 @@ const busy = computed(() => !!app.modal?.busy);
 <template>
   <div class="task-page">
     <header class="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
-      <div class="min-w-0">
-        <h1 class="text-lg font-semibold tracking-tight">{{ title }}</h1>
-        <p v-if="subtitle" class="mt-1 max-w-2xl text-muted">{{ subtitle }}</p>
-      </div>
+      <h1 class="min-w-0 text-lg font-semibold tracking-tight">{{ title }}</h1>
       <div class="flex shrink-0 items-center gap-2">
         <slot name="actions" />
         <button

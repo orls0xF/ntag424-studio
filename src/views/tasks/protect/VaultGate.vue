@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // VaultGate: gets "Your keys" (the vault) unlocked right inside a task. It shows
 // the unlocked state, or a password field to unlock the existing file, or a
-// short form to create a new one, in plain words. It has no button of its own:
+// short form to create a new one. It has no button of its own:
 // the parent calls `submit()` from its Continue button (Enter works too).
 //
 // Exposed
@@ -17,8 +17,6 @@ import { pickVaultToCreate, pickVaultToOpen } from '../../../lib/dialogs';
 import { toAppError } from '../../../lib/errors';
 import { plainError } from '../../../lib/plainErrors';
 import { app, call, refreshVault } from '../../../state/app';
-import Explain from '../../../components/Explain.vue';
-import RiskNotice from '../../../components/RiskNotice.vue';
 
 const MIN_PASSWORD = 8;
 
@@ -119,18 +117,18 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
 <template>
   <div class="space-y-4">
     <!-- Unlocked -->
-    <div v-if="unlocked" class="banner banner-ok">
-      <LockOpen :size="18" class="mt-0.5 shrink-0 text-ok" />
-      <div class="min-w-0">
-        <p class="font-semibold">Unlocked</p>
-        <p class="text-muted"><span class="mono break-all text-fg">{{ app.vault?.path }}</span></p>
-      </div>
-    </div>
+    <dl v-if="unlocked" class="info-dl">
+      <dt>Your keys</dt>
+      <dd><span class="badge badge-ok"><LockOpen :size="11" /> unlocked</span></dd>
+      <dt>File</dt>
+      <dd class="mono break-all">{{ app.vault?.path }}</dd>
+    </dl>
 
     <!-- Unlock an existing file -->
     <form v-else-if="mode === 'unlock'" class="space-y-3" @submit.prevent>
-      <p><Explain term="vault">Your keys</Explain>: locked</p>
-      <dl class="dl">
+      <dl class="info-dl">
+        <dt>Your keys</dt>
+        <dd><span class="badge">locked</span></dd>
         <dt>File</dt>
         <dd class="mono break-all">{{ path }}</dd>
       </dl>
@@ -147,8 +145,9 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
 
     <!-- Create a new file -->
     <form v-else class="space-y-3" @submit.prevent>
-      <p>New <Explain term="vault">keys file</Explain></p>
-      <dl class="dl">
+      <dl class="info-dl">
+        <dt>Your keys</dt>
+        <dd><span class="badge">new file</span></dd>
         <dt>File</dt>
         <dd>
           <span v-if="path" class="mono break-all">{{ path }}</span>
@@ -166,13 +165,13 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
           <input id="vg-new2" v-model="password2" type="password" class="input" autocomplete="new-password" :disabled="busy" />
         </div>
       </div>
-      <p class="help">Min. {{ MIN_PASSWORD }} characters. Not recoverable.</p>
+      <p class="help">Min. {{ MIN_PASSWORD }} characters · not recoverable</p>
       <p v-if="password && passwordProblem" class="field-error">{{ passwordProblem }}</p>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="chooseExisting"><FolderOpen :size="13" /> Open existing file…</button>
     </form>
 
     <p v-if="error" class="field-error" role="alert">{{ error }}</p>
 
-    <RiskNotice variant="warning" title="Only copy of the new keys">Back it up at the end.</RiskNotice>
+
   </div>
 </template>

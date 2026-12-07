@@ -7,7 +7,7 @@
 // before it is written (the backend refuses otherwise; NO BACKUP is never sent).
 // The orchestration lives in ./protect/replaceKeys.ts.
 import { computed, reactive, ref, watch } from 'vue';
-import { ArrowRight, CircleCheck, DatabaseBackup, Info, KeyRound, LoaderCircle, Nfc, ShieldCheck } from '@lucide/vue';
+import { ArrowRight, CircleCheck, DatabaseBackup, Info, LoaderCircle, Nfc, ShieldCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { KeyRef } from '../../lib/types';
 import { isDemo, loadMock } from '../../lib/bridge';
@@ -37,7 +37,7 @@ const linkKeys = computed(() => {
 const { state: rs, finished, touched, prepare, resume } = useKeyReplacement();
 
 const STEPS: WizardStep[] = [
-  { id: 'why', title: 'Overview' },
+  { id: 'why', title: 'Plan' },
   { id: 'vault', title: 'Your keys' },
   { id: 'check', title: 'Check' },
   { id: 'review', title: 'Review' },
@@ -294,7 +294,7 @@ function onBack(from: number) {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Five random keys, saved first" :refresh-on-back="touched">
+  <TaskPage :title="task.title" :refresh-on-back="touched">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -310,14 +310,14 @@ function onBack(from: number) {
     >
       <!-- 1. Why -->
       <template #why>
-        <div class="flex items-start gap-4">
-          <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <KeyRound :size="22" />
-          </div>
-          <p class="max-w-2xl text-[14px] leading-6">
-            Replaces the <Explain term="factory keys">factory keys</Explain> with random keys.
-          </p>
-        </div>
+        <dl class="info-dl">
+          <dt>Keys</dt>
+          <dd>Key 1–4, then Key 0</dd>
+          <dt>New value</dt>
+          <dd>random AES-128</dd>
+          <dt>Saved</dt>
+          <dd>Your keys, before each ChangeKey</dd>
+        </dl>
       </template>
 
       <!-- 2. Your keys file -->
@@ -328,39 +328,27 @@ function onBack(from: number) {
       <!-- 3. Check the tag -->
       <template #check>
         <div class="space-y-4">
-          <div v-if="!cardReady" class="banner banner-info">
-            <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-            <p>Place the tag on the reader.</p>
-          </div>
+          <p v-if="!cardReady" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
 
-          <template v-else-if="check.result === 'none'">
-            <p v-if="summary.keys === 'custom'">Own keys known: factory key not tried.</p>
-            <p v-else>Tries the factory <Explain term="master key">master key</Explain> once.</p>
-          </template>
+          <dl v-else-if="check.result === 'none'" class="info-dl">
+            <dt>Key 0</dt>
+            <dd v-if="summary.keys === 'custom'">own · factory not tried</dd>
+            <dd v-else>unknown · Check = one factory try</dd>
+          </dl>
 
-          <div v-else-if="check.result === 'factory'" class="banner banner-info">
-            <Info :size="18" class="mt-0.5 shrink-0 text-info" />
-            <div>
-              <p class="font-semibold">Factory keys</p>
-            </div>
-          </div>
+          <p v-else-if="check.result === 'factory'" class="banner"><Info :size="16" class="mt-0.5 shrink-0 text-muted" /> Key 0: factory</p>
 
           <template v-else-if="check.result === 'custom'">
-            <RiskNotice variant="warning" title="Already has own keys" />
-            <p v-if="!check.uid"><Explain term="random UID">Random ID</Explain>: saved keys not found. Replace keys one by one from the key ring.</p>
-            <p v-else-if="refused.length">Newest saved Key 0 refused. One older saved Key 0 left.</p>
-            <p v-else-if="savedMaster">Saved keys found. Saved <Explain term="master key">Key 0</Explain> is tried first.</p>
-            <p v-else>No saved keys for this tag. Nothing changed.</p>
+            <RiskNotice variant="warning" title="Key 0: own" />
+            <p v-if="!check.uid"><Explain term="random UID">Random ID</Explain>: UID hidden, saved keys not found</p>
+            <p v-else-if="refused.length">Newest saved Key 0 refused · 1 older left</p>
+            <p v-else-if="savedMaster">Saved Key 0 found</p>
+            <p v-else>No saved Key 0 for this UID</p>
           </template>
 
-          <div v-else-if="check.result === 'saved-ok'" class="banner banner-ok">
-            <CircleCheck :size="18" class="mt-0.5 shrink-0 text-ok" />
-            <div>
-              <p class="font-semibold">Saved Key 0 accepted</p>
-            </div>
-          </div>
+          <p v-else-if="check.result === 'saved-ok'" class="banner banner-ok font-semibold"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> Saved Key 0 accepted</p>
 
-          <RiskNotice v-else-if="check.result === 'saved-wrong'" variant="warning" title="Saved Key 0 refused">Nothing changed.</RiskNotice>
+          <RiskNotice v-else-if="check.result === 'saved-wrong'" variant="warning" title="Saved Key 0 refused">Nothing changed</RiskNotice>
         </div>
       </template>
 
@@ -368,23 +356,18 @@ function onBack(from: number) {
       <template #review>
         <div class="space-y-4">
           <template v-if="!vaultUnlocked">
-            <p class="font-medium">Unlock Your keys</p>
             <VaultGate ref="gate" />
           </template>
           <template v-else>
             <KeyList :rows="rs.rows" mode="review" />
-            <p class="text-muted">Key 0 last. Keep the tag still.</p>
-            <RiskNotice variant="warning" title="Only copy of the new keys">
-              <span class="mono break-all">{{ app.vault?.path }}</span>. Lose it or its password: keys can never change again.
+            <RiskNotice variant="warning" title="Only copy">
+              <span class="mono break-all">{{ app.vault?.path }}</span>
             </RiskNotice>
             <label class="flex items-center gap-2">
               <input v-model="understood" type="checkbox" class="checkbox" />
-              I will keep the keys file and password safe
+              Keys file and password kept safe
             </label>
-            <div v-if="!cardReady" class="banner banner-info">
-              <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-              <p>Place the tag on the reader.</p>
-            </div>
+            <p v-if="!cardReady" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
             <div v-if="isDemo" class="rounded-lg border border-violet/30 bg-violet-soft px-3 py-2 text-xs text-violet">
               <label class="flex flex-wrap items-center gap-2">
                 <span class="font-medium">Demo failure</span>
@@ -402,30 +385,27 @@ function onBack(from: number) {
         <div class="space-y-4">
           <KeyList :rows="rs.rows" mode="progress" />
 
-          <div v-if="rs.failure && !rs.running" class="space-y-3 rounded-xl border border-warn/40 bg-warn-soft px-4 py-3" role="alert">
-            <p class="font-semibold">Stopped at {{ keyLabel(rs.failure.keyNo) }}</p>
+          <div v-if="rs.failure && !rs.running" class="space-y-2" role="alert">
+            <p class="font-semibold text-warn">Stopped at {{ keyLabel(rs.failure.keyNo) }}</p>
             <p>
               {{ rs.failure.message }}
-              <template v-if="rs.failure.tagGone">{{ cardReady ? 'Tag is back.' : 'Put the tag back.' }}</template>
+              <template v-if="rs.failure.tagGone">{{ cardReady ? 'Tag back.' : 'No tag.' }}</template>
             </p>
-            <ul class="list-disc space-y-1 pl-5 text-fg/90">
-              <li v-if="replaced.length">Replaced: {{ listLabels(replaced) }}</li>
-              <li v-for="r in unsure" :key="r.keyNo">
-                {{ keyLabel(r.keyNo) }}: saved, {{ r.written ? 'written, not verified' : 'maybe not written' }}
-              </li>
-              <li v-if="notYet.length">Unchanged: {{ listLabels(notYet) }}</li>
-            </ul>
-            <p class="font-medium">All new keys are saved in Your keys.</p>
-            <p v-if="!rs.failure.vaultLocked" class="text-muted">
-              Try again resumes from {{ failedRow ? keyLabel(failedRow.keyNo) : 'the first unfinished key' }}.
-            </p>
+            <dl class="info-dl">
+              <template v-if="replaced.length"><dt>Replaced</dt><dd>{{ listLabels(replaced) }}</dd></template>
+              <template v-for="r in unsure" :key="r.keyNo">
+                <dt>{{ keyLabel(r.keyNo) }}</dt>
+                <dd>saved · {{ r.written ? 'written, not verified' : 'maybe written' }}</dd>
+              </template>
+              <template v-if="notYet.length"><dt>Unchanged</dt><dd>{{ listLabels(notYet) }}</dd></template>
+              <dt>New keys</dt>
+              <dd>saved in Your keys</dd>
+              <template v-if="!rs.failure.vaultLocked && failedRow"><dt>Resume at</dt><dd>{{ keyLabel(failedRow.keyNo) }}</dd></template>
+            </dl>
             <button v-if="isDemo && !cardReady" type="button" class="btn btn-sm" @click="placeDemoTag"><Nfc :size="13" /> Demo: place tag</button>
           </div>
 
-          <template v-if="!vaultUnlocked">
-            <p class="font-medium">Unlock Your keys</p>
-            <VaultGate ref="gate" />
-          </template>
+          <VaultGate v-if="!vaultUnlocked" ref="gate" />
         </div>
       </template>
 
@@ -443,28 +423,25 @@ function onBack(from: number) {
               <ShieldCheck :size="26" />
             </div>
             <div>
-              <p class="text-[15px] font-semibold">5 keys replaced, verified and saved</p>
+              <p class="text-[15px] font-semibold">Key 0–4 replaced · verified · saved</p>
             </div>
           </div>
           <KeyList :rows="rs.rows" mode="progress" />
-          <RiskNotice v-if="!backup.path" variant="warning" title="Back up Your keys now" />
-          <div v-else class="banner banner-ok">
-            <CircleCheck :size="18" class="mt-0.5 shrink-0 text-ok" />
-            <p>Backup: <span class="mono break-all">{{ backup.path }}</span></p>
-          </div>
+          <RiskNotice v-if="!backup.path" variant="warning" title="No backup yet" />
+          <p v-else class="banner banner-ok"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> Backup: <span class="mono break-all text-fg">{{ backup.path }}</span></p>
           <p v-if="backup.error" class="field-error" role="alert">{{ backup.error }}</p>
-          <RiskNotice v-if="linkKeys" title="Secure link uses the new keys">Update your server with the new {{ linkKeys }}.</RiskNotice>
-          <p v-if="summary.writeProtection === 'open'" class="text-muted">Link is still writable by anyone.</p>
+          <RiskNotice v-if="linkKeys" variant="warning" title="SDM keys changed">server needs the new {{ linkKeys }}</RiskNotice>
+          <RiskNotice v-if="summary.writeProtection === 'open'" variant="warning" title="File 02 · NDEF · W: Anyone" />
         </div>
       </template>
       <template #done-actions>
         <button type="button" class="btn" :disabled="backup.busy" @click="backupNow">
           <LoaderCircle v-if="backup.busy" :size="14" class="spin" />
           <DatabaseBackup v-else :size="14" />
-          {{ backup.path ? 'Back up again…' : 'Back up now…' }}
+          {{ backup.path ? 'Back up again…' : 'Back up…' }}
         </button>
         <button v-if="summary.writeProtection === 'open'" type="button" class="btn" @click="openTask('secure-link')">
-          Set up a secure link <ArrowRight :size="14" />
+          Set up SDM <ArrowRight :size="14" />
         </button>
       </template>
     </WizardShell>

@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// Guided task "Set up a secure link": configures the tag so that its link
-// carries codes that change at every tap and can be checked with the keys.
+// Guided task "Set up SDM": an NDEF URI in File 02 with p= (PICCData) and c=
+// (SDMMAC) that the tag renews at every read, verifiable with the keys.
 //
-// Steps: what it is → keys (own keys saved in the vault, or factory keys for
-// testing after an explicit opt-in) → web address (the app builds the full
-// link) → write to the tag (session on the master key, write the link, then
-// change the link file settings) → test (read like a phone, verify with the
-// keys) → done. The recipe itself is in ./secure-link/secureLink.ts.
+// Steps: plan → keys (own keys saved in the vault, or factory keys for
+// testing after an explicit opt-in) → base URL (the app builds the full URI)
+// → write (authenticate Key 0, write the NDEF, then ChangeFileSettings with
+// SDM) → test (read without a key, verify with the keys) → done. The recipe itself is in ./secure-link/secureLink.ts.
 import { computed, ref, watch } from 'vue';
 import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -26,7 +25,6 @@ import KeysStep from './secure-link/KeysStep.vue';
 import LinkText from './secure-link/LinkText.vue';
 import { keyColor, keyInk, keyShort } from '../../chip/keys';
 import { rememberTest } from './secure-link/lastTest';
-import PhonePreview from './secure-link/PhonePreview.vue';
 import TestStep from './secure-link/TestStep.vue';
 import {
   DEFAULT_FILE_SIZE, LINK_KEYS, addressProblem, authFailure, exampleLink, fileBlocker, keyRef, settingsFailure,
@@ -37,9 +35,9 @@ const task = taskById('secure-link');
 const { summary, noteKeys, refresh } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'intro', title: 'Overview' },
+  { id: 'intro', title: 'Plan' },
   { id: 'keys', title: 'Keys' },
-  { id: 'address', title: 'Address' },
+  { id: 'address', title: 'URL' },
   { id: 'apply', title: 'Write' },
   { id: 'test', title: 'Test' },
   { id: 'done', title: 'Done' },
@@ -136,9 +134,9 @@ const failed = computed(() => Object.values(progress.value).includes('failed'));
 const applied = ref<FileSettings | null>(null);
 
 const PROGRESS = [
-  { id: 'connect', text: 'Authenticate with Key 0' },
-  { id: 'write', text: 'Write link' },
-  { id: 'settings', text: 'Enable SUN' },
+  { id: 'connect', text: 'Authenticate Key 0' },
+  { id: 'write', text: 'WriteData NDEF' },
+  { id: 'settings', text: 'ChangeFileSettings: SDM on' },
 ] as const;
 
 const currentLink = computed(() => (summary.link.status === 'link' ? summary.link.url : null));
@@ -147,9 +145,6 @@ const currentKeys = computed(() => {
   const sdm = summary.fileSettings?.sdmEnabled ? summary.fileSettings.sdm : null;
   return { picc: typeof sdm?.metaRead === 'number' && sdm.metaRead <= 4 ? sdm.metaRead : LINK_KEYS.picc, mac: typeof sdm?.fileRead === 'number' && sdm.fileRead <= 4 ? sdm.fileRead : LINK_KEYS.mac };
 });
-function codeTint(k: number) {
-  return { color: keyInk(k), background: `color-mix(in srgb, ${keyColor(k)} 14%, transparent)` };
-}
 
 async function apply(): Promise<boolean> {
   const k = keys.value;
@@ -299,7 +294,7 @@ function onBack() {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="SUN: new code at every tap" :refresh-on-back="wrote">
+  <TaskPage :title="task.title" :refresh-on-back="wrote">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -314,21 +309,25 @@ function onBack() {
     >
       <!-- 1 · What it is -->
       <template #intro>
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_auto]">
-          <div class="space-y-3">
-            <p>Each tap adds new <span class="mono">p</span> and <span class="mono">c</span> codes. Your server verifies them.</p>
-
-            <div v-if="!summary.present" class="banner banner-info">
-              <Nfc :size="18" class="mt-0.5 shrink-0 text-info" />
-              <p>Place the tag on the reader.</p>
-            </div>
-            <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible on this tag">{{ introBlock }}</RiskNotice>
-            <RiskNotice v-else-if="summary.link.dynamic" title="Replaces the current secure link">Tap count resets to 0.</RiskNotice>
-          </div>
-          <div class="flex flex-col items-center gap-3">
-            <PhonePreview :url="introExamples[0]" label="First tap" />
-            <PhonePreview :url="introExamples[1]" label="Next tap" />
-          </div>
+        <div class="space-y-4">
+          <dl class="info-dl">
+            <dt>File</dt>
+            <dd>File 02 · <Explain term="NDEF">NDEF</Explain></dd>
+            <dt><Explain term="SDM">SDM</Explain></dt>
+            <dd>
+              <span class="mono">p=</span> PICCData
+              <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span>
+              <span class="mono ml-2">c=</span> SDMMAC
+              <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span>
+            </dd>
+            <dt>Read 1</dt>
+            <dd><LinkText :url="introExamples[0]" /></dd>
+            <dt>Read 2</dt>
+            <dd><LinkText :url="introExamples[1]" /></dd>
+          </dl>
+          <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
+          <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible">{{ introBlock }}</RiskNotice>
+          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces the current SDM">read counter resets to 0</RiskNotice>
         </div>
       </template>
 
@@ -339,10 +338,9 @@ function onBack() {
 
       <!-- 3 · Web address -->
       <template #address>
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1fr_auto]">
-          <div class="space-y-4">
+        <div class="space-y-4">
             <div>
-              <label class="label" for="sl-base">Web address</label>
+              <label class="label" for="sl-base">Base URL</label>
               <input
                 id="sl-base"
                 v-model="base"
@@ -356,50 +354,44 @@ function onBack() {
               />
               <p v-if="addressError" class="field-error">{{ addressError }}</p>
             </div>
-            <div class="space-y-2">
-              <p class="flex gap-2">
-                <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.picc)">p</span>
-                <span>Encrypted UID + <Explain term="tap counter">tap count</Explain> · <b :style="{ color: keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</b></span>
-              </p>
-              <p class="flex gap-2">
-                <span class="mono mt-px h-fit shrink-0 rounded-sm px-1" :style="codeTint(LINK_KEYS.mac)">c</span>
-                <span>Signature (CMAC) · <b :style="{ color: keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</b></span>
-              </p>
-            </div>
-          </div>
-          <div class="flex flex-col items-center gap-3">
-            <PhonePreview v-if="examples" :url="examples[0]" label="Example tap" />
-            <div v-else class="flex h-40 w-[300px] items-center justify-center rounded-[26px] border-2 border-dashed border-line text-center text-xs text-subtle">
-              <LoaderCircle v-if="building" :size="16" class="spin" />
-              <span v-else class="px-6">Preview</span>
-            </div>
-          </div>
+            <dl class="info-dl">
+              <dt>URI</dt>
+              <dd>
+                <LinkText v-if="examples" :url="examples[0]" />
+                <LoaderCircle v-else-if="building" :size="14" class="spin text-muted" />
+                <span v-else class="text-muted">–</span>
+              </dd>
+              <dt class="mono">p=</dt>
+              <dd>PICCData (UID + read ctr) <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span></dd>
+              <dt class="mono">c=</dt>
+              <dd>SDMMAC <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span></dd>
+            </dl>
         </div>
       </template>
 
       <!-- 4 · Write to the tag -->
       <template #apply>
         <div class="space-y-4">
-          <div class="card">
-            <div class="card-header"><h3 class="card-title">Changes</h3></div>
-            <div class="card-body space-y-3">
-              <div>
-                <p class="text-muted">New link (example codes)</p>
-                <p class="mt-1"><LinkText :url="examples?.[0] ?? baseTrim" /></p>
-              </div>
-              <ul class="space-y-1.5">
-                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Read: anyone</li>
-                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Write and rules: <Explain term="master key">Key 0</Explain></li>
-                <li class="flex gap-2"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Tap count reset to 0</li>
-              </ul>
-              <p v-if="currentLink && !wrote" class="border-t border-line pt-3 text-muted">
-                Replaces: <LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" class="text-fg" />
-              </p>
-              <p v-else-if="summary.link.status === 'other' && !wrote" class="border-t border-line pt-3 text-muted">Replaces the current content.</p>
-            </div>
-          </div>
+          <dl class="info-dl">
+            <dt>New URI</dt>
+            <dd><LinkText :url="examples?.[0] ?? baseTrim" /></dd>
+            <template v-if="currentLink && !wrote">
+              <dt>Replaces</dt>
+              <dd><LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" /></dd>
+            </template>
+            <template v-else-if="summary.link.status === 'other' && !wrote">
+              <dt>Replaces</dt>
+              <dd>current NDEF</dd>
+            </template>
+            <dt>R</dt>
+            <dd><span class="badge" style="--bc: var(--access-free); --bi: var(--access-free-ink)">Anyone</span></dd>
+            <dt>W · RW · C</dt>
+            <dd><span class="badge" :style="{ '--bc': keyColor(0), '--bi': keyInk(0) }">Key 0</span></dd>
+            <dt>Read ctr</dt>
+            <dd>0</dd>
+          </dl>
 
-          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys: test only">Anyone can forge these links.</RiskNotice>
+          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys">p= / c= can be forged</RiskNotice>
 
           <ol v-if="started" class="space-y-2" aria-label="Progress">
             <li v-for="p in PROGRESS" :key="p.id" class="flex items-center gap-2.5">
@@ -410,7 +402,7 @@ function onBack() {
               <span :class="progress[p.id] === 'idle' ? 'text-subtle' : progress[p.id] === 'failed' ? 'text-danger' : ''">{{ p.text }}</span>
             </li>
           </ol>
-          <p v-if="!summary.present" class="banner banner-info"><Nfc :size="18" class="mt-0.5 shrink-0 text-info" /> Place the tag on the reader.</p>
+          <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
         </div>
       </template>
 
@@ -424,21 +416,21 @@ function onBack() {
         <div class="flex flex-col items-center gap-3 py-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><Check :size="26" /></div>
           <div class="max-w-xl space-y-2">
-            <p class="text-[15px] font-semibold">Secure link active: <span class="mono">{{ baseTrim }}</span></p>
-            <p v-if="keys?.mode === 'factory'" class="text-warn">Factory keys: test only.</p>
+            <p class="text-[15px] font-semibold">SDM on: <span class="mono">{{ baseTrim }}</span></p>
+            <p v-if="keys?.mode === 'factory'" class="text-warn">Factory keys</p>
           </div>
         </div>
-        <div v-if="keys?.mode === 'own'" class="mx-auto max-w-xl rounded-xl border border-line px-4 py-3">
-          <p class="font-semibold">Server verification</p>
-          <ul class="mt-1 list-disc space-y-1.5 pl-5 text-muted">
-            <li><span class="mono text-fg">p</span>: encrypted PICC data, Key 1 (AES)</li>
-            <li><span class="mono text-fg">c</span>: truncated CMAC, session key from Key 2, over the text after “https://” up to the c value</li>
-            <li class="text-fg">Never share Key 0. Send Key 1 and 2 only over a secure channel.</li>
-          </ul>
-        </div>
+        <dl v-if="keys?.mode === 'own'" class="info-dl mx-auto max-w-xl">
+          <dt class="mono">p=</dt>
+          <dd>PICCData · AES {{ keyShort(LINK_KEYS.picc) }}</dd>
+          <dt class="mono">c=</dt>
+          <dd>SDMMAC (truncated CMAC) · session key from {{ keyShort(LINK_KEYS.mac) }} · input: URI after “https://” up to c=</dd>
+          <dt>Server</dt>
+          <dd>{{ keyShort(LINK_KEYS.picc) }}, {{ keyShort(LINK_KEYS.mac) }} only · never Key 0</dd>
+        </dl>
       </template>
       <template #done-actions>
-        <button type="button" class="btn" @click="checkLink"><SearchCheck :size="14" /> Check a link</button>
+        <button type="button" class="btn" @click="checkLink"><SearchCheck :size="14" /> Check link</button>
       </template>
     </WizardShell>
   </TaskPage>

@@ -22,9 +22,9 @@ import { useTagSummary } from '../../../state/summary';
 /** Order of the key changes: the master key last, because it is needed to change the others. */
 export const KEY_ORDER = [1, 2, 3, 4, 0] as const;
 
-/** Plain name of a key slot. */
+/** Name of a key slot: 'Key 0'. */
 export function keyLabel(keyNo: number): string {
-  return keyNo === 0 ? 'Master key' : `Key ${keyNo}`;
+  return `Key ${keyNo}`;
 }
 
 /** Joins labels as "A, B and C". */

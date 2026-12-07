@@ -82,7 +82,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Read-only">
+  <TaskPage :title="task.title">
     <template v-if="summary.present" #actions>
       <button class="btn" :disabled="summary.loading" @click="refresh">
         <LoaderCircle v-if="summary.loading" :size="14" class="spin" />

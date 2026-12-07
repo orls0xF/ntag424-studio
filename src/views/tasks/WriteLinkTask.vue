@@ -3,7 +3,7 @@
 // write changes (and give a key when rewriting needs one), 3) write one link
 // record, read it back to confirm. Never changes the tag's settings or keys.
 import { computed, ref, watch } from 'vue';
-import { CircleCheck, Globe, LoaderCircle, Nfc } from '@lucide/vue';
+import { CircleCheck, LoaderCircle, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { FileSettings, KeyRef } from '../../lib/types';
 import { plainError, plainErrorWith } from '../../lib/plainErrors';
@@ -26,7 +26,7 @@ const task = taskById('write-link');
 const { summary, refresh, noteKeys } = useTagSummary();
 
 const STEPS: WizardStep[] = [
-  { id: 'address', title: 'Address' },
+  { id: 'address', title: 'URI' },
   { id: 'check', title: 'Check' },
   { id: 'write', title: 'Write' },
 ];
@@ -125,7 +125,7 @@ const canContinue = computed(() => {
       );
   }
 });
-const continueLabel = computed(() => (step.value === 2 ? 'Write link' : 'Continue'));
+const continueLabel = computed(() => (step.value === 2 ? 'Write' : 'Continue'));
 
 async function onContinue(s: number) {
   error.value = null;
@@ -207,7 +207,7 @@ function openRead() {
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Static NDEF URL. Keys and rules unchanged." :refresh-on-back="wrote">
+  <TaskPage :title="task.title" :refresh-on-back="wrote">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"
@@ -224,7 +224,7 @@ function openRead() {
       <template #address>
         <div class="max-w-2xl space-y-3">
           <div>
-            <label class="label" for="wl-url">Web address</label>
+            <label class="label" for="wl-url">URI</label>
             <input
               id="wl-url"
               v-model="address"
@@ -243,49 +243,34 @@ function openRead() {
             </p>
           </div>
 
-          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="Replaces the secure link" />
-
-          <div v-if="check.url" aria-label="Preview">
-            <p class="section-label mb-2">Phone preview</p>
-            <div class="flex max-w-md items-start gap-3 rounded-2xl border border-line bg-surface-2 p-3 shadow-sm">
-              <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><Globe :size="18" /></span>
-              <div class="min-w-0">
-                <p class="font-semibold">Open {{ check.host }}?</p>
-                <p class="truncate text-muted">{{ check.url }}</p>
-              </div>
-            </div>
-          </div>
+          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="Replaces the SDM URI" />
         </div>
       </template>
 
       <!-- Step 2 -->
       <template #check>
-        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" />
+        <EmptyState v-if="!summary.present" :icon="Nfc" title="No tag" />
         <p v-else-if="loadingSettings || !settings" class="flex items-center gap-2 text-muted">
           <LoaderCircle v-if="loadingSettings" :size="14" class="spin" /> {{ loadingSettings ? 'Checking…' : 'Check failed' }}
         </p>
         <div v-else class="max-w-3xl space-y-4">
-          <dl class="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2">
-            <dt class="text-muted">Now</dt>
+          <dl class="info-dl">
+            <dt>Now</dt>
             <dd class="font-mono text-[12.5px] break-all">{{ current }}</dd>
             <template v-if="access.kind !== 'off'">
-              <dt class="text-muted">After</dt>
+              <dt>After</dt>
               <dd class="font-mono text-[12.5px] font-semibold break-all">{{ check.url }}</dd>
             </template>
           </dl>
 
           <!-- Cannot be rewritten -->
-          <RiskNotice v-if="access.kind === 'off' && access.forever" variant="warning" title="Locked forever: not writable" />
-          <RiskNotice v-else-if="access.kind === 'off'" variant="warning" title="Write is Never">
-            Change the Link file rules first.
-          </RiskNotice>
+          <RiskNotice v-if="access.kind === 'off' && access.forever" variant="warning" title="Locked forever" />
+          <RiskNotice v-else-if="access.kind === 'off'" variant="warning" title="W: Never" />
 
           <template v-else>
             <!-- Replaces a secure link -->
-            <RiskNotice v-if="nowDynamic && overlap === 0" variant="warning" title="Replaces the secure link" />
-            <RiskNotice v-if="overlap > 0" variant="warning" title="Overlaps the secure link codes">
-              Turn the secure link off (Link file), or shorten by {{ overlap }} characters.
-            </RiskNotice>
+            <RiskNotice v-if="nowDynamic && overlap === 0" variant="warning" title="Replaces the SDM URI" />
+            <RiskNotice v-if="overlap > 0" variant="warning" title="Overlaps the SDM offsets">SDM off, or {{ overlap }} characters shorter</RiskNotice>
 
             <!-- Key -->
             <div v-if="needsKey && overlap === 0" class="space-y-2">
@@ -298,18 +283,20 @@ function openRead() {
                 :initial="summary.keys === 'factory' ? 'factory' : 'vault'"
               />
             </div>
-            <RiskNotice v-else-if="access.kind === 'anyone' && overlap === 0">No key needed</RiskNotice>
+            <RiskNotice v-else-if="access.kind === 'anyone' && overlap === 0" title="W: Anyone" />
           </template>
         </div>
       </template>
 
       <!-- Step 3 -->
       <template #write>
-        <EmptyState v-if="!summary.present" :icon="Nfc" title="Place the tag on the reader" />
-        <div v-else class="max-w-2xl space-y-3">
-          <p class="text-muted">Tag{{ tagUid ? ` ${tagUid}` : '' }}:</p>
-          <p class="rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-[15px] break-all">{{ check.url }}</p>
-        </div>
+        <EmptyState v-if="!summary.present" :icon="Nfc" title="No tag" />
+        <dl v-else class="info-dl">
+          <dt>UID</dt>
+          <dd class="mono">{{ tagUid ?? '–' }}</dd>
+          <dt>URI</dt>
+          <dd class="font-mono text-[14px] break-all">{{ check.url }}</dd>
+        </dl>
       </template>
 
       <!-- Done -->
@@ -317,7 +304,7 @@ function openRead() {
         <div class="flex flex-col items-center gap-3 py-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><CircleCheck :size="26" /></div>
           <div>
-            <p class="text-[15px] font-semibold">Link written{{ readBackNote ? '' : ' and verified' }}</p>
+            <p class="text-[15px] font-semibold">URI written{{ readBackNote ? '' : ' · verified' }}</p>
           </div>
           <div class="w-full max-w-2xl text-left">
             <BigLink v-if="check.url" :url="check.url" />

@@ -11,13 +11,12 @@
 // Events
 //   checked(ok, url)   after each read: ok = the link passed the check, url = the link read (null when none)
 import { computed, onMounted, ref } from 'vue';
-import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, RefreshCw, Smartphone } from '@lucide/vue';
+import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, RefreshCw } from '@lucide/vue';
 import * as api from '../../../lib/api';
 import type { SdmSettings, SunVerifyResult } from '../../../lib/types';
 import { isDemo, loadMock } from '../../../lib/bridge';
 import { plainError } from '../../../lib/plainErrors';
 import { call } from '../../../state/app';
-import Explain from '../../../components/Explain.vue';
 import { LINK_KEYS, keyRef, type KeyMode } from './secureLink';
 import LinkText from './LinkText.vue';
 
@@ -52,7 +51,7 @@ async function read() {
     const info = await call(() => api.ndefRead());
     const url = info.records.find((r) => r.uri)?.uri;
     if (!url) {
-      error.value = 'No link returned. Set it up again.';
+      error.value = 'No URI returned.';
       emit('checked', false, null);
       return;
     }
@@ -82,58 +81,39 @@ async function simulatePhoneTap() {
 onMounted(read);
 
 const RESULT = {
-  valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Working' },
-  replay: { icon: History, cls: 'banner-warn', iconCls: 'text-warn', title: 'Valid codes, counter did not increase' },
-  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'Check failed' },
-  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'Check incomplete' },
+  valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Valid' },
+  replay: { icon: History, cls: 'banner-warn', iconCls: 'text-warn', title: 'Valid, read ctr not increased' },
+  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'Invalid: p= / c= do not match the keys' },
+  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'p= / c= unreadable' },
 } as const;
 </script>
 
 <template>
   <div class="space-y-4">
     <div v-if="busy && !latest" class="flex items-center gap-2 text-muted">
-      <LoaderCircle :size="16" class="spin" /> Reading link…
+      <LoaderCircle :size="16" class="spin" /> Reading…
     </div>
 
-    <div v-if="error" class="banner banner-danger" role="alert">
-      <CircleX :size="18" class="mt-0.5 shrink-0 text-danger" />
-      <p>{{ error }}</p>
-    </div>
+    <p v-if="error" class="banner banner-danger" role="alert"><CircleX :size="16" class="mt-0.5 shrink-0" /> {{ error }}</p>
 
     <template v-if="latest">
-      <div class="banner" :class="RESULT[latest.verdict].cls">
-        <component :is="RESULT[latest.verdict].icon" :size="20" class="mt-0.5 shrink-0" :class="RESULT[latest.verdict].iconCls" />
-        <div class="min-w-0">
-          <p class="text-[15px] font-semibold">{{ RESULT[latest.verdict].title }}</p>
-          <p v-if="latest.verdict === 'valid'" class="mt-0.5">
-            Codes match.
-            <template v-if="latest.counter !== null">
-              <Explain term="tap counter">Tap count</Explain>: <span class="font-semibold">{{ latest.counter }}</span><template v-if="step !== null && step > 0"> (+{{ step }})</template>.
-            </template>
-          </p>
-          <p v-else-if="latest.verdict === 'replay'" class="mt-0.5">Same link as before.</p>
-          <p v-else-if="latest.verdict === 'invalid'" class="mt-0.5">Codes do not match the keys. Set it up again.</p>
-          <p v-else class="mt-0.5">Codes unreadable. Set it up again.</p>
-        </div>
-      </div>
+      <p class="banner font-semibold" :class="RESULT[latest.verdict].cls">
+        <component :is="RESULT[latest.verdict].icon" :size="16" class="mt-0.5 shrink-0" />
+        {{ RESULT[latest.verdict].title }}
+        <span v-if="latest.verdict === 'valid' && latest.counter !== null" class="font-normal text-fg">· read ctr {{ latest.counter }}<template v-if="step !== null && step > 0"> (+{{ step }})</template></span>
+      </p>
 
       <div>
-        <p class="section-label mb-2">{{ reads.length > 1 ? 'Reads' : 'Link read' }}</p>
+        <p class="info-title">Reads</p>
         <ul class="space-y-1.5">
-          <li v-for="(r, i) in [...reads].reverse()" :key="r.url" class="flex items-start gap-3 rounded-lg border border-line px-3 py-2" :class="i > 0 ? 'opacity-60' : ''">
-            <span class="w-16 shrink-0 text-xs text-muted">{{ r.counter !== null ? `Tap ${r.counter}` : '—' }}</span>
+          <li v-for="(r, i) in [...reads].reverse()" :key="r.url" class="flex items-start gap-3" :class="i > 0 ? 'opacity-60' : ''">
+            <span class="w-16 shrink-0 text-xs text-muted">{{ r.counter !== null ? `ctr ${r.counter}` : '—' }}</span>
             <LinkText :url="r.url" class="min-w-0 flex-1" />
           </li>
         </ul>
       </div>
 
-      <div v-if="latest.verdict === 'valid'" class="flex items-start gap-3 rounded-xl border border-line bg-surface-2 px-4 py-3">
-        <Smartphone :size="20" class="mt-0.5 shrink-0 text-accent" />
-        <div class="min-w-0 flex-1">
-          <p class="font-semibold">Try a phone tap, then Read again</p>
-          <p v-if="phoneUrl" class="mt-2 text-xs text-muted">Simulated phone opened: <LinkText :url="phoneUrl" /></p>
-        </div>
-      </div>
+      <p v-if="phoneUrl" class="text-xs text-muted">Demo read: <LinkText :url="phoneUrl" /></p>
     </template>
 
     <div class="flex flex-wrap gap-2">
@@ -142,7 +122,7 @@ const RESULT = {
         <RefreshCw v-else :size="14" />
         Read again
       </button>
-      <button v-if="isDemo && latest" class="btn text-violet" title="Demo only" @click="simulatePhoneTap"><Hand :size="14" /> Demo: phone tap</button>
+      <button v-if="isDemo && latest" class="btn text-violet" title="Demo only" @click="simulatePhoneTap"><Hand :size="14" /> Demo: external read</button>
     </div>
   </div>
 </template>

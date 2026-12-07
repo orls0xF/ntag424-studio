@@ -155,7 +155,7 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
 </script>
 
 <template>
-  <TaskPage :title="task.title" subtitle="Verify a SUN link offline">
+  <TaskPage :title="task.title">
     <WizardShell
       v-model:step="step"
       :steps="STEPS"

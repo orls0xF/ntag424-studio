@@ -30,7 +30,7 @@ const uid = `lock-skip-${useId()}`;
 </script>
 
 <template>
-  <li class="flex items-start gap-3 px-4 py-3.5" :class="open && skip ? 'bg-surface-2/60' : ''">
+  <li class="flex items-start gap-3 py-3" :class="open && skip ? 'opacity-70' : ''">
     <component :is="ICON[status]" :size="18" class="mt-px shrink-0" :class="COLOR[status]" aria-hidden="true" />
     <div class="min-w-0 flex-1">
       <p class="font-semibold">
