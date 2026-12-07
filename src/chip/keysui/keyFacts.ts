@@ -2,7 +2,7 @@
 // (factory / yours / unknown, from src/state/summary.ts):
 //
 //   keyEvidence[n]       how the state was learned: which attempt, when (never any key bytes)
-//   evidenceText(n)      that, in one plain sentence
+//   evidenceText(n)      that, in a few words ('factory refused · 10:42')
 //   keyVersions[n]       the key version read from the tag ({ value, note, loading }), undefined = not read
 //   readKeyVersion(n)    reads it (GetKeyVersion: read-only, needs no key, keeps the unlocked key)
 //   savedKey(n)          what "Your keys" holds for this tag and slot (records only, no bytes)
@@ -16,7 +16,7 @@ import type { VaultKeyMeta } from '../../lib/types';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, cardReady, tagVaultEntry } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
-import { isKeyNo, keyLabel, type KeyNo } from '../keys';
+import { isKeyNo, keyShort, type KeyNo } from '../keys';
 
 /** How a key slot's state was learned. */
 export type EvidenceKind =
@@ -107,28 +107,28 @@ function clock(at: number): string {
 }
 
 /**
- * How the state of key `n` is known, in one plain sentence, or null when
+ * How the state of key `n` is known, in a few words, or null when
  * nothing was tried yet (`state` is the summary's state for the slot).
  */
 export function evidenceText(n: KeyNo, state: string): string | null {
   const e = keyEvidence[n];
   if (!e) {
-    if (state === 'factory') return 'Factory key accepted';
-    if (state === 'custom') return 'Factory key refused';
+    if (state === 'factory') return 'factory accepted';
+    if (state === 'custom') return 'factory refused';
     return null;
   }
-  const at = ` (at ${clock(e.at)})`;
+  const at = ` · ${clock(e.at)}`;
   switch (e.kind) {
     case 'factory-accepted':
-      return `Factory key accepted${at}`;
+      return `factory accepted${at}`;
     case 'factory-refused':
-      return `Factory key refused${at}`;
+      return `factory refused${at}`;
     case 'own-accepted':
-      return `Pasted key accepted${at}`;
+      return `pasted key accepted${at}`;
     case 'vault-accepted':
-      return `Saved key accepted${at}`;
+      return `saved key accepted${at}`;
     case 'replaced':
-      return e.factory ? `Reset to factory${at}` : `Replaced${at}`;
+      return e.factory ? `reset to factory${at}` : `replaced${at}`;
   }
 }
 
@@ -181,7 +181,7 @@ export function savedKey(n: KeyNo): SavedKey {
   };
 }
 
-/** Name of the key for sentences: 'the master key' / 'Key 2'. */
+/** Name of a key: 'Key 2'. */
 export function keyName(n: KeyNo): string {
-  return n === 0 ? 'the master key' : keyLabel(n);
+  return keyShort(n);
 }

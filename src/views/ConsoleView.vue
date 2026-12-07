@@ -101,22 +101,17 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
 <template>
   <div>
-    <div class="banner banner-warn mb-4">
-      <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-warn" />
-      <div>
-        <p class="font-medium">Raw APDUs. No safety checks.</p>
-        <p class="text-muted">Sending relocks the unlocked key. ChangeKey, ChangeFileSettings, SetConfiguration need {{ CONFIRM.console }}.</p>
-      </div>
-    </div>
+    <p class="banner banner-warn mb-4">
+      <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
+      <span><b>Raw APDUs</b> · relocks the unlocked key · C4 / 5F / 5C need <span class="mono font-semibold">{{ CONFIRM.console }}</span></span>
+    </p>
 
-    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag on the reader" />
+    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag" />
 
     <div v-else class="grid grid-cols-1 gap-4 2xl:grid-cols-[1.2fr_1fr]">
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title"><SquareTerminal :size="15" /> Type a command</h2>
-        </div>
-        <div class="card-body space-y-3">
+      <section>
+        <p class="info-title flex items-center gap-1.5"><SquareTerminal :size="13" /> C-APDU</p>
+        <div class="space-y-3">
           <form class="flex gap-2" @submit.prevent="submit">
             <input
               v-model="input"
@@ -138,11 +133,11 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
             <span v-else-if="validation.bytes" class="text-subtle">{{ validation.bytes }} bytes</span>
             <span v-if="validation.warning" class="text-warn">{{ validation.warning }}</span>
             <span class="flex-1" />
-            <span class="text-subtle"><span class="kbd">↑</span> <span class="kbd">↓</span> history · <span class="kbd">Enter</span> send</span>
+            <span class="text-subtle"><span class="kbd">↑</span> <span class="kbd">↓</span> · <span class="kbd">Enter</span></span>
           </div>
-          <div v-if="hint" class="rounded-lg border p-3" :class="hint.risk === 'danger' ? 'border-danger/40 bg-danger-soft' : 'border-line bg-surface-2'">
+          <div v-if="hint">
             <div class="flex items-center gap-2">
-              <span class="chip" :class="RISK_CHIP[hint.risk]">{{ hint.risk === 'danger' ? 'Dangerous' : hint.risk === 'write' ? 'Writes' : 'Read only' }}</span>
+              <span class="chip" :class="RISK_CHIP[hint.risk]">{{ hint.risk === 'danger' ? 'dangerous' : hint.risk === 'write' ? 'writes' : 'read-only' }}</span>
               <span class="font-semibold">{{ hint.name }}</span>
             </div>
             <p class="mt-1 text-muted">{{ hint.description }}</p>
@@ -150,7 +145,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               <li v-for="d in hint.details" :key="d">• {{ d }}</li>
             </ul>
           </div>
-          <p v-else-if="validation.ok" class="text-xs text-subtle">Unknown command</p>
+          <p v-else-if="validation.ok" class="text-xs text-subtle">Unknown INS</p>
           <div>
             <p class="section-label mb-1.5">Examples</p>
             <div class="flex flex-wrap gap-1.5">
@@ -174,27 +169,27 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">Answers</h2>
-          <button class="btn btn-ghost btn-sm" :disabled="!results.length" @click="results = []"><Trash2 :size="13" /> Clear</button>
+      <section>
+        <div class="flex items-center justify-between">
+          <p class="info-title">R-APDU</p>
+          <button class="btn btn-sm" :disabled="!results.length" @click="results = []"><Trash2 :size="13" /> Clear</button>
         </div>
-        <div class="card-body">
-          <p v-if="!results.length" class="text-muted">Responses, newest first</p>
+        <div>
+          <p v-if="!results.length" class="text-muted">–</p>
           <div class="space-y-2">
-            <div v-for="r in results" :key="r.id" class="rounded-lg border border-line p-3">
+            <div v-for="r in results" :key="r.id" class="border-b border-line pb-2">
               <div class="flex items-center gap-2 text-xs">
                 <span class="text-subtle">{{ r.at }}</span>
                 <span v-if="r.name" class="font-medium">{{ r.name }}</span>
                 <span class="flex-1" />
-                <span v-if="r.result?.sessionDropped" class="chip chip-warn h-5">key locked again</span>
+                <span v-if="r.result?.sessionDropped" class="vbadge vbadge-warn">relocked</span>
                 <SwBadge v-if="r.result" :sw="r.result.sw" show-text />
               </div>
               <button type="button" class="mt-1.5 block w-full cursor-pointer text-left font-mono text-[12px] text-accent hover:underline" title="Load into the input" @click="input = spacedHex(r.cmd)">
                 &gt; {{ spacedHex(r.cmd) }}
               </button>
               <div v-if="r.result" class="mt-1 flex items-start gap-1">
-                <p class="hex flex-1" :class="r.result.data ? 'text-fg' : 'text-subtle'">&lt; {{ r.result.data ? spacedHex(r.result.data) : '(no data, status only)' }}</p>
+                <p class="hex flex-1" :class="r.result.data ? 'text-fg' : 'text-subtle'">&lt; {{ r.result.data ? spacedHex(r.result.data) : '(SW only)' }}</p>
                 <CopyButton v-if="r.result.data" :value="r.result.data" />
               </div>
               <p v-else-if="r.error" class="mt-1 text-xs text-danger">{{ r.error }}</p>
@@ -210,15 +205,12 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
       confirm-label="Send anyway"
       :phrase="CONFIRM.console"
       irreversible
+      warning="No save-first, no preview: can lock the tag for good."
       :busy="sending"
       @close="confirmOpen = false"
       @confirm="send"
     >
-      <p>{{ hint?.description }}</p>
-      <p class="mt-2 font-mono text-[12px] break-all">{{ spacedHex(input) }}</p>
-      <p class="mt-2 text-muted">
-        No save-first, no rule preview. A wrong value can lock the tag for good.
-      </p>
+      <p class="font-mono text-[12px] break-all">{{ spacedHex(input) }}</p>
     </ConfirmDialog>
   </div>
 </template>

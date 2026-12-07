@@ -100,10 +100,10 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
   }
 
   if (file.length > 256) warnings.push(`The NDEF file is ${file.length} bytes but file 02 holds 256.`);
-  if (input.access.read !== FREE) warnings.push('Read access is not free: phones will not be able to read the NDEF file.');
+  if (input.access.read !== FREE) warnings.push('Read access is not free: the NDEF file needs a key.');
   if (input.access.write === FREE) warnings.push('Write access is free: anyone can overwrite the NDEF message.');
   if (input.access.change === NEVER) warnings.push('Change access Never makes these settings permanent.');
-  if (input.commMode !== 'plain') warnings.push('Comm mode must be Plain for phones to read the NDEF file.');
+  if (input.commMode !== 'plain') warnings.push('Comm mode must be Plain for keyless NDEF reads.');
   if (sdm && !picc && !ctr && input.ctrRetKey !== NEVER)
     warnings.push('No counter in the template ({PICC} or {CTR}): SDMReadCtr stays disabled, so SDMCtrRet is set to Never (F) as the tag requires.');
 

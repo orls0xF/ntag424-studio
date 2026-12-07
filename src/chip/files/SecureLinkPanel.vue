@@ -1,51 +1,28 @@
 <script setup lang="ts">
-// The secure link of file 2, explained: the codes the tag writes into the link
-// at every tap (p= hidden tag ID and count, c= signature) and the key that
-// makes each one, the tap counter, and "Test it now": the link is read like a
-// phone reads it (the tap counter moves on by one) and checked on this
-// computer with the same logic as the "Check a link" task (checkLink).
+// SDM test of file 2, for the ACTIONS zone of the file inspector: reads the
+// NDEF file without a key (as any reader does: the SDM read counter moves on
+// by one) and verifies p= / c= on this computer with the same logic as the
+// "Check a link" task (checkLink), with the factory keys or Your keys.
 //
 // Props: none (file 2 only)
+// Events
+//   close   the panel's close button
 import { computed, ref, watch } from 'vue';
-import { ArrowRight, CircleCheck, CircleHelp, CircleX, FlaskConical, History, LoaderCircle, SearchCheck } from '@lucide/vue';
-import { FREE, NEVER } from '../../lib/fileSettings';
+import { CircleCheck, CircleHelp, CircleX, History, LoaderCircle, SearchCheck, X } from '@lucide/vue';
+import { FREE } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { app, tagUid } from '../../state/app';
 import VaultUnlock from '../../components/VaultUnlock.vue';
 import { checkLink, type CheckOutcome } from '../../views/tasks/read-write-check/checkLink';
 import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
 import { savedSlots, type KeyChoice } from '../../views/tasks/read-write-check/keyChoice';
-import { CODE_NAMES } from '../content';
-import { activeKey, fileViews, holdTag, keyStates, lockAgain, present, reread, select, summary } from '../chipState';
-import { accessColor, accessInk, isKeyNo, keyColor, keyInk, keyShort, type KeyNo } from '../keys';
+import { activeKey, fileViews, holdTag, keyStates, lockAgain, present, reread, summary } from '../chipState';
+import { isKeyNo, keyShort, type KeyNo } from '../keys';
+
+const emit = defineEmits<{ close: [] }>();
 
 const view = computed(() => fileViews.value[2]);
 const sdm = computed(() => (view.value.settings?.sdmEnabled ? view.value.settings.sdm : null));
-
-interface Code {
-  kind: 'picc' | 'mac' | 'uid' | 'ctr';
-  param: string;
-  key: KeyNo | null;
-}
-const codes = computed<Code[]>(() => {
-  const s = sdm.value;
-  if (!s) return [];
-  const parts = view.value.content?.parts ?? [];
-  const nameOf = (kind: Code['kind'], fallback: string) => {
-    const p = parts.find((x) => x.kind === 'code' && x.code === kind);
-    return p && p.kind === 'code' ? p.name : fallback;
-  };
-  const out: Code[] = [];
-  if (isKeyNo(s.metaRead)) out.push({ kind: 'picc', param: nameOf('picc', 'p'), key: s.metaRead });
-  else if (s.metaRead === FREE) {
-    if (s.uidMirror) out.push({ kind: 'uid', param: nameOf('uid', 'uid'), key: null });
-    if (s.readCtrMirror) out.push({ kind: 'ctr', param: nameOf('ctr', 'ctr'), key: null });
-  }
-  if (isKeyNo(s.fileRead)) out.push({ kind: 'mac', param: nameOf('mac', 'c'), key: s.fileRead });
-  return out;
-});
-
-const counterCond = computed(() => sdm.value?.ctrRet ?? NEVER);
 
 // ---- Test it now
 const sigKey = computed<KeyNo | null>(() => (sdm.value && isKeyNo(sdm.value.fileRead) ? sdm.value.fileRead : null));
@@ -86,9 +63,9 @@ const phonesCanRead = computed(() => {
 });
 const blocked = computed<string | null>(() => {
   if (!present.value) return 'No tag';
-  if (!phonesCanRead.value) return 'Link not readable without a key';
-  if (sigKey.value === null) return 'No signature (c=) to check';
-  if (!choice.value) return 'Unlock Your keys first';
+  if (!phonesCanRead.value) return 'R needs a key';
+  if (sigKey.value === null) return 'No c=';
+  if (!choice.value) return 'Your keys locked';
   return null;
 });
 
@@ -126,194 +103,65 @@ async function testNow() {
 }
 
 const VERDICT = {
-  genuine: { title: 'Genuine, new tap', icon: CircleCheck, tone: 'ok' },
-  reused: { title: 'Reused link', icon: History, tone: 'warn' },
-  invalid: { title: 'Not valid', icon: CircleX, tone: 'danger' },
-  cant: { title: 'Can’t check', icon: CircleHelp, tone: 'muted' },
+  genuine: { title: 'Valid', icon: CircleCheck, tone: 'ok' },
+  reused: { title: 'Replayed', icon: History, tone: 'warn' },
+  invalid: { title: 'Invalid', icon: CircleX, tone: 'danger' },
+  cant: { title: 'Not checked', icon: CircleHelp, tone: 'muted' },
 } as const;
 const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : null));
 </script>
 
 <template>
-  <div v-if="sdm" class="space-y-3">
-
-    <!-- The codes and the key that makes each -->
-    <ul class="space-y-1.5">
-      <li
-        v-for="c in codes"
-        :key="c.kind"
-        class="code cx-dimmable"
-        :style="{ '--cc': c.key !== null ? keyColor(c.key) : 'var(--access-free)', '--hit-color': c.key !== null ? keyColor(c.key) : undefined }"
-        :data-opens="c.key !== null ? String(c.key) : undefined"
-      >
-        <span class="param">{{ c.param }}=</span>
-        <div class="min-w-0 flex-1">
-          <p class="text-[12.5px] font-semibold">{{ CODE_NAMES[c.kind].title }}</p>
-          <p v-if="CODE_NAMES[c.kind].text" class="text-[11.5px] leading-snug text-muted">{{ CODE_NAMES[c.kind].text }}</p>
-        </div>
-        <span v-if="c.key !== null" class="maker" :style="{ color: keyInk(c.key) }">{{ keyShort(c.key) }}</span>
-        <span v-else class="maker" style="color: var(--access-free-ink)">No key</span>
-      </li>
-    </ul>
-
-    <!-- Tap counter -->
-    <div class="counter">
-      <span class="min-w-0 flex-1 text-left">
-        <span class="block text-[12.5px] font-semibold">Tap counter</span>
-        <span class="block text-[11.5px] text-muted">
-          <template v-if="summary.counter !== null">&nbsp;</template>
-          <template v-else-if="counterCond === NEVER">Only inside p=</template>
-          <template v-else-if="counterCond === FREE">Not read yet</template>
-          <template v-else>Read: <span :style="{ color: accessInk(counterCond) }">{{ keyShort(counterCond) }}</span></template>
-        </span>
-      </span>
-      <span v-if="summary.counter !== null" class="count" :style="{ '--cc': accessColor(counterCond) }">{{ summary.counter }}</span>
-      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Show tap counter" title="Show tap counter" @click="select('counter')">
-        <ArrowRight :size="14" />
-      </button>
+  <div v-if="sdm" class="test">
+    <div class="flex items-center gap-2">
+      <p class="act-title m-0! flex-1">Test SDM</p>
+      <div class="seg seg-xs" role="group" aria-label="Keys">
+        <button type="button" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
+        <button type="button" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-1" aria-label="Close" @click="emit('close')"><X :size="14" /></button>
     </div>
+    <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" />
+    <button type="button" class="btn btn-primary mt-2 w-full" :disabled="!!blocked || busy" :title="blocked ?? (activeKey !== null ? `Locks ${keyShort(activeKey)}` : undefined)" @click="testNow">
+      <LoaderCircle v-if="busy" :size="14" class="spin" /><SearchCheck v-else :size="14" /> Read and verify
+    </button>
+    <p v-if="error" class="mt-2 text-[12px] text-danger" role="status">{{ error }}</p>
 
-    <!-- Test it now -->
-    <div class="test">
-      <div class="flex items-center gap-2">
-        <FlaskConical :size="15" class="text-muted" />
-        <p class="flex-1 text-[13px] font-semibold">Test</p>
-        <div class="seg" role="group" aria-label="Keys to check with">
-          <button type="button" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
-          <button type="button" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
-        </div>
-      </div>
-      <p class="mt-1.5 text-[11.5px] leading-snug text-muted">
-        Tap counter +1.<template v-if="activeKey !== null"> Locks {{ keyShort(activeKey) }}.</template>
-      </p>
-      <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" boxed />
-      <button type="button" class="btn btn-primary mt-2.5 w-full" :disabled="!!blocked || busy" @click="testNow">
-        <LoaderCircle v-if="busy" :size="14" class="spin" /><SearchCheck v-else :size="14" /> Tap and check
-      </button>
-      <p v-if="blocked && !(source === 'vault' && !app.vault?.unlocked)" class="mt-1.5 text-[11.5px] text-subtle">{{ blocked }}</p>
-      <p v-if="error" class="mt-2 text-[12px] text-danger" role="status">{{ error }}</p>
-
-      <div v-if="outcome && verdict" class="verdict" :class="`v-${verdict.tone}`" role="status">
-        <component :is="verdict.icon" :size="22" class="shrink-0" />
-        <div class="min-w-0">
-          <p class="text-[13.5px] font-semibold">{{ verdict.title }}</p>
-          <p class="mt-0.5 text-[12px] text-fg/85">
-            <template v-if="outcome.kind === 'genuine'">
-              <template v-if="outcome.counter !== null">Tap {{ outcome.counter }}</template>
-            </template>
-            <template v-else-if="outcome.kind === 'reused'">Tap {{ outcome.counter }} already checked.</template>
-            <template v-else>{{ outcome.reason }}</template>
-          </p>
-          <button v-if="tested" type="button" class="more" @click="checkThisLink(tested)">More checks →</button>
-        </div>
-      </div>
+    <div v-if="outcome && verdict" class="verdict" :class="`v-${verdict.tone}`" role="status">
+      <component :is="verdict.icon" :size="16" class="shrink-0" />
+      <span class="font-semibold">{{ verdict.title }}</span>
+      <span class="min-w-0 flex-1 truncate text-fg/80" :title="outcome.kind === 'genuine' || outcome.kind === 'reused' ? undefined : outcome.reason">
+        <template v-if="outcome.kind === 'genuine' || outcome.kind === 'reused'"><template v-if="outcome.counter !== null">ctr {{ outcome.counter }}</template></template>
+        <template v-else>{{ outcome.reason }}</template>
+      </span>
+      <button v-if="tested" type="button" class="btn btn-sm" @click="checkThisLink(tested)">Details</button>
     </div>
   </div>
 </template>
 
 <style scoped>
-.code {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 11px;
-  border: 1px solid color-mix(in srgb, var(--cc) 32%, transparent);
-  background: color-mix(in srgb, var(--cc) 8%, transparent);
-}
-.param {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 34px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 8px;
-  font: 700 12.5px/1 var(--font-mono);
-  color: #11151b;
-  background: var(--cc);
-  box-shadow: 0 0 14px -5px var(--cc);
-}
-.maker {
-  flex-shrink: 0;
+.seg-xs > button {
+  height: 22px;
+  padding: 0 8px;
   font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.counter {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 10px;
-  border-radius: 11px;
-  border: 1px solid var(--c-border);
-  background: var(--c-surface-2);
-}
-.count {
-  min-width: 34px;
-  padding: 2px 8px;
-  border-radius: 7px;
-  font: 700 14px/1.4 var(--font-mono);
-  text-align: center;
-  color: var(--c-fg);
-  background: color-mix(in srgb, var(--cc) 14%, var(--c-surface));
-  border: 1px solid color-mix(in srgb, var(--cc) 40%, transparent);
-}
-.test {
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--c-border);
-  background: linear-gradient(180deg, var(--c-surface-2), transparent);
 }
 .verdict {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 11px;
-  border: 1px solid var(--c-border);
-  animation: rise 0.3s ease-out;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 12.5px;
 }
 .v-ok {
   color: var(--c-ok);
-  border-color: color-mix(in srgb, var(--c-ok) 40%, transparent);
-  background: var(--c-ok-soft);
 }
 .v-warn {
   color: var(--c-warn);
-  border-color: color-mix(in srgb, var(--c-warn) 40%, transparent);
-  background: var(--c-warn-soft);
 }
 .v-danger {
   color: var(--c-danger);
-  border-color: color-mix(in srgb, var(--c-danger) 40%, transparent);
-  background: var(--c-danger-soft);
 }
 .v-muted {
   color: var(--c-muted);
-  background: var(--c-surface-2);
-}
-.more {
-  margin-top: 4px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--c-accent);
-  cursor: pointer;
-}
-.more:hover {
-  text-decoration: underline;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .verdict {
-    animation: none;
-  }
 }
 </style>

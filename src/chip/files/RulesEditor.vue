@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// Changes the four rules of a file, inside the file inspector: one coloured
-// select per rule (Anyone, Key 0..4, Never), the new rule in plain words under
-// each, and a before / after preview with warnings (phones losing the link,
-// anyone able to rewrite it, a key you may not have…). Saving asks for
+// Changes the four access rights of a file, in the ACTIONS zone of the file
+// inspector: one coloured select per right (Anyone, Key 0..4, Never), and a
+// before / after list with short warnings. Saving asks for
 // confirmation; an irreversible change (Change rules = Never) or letting anyone
 // change the rules needs the exact phrase from api.ts CONFIRM, which the Rust
 // core checks again. The link and the secure-link layout are kept as they are.
@@ -24,7 +23,8 @@ import { call } from '../../state/app';
 import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import { activeKey, canDo, fileViews, holdTag, keyStates, type FileNo } from '../chipState';
-import { RIGHTS, RIGHT_LABELS, accessColor, accessInk, accessLabel } from '../keys';
+import { RIGHTS, accessColor, accessInk, accessLabel } from '../keys';
+import { RIGHT_NAME, RIGHT_SHORT, fileName } from '../panel/names';
 import AccessPicker from './AccessPicker.vue';
 import { changeLine, planRuleChange, withRules } from './rules';
 
@@ -86,7 +86,7 @@ async function save(typed: string | null) {
   try {
     const input = JSON.parse(JSON.stringify(withRules(s, draft.value)));
     await holdTag(() => call(() => api.fileChangeSettings(props.fileNo, input, p.phrase ? typed : null)));
-    toast('ok', p.irreversible ? `${view.value.meta.title} locked forever` : `Rules saved on ${view.value.meta.title}`);
+    toast('ok', p.irreversible ? `${fileName(props.fileNo)} locked forever` : `${fileName(props.fileNo)}: access rights saved`);
     confirmOpen.value = false;
     emit('done');
   } catch (e) {
@@ -103,47 +103,45 @@ function pill(c: AccessCond) {
 const confirmLabel = computed(() => {
   if (plan.value?.irreversible) return 'Lock forever';
   if (plan.value?.phrase) return 'Allow anyone';
-  return 'Save rules';
+  return 'Save';
 });
 </script>
 
 <template>
   <div class="editor">
     <div class="flex items-center gap-2">
-      <Settings2 :size="15" class="text-muted" />
-      <p class="flex-1 text-[13px] font-semibold">{{ preset === 'lock-forever' ? 'Lock forever' : 'Change rules' }}</p>
-      <button type="button" class="btn btn-ghost btn-sm" :disabled="!dirty || busy" title="Back to the tag's rules" @click="reset"><RotateCcw :size="13" /> Reset</button>
+      <Settings2 :size="14" class="text-muted" />
+      <p class="flex-1 text-[12.5px] font-semibold">{{ preset === 'lock-forever' ? 'Lock forever' : 'Access rights' }}</p>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="!dirty || busy" title="Back to the tag's values" @click="reset"><RotateCcw :size="13" /> Reset</button>
       <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close editor" @click="emit('cancel')"><X :size="14" /></button>
     </div>
 
-    <p v-if="!fs || !draft" class="mt-3 text-[12.5px] text-muted">Rules not read yet</p>
+    <p v-if="!fs || !draft" class="mt-3 text-[12.5px] text-muted">Reading…</p>
     <template v-else>
       <div class="mt-3 space-y-2.5">
         <div v-for="r in RIGHTS" :key="r" class="row" :class="{ changed: draft[r] !== fs.access[r] }">
-          <label :for="`re-${fileNo}-${r}`" class="lbl">{{ RIGHT_LABELS[r].short }}</label>
+          <label :for="`re-${fileNo}-${r}`" class="lbl" :title="RIGHT_NAME[r]">{{ RIGHT_SHORT[r] }}</label>
           <div class="min-w-0 flex-1">
             <AccessPicker :id="`re-${fileNo}-${r}`" v-model="draft[r]" :disabled="busy" />
-            <p v-if="draft[r] !== fs.access[r]" class="mt-1 text-[11.5px] leading-snug text-subtle">now: {{ accessLabel(fs.access[r]) }}</p>
           </div>
         </div>
       </div>
 
       <!-- Before / after -->
       <div class="preview">
-        <p class="section-label mb-2">Before → after</p>
         <p v-if="!plan?.changes.length" class="text-[12px] text-subtle">No changes</p>
         <template v-else-if="plan">
           <ul class="space-y-1.5">
             <li v-for="c in plan.changes" :key="c.right" class="flex flex-wrap items-center gap-1.5 text-[12px]">
-              <span class="w-[86px] shrink-0 text-muted">{{ RIGHT_LABELS[c.right].short }}</span>
+              <span class="w-[28px] shrink-0 text-muted">{{ RIGHT_SHORT[c.right] }}</span>
               <span class="pill old" :style="pill(c.from)">{{ accessLabel(c.from) }}</span>
               <ArrowRight :size="12" class="text-subtle" />
               <span class="pill" :style="pill(c.to)">{{ accessLabel(c.to) }}</span>
             </li>
           </ul>
           <p v-if="plan.reading || plan.writing" class="mt-2.5 text-[12px] leading-relaxed">
-            <template v-if="plan.reading">Can read: <b>{{ plan.reading.from }}</b> → <b>{{ plan.reading.to }}</b>. </template>
-            <template v-if="plan.writing">Can write: <b>{{ plan.writing.from }}</b> → <b>{{ plan.writing.to }}</b>.</template>
+            <template v-if="plan.reading">Read: <b>{{ plan.reading.from }}</b> → <b>{{ plan.reading.to }}</b>. </template>
+            <template v-if="plan.writing">Write: <b>{{ plan.writing.from }}</b> → <b>{{ plan.writing.to }}</b>.</template>
           </p>
           <ul v-if="plan.notes.length" class="mt-2.5 space-y-1.5">
             <li v-for="n in plan.notes" :key="n.text" class="note" :class="n.tone">
@@ -166,7 +164,7 @@ const confirmLabel = computed(() => {
           :disabled="!dirty || !allowed || busy"
           @click="confirmOpen = true"
         >
-          <LoaderCircle v-if="busy" :size="13" class="spin" /> {{ plan?.irreversible ? 'Lock forever…' : 'Save rules…' }}
+          <LoaderCircle v-if="busy" :size="13" class="spin" /> {{ plan?.irreversible ? 'Lock forever…' : 'Save…' }}
         </button>
       </div>
     </template>
@@ -174,7 +172,7 @@ const confirmLabel = computed(() => {
     <ConfirmDialog
       v-if="plan"
       :open="confirmOpen"
-      :title="plan.irreversible ? `Lock ${view.meta.title} forever` : `New rules for ${view.meta.title}`"
+      :title="plan.irreversible ? `Lock ${fileName(fileNo)} forever` : `${fileName(fileNo)}: access rights`"
       :confirm-label="confirmLabel"
       :phrase="plan.phrase"
       :irreversible="plan.irreversible"
@@ -194,11 +192,6 @@ const confirmLabel = computed(() => {
 
 <style scoped>
 .editor {
-  margin-top: 8px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--c-border-strong);
-  background: var(--c-surface-2);
   animation: open 0.2s ease-out;
 }
 .row {
@@ -207,7 +200,7 @@ const confirmLabel = computed(() => {
   gap: 10px;
 }
 .lbl {
-  width: 86px;
+  width: 28px;
   flex-shrink: 0;
   padding-top: 7px;
   font-size: 12px;
@@ -219,10 +212,6 @@ const confirmLabel = computed(() => {
 }
 .preview {
   margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px dashed var(--c-border-strong);
-  background: var(--c-surface);
 }
 .pill {
   display: inline-flex;

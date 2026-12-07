@@ -6,7 +6,7 @@ defineProps<{ icon: Component; title: string; text?: string }>();
 </script>
 
 <template>
-  <div class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line px-6 py-12 text-center">
+  <div class="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
     <div class="flex size-11 items-center justify-center rounded-xl bg-surface-2 text-muted">
       <component :is="icon" :size="20" />
     </div>

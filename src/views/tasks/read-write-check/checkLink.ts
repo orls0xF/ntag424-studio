@@ -245,19 +245,19 @@ async function attempt(url: string, layout: Layout, keys: KeySet): Promise<Attem
 /** Checks a link. Never throws: problems become a 'cant' outcome. */
 export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
   const url = input.url.trim();
-  if (!isWebLink(url)) return { kind: 'cant', reason: 'Not a web link (needs https://)', result: null, source: null };
+  if (!isWebLink(url)) return { kind: 'cant', reason: 'Not an https:// URI', result: null, source: null };
 
   const layouts: Layout[] = [];
   if (input.tagSdm) {
     if (!isKeyNo(input.tagSdm.fileRead)) {
-      return { kind: 'cant', reason: 'Tag link has no signature (c=)', result: null, source: 'tag' };
+      return { kind: 'cant', reason: 'No c= in the tag URI', result: null, source: 'tag' };
     }
     layouts.push({ sdm: input.tagSdm, source: 'tag' });
   }
   const codes = findCodes(url);
   if (codes) layouts.push({ sdm: guessSettings(codes, 'none'), source: 'link' }, { sdm: guessSettings(codes, 'text'), source: 'link' });
   if (!layouts.length) {
-    return { kind: 'cant', reason: 'No secure code in this link', result: null, source: null };
+    return { kind: 'cant', reason: 'No p= / c= in this URI', result: null, source: null };
   }
 
   // Key sets to try, the tag on the reader first.
@@ -266,7 +266,7 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
   if (choice.source === 'vault') {
     const wanted = choice.uid ? input.entries.filter((e) => e.uid === choice.uid) : [...input.entries].sort((a, b) => Number(b.uid === input.tagUid) - Number(a.uid === input.tagUid));
     for (const entry of wanted) if (savedSlots(entry).length) keySets.push({ kind: 'saved', entry });
-    if (!keySets.length) return { kind: 'cant', reason: 'No saved keys for this tag', result: null, source: null };
+    if (!keySets.length) return { kind: 'cant', reason: 'No saved keys for this UID', result: null, source: null };
   } else {
     keySets.push({ kind: 'fixed', meta: fixedKeyRef(choice), file: fixedKeyRef(choice, true) });
   }
@@ -286,19 +286,19 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
   }
 
   const guessed = !input.tagSdm;
-  const onlyGuess = guessed ? ' Layout guessed: place the tag to read it.' : '';
+  const onlyGuess = guessed ? ' SDM layout guessed (no tag).' : '';
   switch (best?.failure) {
     case 'signature':
       return {
         kind: 'invalid',
-        reason: `Signature mismatch.${onlyGuess}`,
+        reason: `CMAC mismatch.${onlyGuess}`,
         result: best.result,
         source: best.source,
       };
     case 'no-tag':
       return {
         kind: 'cant',
-        reason: 'Tag not in Your keys',
+        reason: 'UID not in Your keys',
         result: best.result,
         source: best.source,
       };
@@ -307,8 +307,8 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
         kind: 'invalid',
         reason:
           choice.source === 'vault' && !choice.uid
-            ? `No saved key decrypts this link.${onlyGuess}`
-            : `Wrong keys, or link altered.${onlyGuess}`,
+            ? `No saved key decrypts p=.${onlyGuess}`
+            : `Wrong keys or altered URI.${onlyGuess}`,
         result: best?.result ?? null,
         source: best?.source ?? null,
       };

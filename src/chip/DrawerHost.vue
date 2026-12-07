@@ -48,15 +48,12 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
           </template>
           <template v-else>
             <span class="ic neutral"><Vault :size="17" /></span>
-            <div class="min-w-0">
-              <h2 class="text-[15px] font-semibold tracking-tight">Your keys</h2>
-              <p class="truncate text-xs text-subtle">Encrypted on this computer</p>
-            </div>
+            <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Your keys</h2>
             <div class="flex-1" />
           </template>
           <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" aria-label="Close" title="Close (Esc)" @click="closeDrawer"><X :size="16" /></button>
         </header>
-        <div class="min-h-0 flex-1" :class="app.drawer === 'log' ? 'flex flex-col' : 'overflow-y-auto px-5 py-5'">
+        <div class="min-h-0 flex-1" :class="app.drawer === 'console' ? 'overflow-y-auto px-5 py-5' : 'flex flex-col'">
           <ApduLogPanel v-if="app.drawer === 'log'" embedded class="min-h-0 flex-1" />
           <ConsoleView v-else-if="app.drawer === 'console'" />
           <VaultView v-else />

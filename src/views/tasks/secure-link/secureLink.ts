@@ -46,11 +46,11 @@ export function templateInput(base: string): SunTemplateInput {
 /** A plain problem with the typed web address, or null when it can be used. */
 export function addressProblem(raw: string): string | null {
   const v = raw.trim();
-  if (!v) return 'Enter your verification URL';
-  if (/\s/.test(v)) return 'No spaces allowed';
+  if (!v) return 'Required';
+  if (/\s/.test(v)) return 'No spaces';
   if (!/^https?:\/\//i.test(v)) return 'Must start with https://';
   if (/[{}]/.test(v)) return 'No { or } allowed';
-  if (v.includes('#')) return 'Remove the # part (codes go at the end)';
+  if (v.includes('#')) return 'No # fragment';
   let url: URL;
   try {
     url = new URL(v);
@@ -59,7 +59,7 @@ export function addressProblem(raw: string): string | null {
   }
   if (!url.hostname.includes('.') && url.hostname !== 'localhost') return 'Invalid address';
   const params = new URLSearchParams(url.search);
-  if (params.has('p') || params.has('c')) return 'Remove p= and c= (added automatically)';
+  if (params.has('p') || params.has('c')) return 'No p= / c= (added by the app)';
   return null;
 }
 
@@ -89,13 +89,13 @@ export function fileBlocker(fs: FileSettings | null): string | null {
   const { write, readWrite, change } = fs.access;
   if (change === NEVER) return 'Locked forever';
   if (change !== FREE && change !== LINK_KEYS.master) {
-    return 'Rules need a key other than Key 0. Use expert tools.';
+    return 'C needs a key other than Key 0: use File 02 expert';
   }
   const canWrite = [write, readWrite].some((c) => c === FREE || c === LINK_KEYS.master);
   if (!canWrite) {
     return write === NEVER && readWrite === NEVER
-      ? 'Link write is Never'
-      : 'Link write needs a key other than Key 0. Use expert tools.';
+      ? 'W: Never'
+      : 'W needs a key other than Key 0: use File 02 expert';
   }
   return null;
 }
@@ -114,7 +114,7 @@ export function authFailure(e: unknown): string {
 export function writeFailure(e: unknown): string {
   const err = toAppError(e);
   if (nothingChanged(err)) return plainErrorWith(err, 'Nothing changed.');
-  return plainErrorWith(err, 'Link may be partly written. Put the tag back and press Try again.');
+  return plainErrorWith(err, 'NDEF may be partly written. Try again.');
 }
 
 /**
@@ -123,9 +123,9 @@ export function writeFailure(e: unknown): string {
  */
 export function settingsFailure(e: unknown, wasSecure: boolean): string {
   const err = toAppError(e);
-  const now = wasSecure ? 'Checks fail until finished.' : 'Codes are zeros until finished.';
+  const now = wasSecure ? 'p= / c= invalid until done.' : 'p= / c= are zeros until done.';
   if (nothingChanged(err)) {
-    return `${plainErrorWith(err, 'Link written, SUN not enabled.')} ${now} Press Try again.`;
+    return `${plainErrorWith(err, 'NDEF written, SDM not on.')} ${now} Try again.`;
   }
-  return `${plainErrorWith(err, 'Link written, SUN state unknown.')} ${now} Put the tag back and press Try again (safe to repeat).`;
+  return `${plainErrorWith(err, 'NDEF written, SDM state unknown.')} ${now} Try again (safe to repeat).`;
 }

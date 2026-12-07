@@ -303,63 +303,89 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   re-reads only what depends on it.
 - **Inspector** (`inspectors/index.ts` registry): FileInspector, KeyInspector,
   IdentityInspector, CounterInspector, SettingsInspector; nothing selected shows
-  `ChipGuide.vue`.
-  - Files (`files/`): the four rules in words (`rules.ts`, `FileRules.vue`),
-    the content behind a locked plate with an inline unlock (`FileContentView.vue`),
-    the secure link with "Test it now" (`SecureLinkPanel.vue`), and inline
-    editors for content (`ContentEditor.vue`) and rules (`RulesEditor.vue` +
-    `AccessPicker.vue`, before/after preview, `LOCK FOREVER` / `FREE CHANGE`).
-  - Keys (`keysui/`): how each key's state was learned and its key version
-    (`keyFacts.ts`), what it opens (`KeyOpensList.vue`, same data as the
-    traces), its saved copy in Your keys (`KeyVaultCard.vue`, reveal/copy via
-    `useReveal.ts`, masked again after 20 s), replace / protect actions.
-  - Identity / tap counter / chip settings: the genuine check with what it
-    proves, the odometer and "why copies get caught", and the danger zone
-    (`chipConfig.ts`: Random ID, LRP mode, failed-try limit, with the
-    `RANDOM UID FOREVER` / `LRP FOREVER` / `KEY LOCKOUT RISK` phrases; what the
-    app set is remembered per tag for the run, since the tag never reports it).
-  Every write started from an inspector runs inside `holdTag()`. Actions use `ActionButton.vue` (padlock in the key's colour,
-  enabled only when that key is unlocked or anyone may, otherwise "Unlock Key N
-  to do this"); guided tasks that ask for the key themselves are marked
-  `asksForKey`. `UnlockKey.vue` unlocks one key (factory / Your keys / paste,
-  one attempt per press, wrong-try note, one key at a time); `AuthDialog`
-  (`openAuth`) shows it in a dialog.
+  `ChipGuide.vue` (only the issues, one line each with its button, and the
+  colour key as coloured chips). Header: the real name ("File 02 · NDEF",
+  "Key 0" with a small "master" tag, "SDM read counter", "Configuration").
+  **Every panel has two zones** (`panel/PanelZones.vue`, classes `.zones`,
+  `.zone-info`, `.zone-actions` in `styles.css`):
+  - **INFO** at the top: plain labels, values and badges only (`.info-dl`,
+    `.info-title`, `.vbadge`), no borders, boxes, hover or anything that looks
+    clickable. The only control allowed there is a segmented toggle (`.seg`,
+    e.g. Text / Hex).
+  - **ACTIONS** in a footer that stays in view: real controls only.
+    `ActionButton.vue` is a bordered, filled button with a hover state; when
+    its key is not unlocked it is disabled and shows only a small padlock in
+    that key's colour (seal for Never, grey padlock while the rules are not
+    read; the reason is in the tooltip). With `edit` it looks like an
+    editable value (input look, pencil). An inline editor (content, access
+    rights, failed-auth counter, SDM test) opens in place of the buttons.
+  - Files (`files/`): access rights as R / W / RW / C badges (`FileRules.vue`,
+    `rules.ts`), SDM roles (p= / c= and their keys), the content
+    (`FileContentView.vue`); actions: Unlock Key N (unlock dialog), Write URI,
+    Raw bytes (`ContentEditor.vue`), Set up SDM, SDM off, Test SDM
+    (`SecureLinkPanel.vue`), Check link, Access rights (`RulesEditor.vue` +
+    `AccessPicker.vue`, `LOCK FOREVER` / `FREE CHANGE`), Lock forever, Expert,
+    SDM layout.
+  - Keys (`keysui/`): state (factory / own / unknown), last authentication and
+    key version (`keyFacts.ts`), what it grants (`KeyOpensList.vue`, same data
+    as the traces), its saved copy in Your keys (reveal / copy via
+    `useReveal.ts`, masked again after 20 s); actions: unlock
+    (`UnlockKey.vue`), Replace Key N, Protect all, Reveal, Copy, Your keys, Version.
+  - Identity / SDM read counter / configuration: UID, originality signature
+    and GetVersion fields; counter value and where it appears; Random ID, LRP,
+    failed-auth counter (`chipConfig.ts`, with the `RANDOM UID FOREVER` /
+    `LRP FOREVER` / `KEY LOCKOUT RISK` phrases; what the app set is remembered
+    per tag for the run, since the tag never reports it).
+  Every write started from an inspector runs inside `holdTag()`. Guided tasks
+  that ask for the key themselves are marked `asksForKey`. `UnlockKey.vue`
+  unlocks one key (factory / Your keys / paste, one attempt per press, one key
+  at a time); `AuthDialog` (`openAuth`) shows it in a dialog.
 - **Dialogs** (`modals.ts`, `openTask(id, props)` in `state/app.ts`): the six
   guided tasks, `change-key` (ChangeKeyWizard), `file-expert` (FilePanel: bytes,
-  data and rule editors) and `sun-builder` (SunView, from the link file's
-  inspector). The chip settings danger zone lives in the settings inspector. Closing a dialog re-reads the tag; WizardShell's
-  `busy` keeps it from being closed meanwhile.
+  data and rule editors) and `sun-builder` (SunView, "SDM layout"). Closing a
+  dialog re-reads the tag; WizardShell's `busy` keeps it from being closed
+  meanwhile. Wizards and drawers follow the same INFO / ACTIONS rule: the step
+  shows names, values and the step's inputs; Back / Continue sit in a footer
+  that stays in view (WizardShell, the Modal footer, the Tag summary footer,
+  the Your keys drawer footer).
 
-Simple-UI building blocks: `components/wizard/WizardShell.vue` (stepper frame),
-`components/Explain.vue` + `lib/glossary.ts` ("?" with a one-sentence
-explanation), `components/RiskNotice.vue` (info / warning / irreversible),
-`components/TaskPage.vue` (task frame inside its dialog, with Close),
-`components/SummaryRow.vue`, `components/VaultUnlock.vue` (unlock "Your keys"
-in place, without leaving a task), `lib/plainErrors.ts` (`plainError()`). On the
-main path the copy avoids chip jargon (SDM, SUN, APDU, PICC, …).
+Text rules: no sentences on the main screen, only names, values and badges,
+with the real technical names (File 01 · CC, File 02 · NDEF, File 03 · Data,
+Key 0..4, SDM, R / W / RW / C, factory / own / unknown, Random ID, LRP). A "?"
+(`components/Explain.vue` + `lib/glossary.ts`) only on real technical terms
+(CC, NDEF, SDM, LRP, Random ID, originality signature), each a definition of
+about ten words. An irreversible action keeps ONE short warning line
+(`ConfirmDialog` `warning`, `RiskNotice`) and the exact confirmation phrase.
+
+Building blocks: `components/wizard/WizardShell.vue` (stepper frame, sticky
+footer), `components/RiskNotice.vue` (one line: info / warning /
+irreversible), `components/TaskPage.vue` (task frame inside its dialog, with
+Close), `components/VaultUnlock.vue` (unlock "Your keys" in place, without
+leaving a task), `lib/plainErrors.ts` (`plainError()`), `chip/panel/names.ts`
+(file and right names).
 
 The six guided tasks only orchestrate the existing commands in `lib/api.ts`;
 each keeps its helpers in a folder next to it:
 
-- **Read the tag** (`ReadTagTask.vue`): read-only; link, rewrite protection,
-  keys, genuine chip, serial number, with technical details on request.
-- **Write a simple link** (`WriteLinkTask.vue`, `read-write-check/`): writes one
+- **Tag summary** (`ReadTagTask.vue`): read-only; NDEF, W / C of File 02,
+  Key 0, originality, UID, with the raw values on request (Summary / Raw).
+- **Write URI** (`WriteLinkTask.vue`, `read-write-check/`): writes one
   URI record and reads it back; never changes settings or keys. On a tag that
   keeps its secure-link settings it refuses an address that would reach the
   first per-tap code (`lib/secureLink.ts` `mirrorStart()`).
-- **Set up a secure link** (`SecureLinkTask.vue`, `secure-link/`): base address
+- **Set up SDM** (`SecureLinkTask.vue`, `secure-link/`): base address
   + `?p={PICC}&c={MAC}`; PICC with key 1, MAC with key 2, MAC input from the
   start of the URL text; read free, write / read-write / change with key 0.
   "Customize" opens the secure-link builder dialog pre-filled (`views/sun/shared.ts`
   `builderSeed`).
-- **Protect with keys** (`ProtectKeysTask.vue`, `protect/`): replaces keys 1–4
+- **Replace all keys** (`ProtectKeysTask.vue`, `protect/`): replaces keys 1–4
   then the master key with random keys, each saved in the vault first, with
   resume after an interruption.
 - **Lock forever** (`LockForeverTask.vue`, `lock/`): checklist, plan built
   from a fresh read of the link file settings and the link (write, read-write
   and change become never; everything else copied), the `LOCK FOREVER` phrase,
   read-back. The Done screen shows what was locked, not the tag on the reader now.
-- **Check a link** (`CheckLinkTask.vue`, `read-write-check/checkLink.ts`):
+- **Check link** (`CheckLinkTask.vue`, `read-write-check/checkLink.ts`):
   offline `sunVerify` with the vault, factory or a typed key; remembers the last
   accepted tap number per UID (localStorage) to spot reused links.
 

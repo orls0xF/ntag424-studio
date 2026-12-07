@@ -73,7 +73,7 @@ const vaultProblem = computed<string | null>(() => {
   if (!e) return 'No saved keys for this tag';
   if (props.keyNo !== null && !savedSlots(e).includes(props.keyNo)) {
     return props.keyNo === 0
-      ? `The master key of “${entryName(e)}” is not saved. Choose another option.`
+      ? `Key 0 of “${entryName(e)}” not saved`
       : `Key ${props.keyNo} of “${entryName(e)}” is not saved. Choose another option.`;
   }
   return null;

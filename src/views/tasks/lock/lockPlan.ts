@@ -79,12 +79,12 @@ export interface PlainRow {
 export function plainRows(fs: FileSettings, planned: FileSettingsInput): PlainRow[] {
   const a = fs.access;
   const p = planned.access;
-  const link = (on: boolean) => (on ? 'On' : 'Off');
+  const link = (on: boolean) => (on ? 'on' : 'off');
   const rows: PlainRow[] = [
-    { what: 'Write', before: whoCanEither(a.write, a.readWrite), after: whoCanEither(p.write, p.readWrite), changed: true },
-    { what: 'Change rules', before: whoCan(a.change), after: whoCan(p.change), changed: true },
-    { what: 'Read', before: whoCanEither(a.read, a.readWrite), after: whoCan(p.read), changed: false },
-    { what: 'Secure link', before: link(fs.sdmEnabled), after: link(planned.sdmEnabled), changed: false },
+    { what: 'W · RW', before: whoCanEither(a.write, a.readWrite), after: whoCanEither(p.write, p.readWrite), changed: true },
+    { what: 'C', before: whoCan(a.change), after: whoCan(p.change), changed: true },
+    { what: 'R', before: whoCanEither(a.read, a.readWrite), after: whoCan(p.read), changed: false },
+    { what: 'SDM', before: link(fs.sdmEnabled), after: link(planned.sdmEnabled), changed: false },
   ];
   for (const r of rows) r.changed = r.before !== r.after;
   return rows;

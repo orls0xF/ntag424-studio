@@ -134,23 +134,23 @@ function onListKey(e: KeyboardEvent) {
         <button :aria-pressed="dir === 'out'" @click="dir = 'out'">Sent</button>
         <button :aria-pressed="dir === 'in'" @click="dir = 'in'">Answers</button>
       </div>
-      <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Only refusals</label>
+      <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Errors</label>
       <div class="flex-1" />
-      <button class="btn btn-ghost btn-sm" :disabled="!filtered.length" @click="copyAll"><Copy :size="13" /> Copy</button>
-      <button class="btn btn-ghost btn-sm" :disabled="!apduLog.length" @click="clearApduLog(); selectedId = null"><Trash2 :size="13" /> Clear</button>
+      <button class="btn btn-sm" :disabled="!filtered.length" @click="copyAll"><Copy :size="13" /> Copy</button>
+      <button class="btn btn-sm" :disabled="!apduLog.length" @click="clearApduLog(); selectedId = null"><Trash2 :size="13" /> Clear</button>
     </div>
     <div class="flex h-8 shrink-0 items-center gap-4 border-b border-line px-4 text-[11.5px] text-subtle">
-      <span class="flex items-center gap-1"><ArrowUpRight :size="12" class="text-accent" /> sent to the tag</span>
-      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-ok" /> answer: OK</span>
-      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-warn" /> more to come</span>
-      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-danger" /> refused</span>
-      <span class="ml-auto">Click a row · <span class="kbd">↑</span> <span class="kbd">↓</span></span>
+      <span class="flex items-center gap-1"><ArrowUpRight :size="12" class="text-accent" /> C-APDU</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-ok" /> 9000 / 9100</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-warn" /> 91AF</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-danger" /> error</span>
+      <span class="ml-auto"><span class="kbd">↑</span> <span class="kbd">↓</span></span>
     </div>
     <div class="flex min-h-0 flex-1">
       <div ref="scroller" class="relative min-w-0 flex-1 overflow-y-auto outline-none" tabindex="0" @scroll="onScroll" @keydown="onListKey">
         <div v-if="!filtered.length" class="flex flex-col items-center gap-2 px-6 py-12 text-center">
           <span class="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-muted"><Radio :size="18" /></span>
-          <p class="font-semibold">{{ apduLog.length ? 'Nothing matches' : 'Nothing sent yet' }}</p>
+          <p class="font-semibold">{{ apduLog.length ? 'No match' : 'Empty' }}</p>
         </div>
         <div :style="{ height: filtered.length * ROW + 'px' }" class="relative">
           <div
@@ -173,16 +173,16 @@ function onListKey(e: KeyboardEvent) {
       </div>
       <aside v-if="selected" class="w-[340px] shrink-0 overflow-y-auto border-l border-line p-3">
         <div class="mb-2 flex items-center justify-between">
-          <span class="section-label">{{ selected.direction === 'out' ? 'Sent to the tag' : 'Answer from the tag' }} · #{{ selected.id }}</span>
+          <span class="section-label">{{ selected.direction === 'out' ? 'C-APDU' : 'R-APDU' }} · #{{ selected.id }}</span>
           <CopyButton :value="fullHex(selected)" label="Copy hex" />
         </div>
         <p v-if="selected.label" class="mb-2 font-medium">{{ selected.label }}</p>
-        <p class="hex rounded-lg bg-surface-2 p-2" :class="tone(selected)">{{ spacedHex(fullHex(selected)) }}</p>
+        <p class="hex" :class="tone(selected)">{{ spacedHex(fullHex(selected)) }}</p>
         <dl class="dl mt-3 text-xs">
           <dt>Time</dt>
           <dd class="mono">{{ time(selected.timestampMs) }}</dd>
           <dt>Length</dt>
-          <dd>{{ selected.hex.length / 2 }} bytes{{ selected.direction === 'in' && selected.sw !== null ? ' + 2 status bytes' : '' }}</dd>
+          <dd>{{ selected.hex.length / 2 }} B{{ selected.direction === 'in' && selected.sw !== null ? ' + SW1 SW2' : '' }}</dd>
           <template v-if="selected.sw !== null">
             <dt>Result</dt>
             <dd>

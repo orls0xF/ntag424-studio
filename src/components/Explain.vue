@@ -3,8 +3,8 @@
 // explanation of a term. Use it next to any word a non-expert may not know.
 //
 // Props
-//   term?:  GlossaryTerm   key of GLOSSARY in src/lib/glossary.ts ('master key', 'factory keys',
-//                          'secure link', 'tap counter', 'random UID', 'vault')
+//   term?:  GlossaryTerm   key of GLOSSARY in src/lib/glossary.ts ('CC', 'NDEF', 'SDM', 'LRP',
+//                          'random UID', 'originality')
 //   title?: string         popover title; defaults to the glossary title (or nothing)
 //   text?:  string         explanation; overrides the glossary text (use it for one-off terms)
 // Slot

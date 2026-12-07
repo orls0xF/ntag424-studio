@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // WizardShell: a step-by-step frame for guided tasks. It draws the stepper,
-// the current step's title and one-line explanation, the step's slot, a
-// plain-language error area and the Back / Continue buttons. It does not move
+// the current step's title, the step's slot (information and the step's
+// inputs), an error line and, in a footer that stays in view (the ACTIONS
+// zone), the Back / Continue buttons. It does not move
 // between steps by itself: the parent owns `step` and decides when to advance
 // (often after an async call), so every step can validate or talk to the tag.
 //
 // Props
-//   steps:          WizardStep[]   { id: string; title: string; description?: string }; `id` is also the slot name
+//   steps:          WizardStep[]   { id: string; title: string; description?: string (not shown) }; `id` is also the slot name
 //   step:           number         index of the current step (use v-model:step)
 //   canContinue?:   boolean        Continue enabled (default true)
 //   busy?:          boolean        shows a spinner on Continue and disables both buttons (default false)
@@ -166,11 +167,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         </slot>
       </template>
       <template v-else-if="current">
-        <header class="mb-4">
-          <p class="section-label">Step {{ step + 1 }} of {{ steps.length }}</p>
-          <h2 class="mt-1 text-[17px] font-semibold tracking-tight">{{ current.title }}</h2>
-          <p v-if="current.description" class="mt-1 max-w-2xl text-muted">{{ current.description }}</p>
-        </header>
+        <h2 class="mb-4 text-[16px] font-semibold tracking-tight">{{ current.title }}</h2>
         <slot :name="current.id" />
       </template>
     </div>
@@ -178,7 +175,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     <!-- Error -->
     <div v-if="error && !done" class="px-5 pb-4">
       <div class="banner banner-danger" role="alert">
-        <CircleAlert :size="18" class="mt-0.5 shrink-0 text-danger" />
+        <CircleAlert :size="16" class="mt-0.5 shrink-0" />
         <p class="min-w-0 flex-1">{{ error }}</p>
         <button type="button" class="btn btn-ghost btn-sm btn-icon -my-1 -mr-2" aria-label="Dismiss the error" @click="emit('dismiss-error')">
           <X :size="14" />
@@ -187,7 +184,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     </div>
 
     <!-- Buttons -->
-    <footer class="flex items-center gap-2 border-t border-line px-5 py-3">
+    <footer class="wizard-actions sticky bottom-0 z-[1] flex items-center gap-2 rounded-b-xl border-t border-line-strong bg-surface-2 px-5 py-3">
       <slot name="footer-start" />
       <div class="flex-1" />
       <template v-if="done">

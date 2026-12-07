@@ -3,7 +3,6 @@
 // Shows what was locked as it was when the lock was sent (link, serial number),
 // not the tag on the reader now, which may be another one.
 import { Lock } from '@lucide/vue';
-import SummaryRow from '../../../components/SummaryRow.vue';
 
 defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapped: boolean }>();
 </script>
@@ -15,17 +14,19 @@ defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapp
     </div>
     <div>
       <p class="text-[17px] font-semibold">Locked forever</p>
-      <p v-if="uid" class="mt-1 text-muted">Verified · <span class="mono text-fg">{{ uid }}</span></p>
-      <p v-if="swapped" class="mx-auto mt-1 max-w-lg text-warn">Tag removed since; this is the locked tag.</p>
+      <p v-if="uid" class="mt-1 text-muted">verified · <span class="mono text-fg">{{ uid }}</span></p>
+      <p v-if="swapped" class="mx-auto mt-1 max-w-lg text-warn">Tag removed since</p>
     </div>
   </div>
-  <div class="divide-y divide-line overflow-hidden rounded-xl border border-line">
-    <SummaryRow label="Link" tone="ok" value="Frozen">
-      <span v-if="linkUrl" class="font-mono text-[12px] break-all">{{ linkUrl }}</span><span v-if="linkUrl && secure"> + SUN codes</span>
-    </SummaryRow>
-    <SummaryRow label="Rules" tone="ok" value="Frozen" />
-    <SummaryRow label="Reading" tone="ok" value="Unchanged" />
-    <SummaryRow v-if="secure" label="Secure link" tone="ok" value="On" />
-    <SummaryRow label="Keys" tone="neutral" value="Unchanged" />
-  </div>
+  <dl class="info-dl mx-auto max-w-xl">
+    <dt>NDEF</dt>
+    <dd>frozen <span v-if="linkUrl" class="font-mono text-[12px] break-all text-muted">{{ linkUrl }}<template v-if="secure"> + p= c=</template></span></dd>
+    <dt>W · RW · C</dt>
+    <dd>Never</dd>
+    <dt>R</dt>
+    <dd>unchanged</dd>
+    <template v-if="secure"><dt>SDM</dt><dd>on</dd></template>
+    <dt>Keys</dt>
+    <dd>unchanged</dd>
+  </dl>
 </template>

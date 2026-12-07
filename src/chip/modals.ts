@@ -44,13 +44,11 @@ export const MODALS: Record<ModalId, ModalDef> = {
   'file-expert': {
     component: FilePanel,
     frame: 'tool',
-    title: (p) => `File ${String(p.fileNo ?? '')} · expert tools`,
-    subtitle: 'Raw settings and bytes',
+    title: (p) => `File 0${String(p.fileNo ?? '')} · expert`,
   },
   'sun-builder': {
     component: SunView,
     frame: 'tool',
-    title: () => 'Secure link builder',
-    subtitle: 'SUN layout and verifier',
+    title: () => 'SDM layout',
   },
 };

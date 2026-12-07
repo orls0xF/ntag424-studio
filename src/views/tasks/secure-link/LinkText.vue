@@ -29,10 +29,10 @@ function tint(k: number) {
 
 <template>
   <span class="font-mono text-[12.5px] leading-5 break-all">
-    <template v-if="parts && parts.placeholder">{{ parts.base }}<span class="font-sans text-muted"> (+ per-tap codes)</span></template>
+    <template v-if="parts && parts.placeholder">{{ parts.base }}<span class="font-sans text-muted"> + p= c=</span></template>
     <template v-else-if="parts"
-      >{{ parts.head }}<span class="rounded-sm" :style="tint(piccKey)" :title="`Hidden tag ID and count, made with ${keyShort(piccKey)}`">{{ parts.p }}</span>{{ parts.mid
-      }}<span class="rounded-sm" :style="tint(macKey)" :title="`Signature, made with ${keyShort(macKey)}`">{{ parts.c }}</span>{{ parts.tail }}</template
+      >{{ parts.head }}<span class="rounded-sm" :style="tint(piccKey)" :title="`p= PICCData · ${keyShort(piccKey)}`">{{ parts.p }}</span>{{ parts.mid
+      }}<span class="rounded-sm" :style="tint(macKey)" :title="`c= SDMMAC · ${keyShort(macKey)}`">{{ parts.c }}</span>{{ parts.tail }}</template
     >
     <template v-else>{{ url }}</template>
   </span>

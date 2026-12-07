@@ -1,25 +1,25 @@
 <script setup lang="ts">
-// Identity inspector: what the chip is (product), its serial number (UID) with
-// a copy button, whether that number is fixed or random, the genuine-chip
-// check (NXP originality signature) with what it proves and what it does not,
-// and the GetVersion details behind "Technical details".
+// Identity inspector, in two zones.
+//   INFO     UID (fixed / Random ID), product, GetVersion fields, originality
+//            signature result
+//   ACTIONS  Copy UID, Check signature (NXP originality), Read real UID (Random ID,
+//            any key), Tag summary
 import { computed, ref } from 'vue';
-import { BadgeCheck, Eye, LoaderCircle, ScanLine, Shuffle, ShieldQuestion, ShieldX, Fingerprint, Check, X } from '@lucide/vue';
+import { BadgeCheck, Copy, Eye, ScanLine } from '@lucide/vue';
 import * as api from '../../lib/api';
 import { byteHex, spacedHex } from '../../lib/hex';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, openTask } from '../../state/app';
 import Explain from '../../components/Explain.vue';
-import CopyButton from '../../components/CopyButton.vue';
-import Disclosure from '../../views/tasks/read-write-check/Disclosure.vue';
-import { activeKey, checkGenuine, holdTag, present, select, summary } from '../chipState';
+import { copyText } from '../../lib/clipboard';
+import { toast } from '../../state/toasts';
+import { activeKey, checkGenuine, holdTag, present, summary } from '../chipState';
 import { configFacts } from '../chipConfig';
 import ActionButton from '../ActionButton.vue';
-import Section from './Section.vue';
+import PanelZones from '../panel/PanelZones.vue';
 
 const tag = computed(() => app.tag);
 const v = computed(() => tag.value?.version ?? null);
-const uidGroups = computed(() => summary.uid?.match(/.{2}/g) ?? null);
 const random = computed(() => configFacts.value.randomId.state === 'on');
 /** Serial number hidden by Random ID and not read with a key yet. */
 const hidden = computed(() => summary.identified && !summary.uid);
@@ -44,6 +44,16 @@ async function readRealUid() {
 }
 
 const genuine = computed(() => (summary.checkingGenuine ? 'checking' : summary.genuine));
+const GENUINE = {
+  yes: { text: 'valid · NXP', cls: 'vbadge-ok' },
+  no: { text: 'invalid', cls: 'vbadge-danger' },
+  checking: { text: 'checking…', cls: '' },
+  unknown: { text: 'not checked', cls: '' },
+} as const;
+
+async function copyUid() {
+  if (summary.uid && (await copyText(summary.uid))) toast('ok', 'UID copied');
+}
 
 /** A byte with its plain meaning when known. */
 function code(n: number, names: Record<number, string> = {}): string {
@@ -52,316 +62,75 @@ function code(n: number, names: Record<number, string> = {}): string {
 }
 const VENDOR: Record<number, string> = { 0x04: 'NXP' };
 const HW_TYPE: Record<number, string> = { 0x04: 'NTAG' };
-const SUBTYPE: Record<number, string> = { 0x02: '50 pF antenna', 0x08: '50 pF, tamper loop (TT)' };
-const STORAGE: Record<number, string> = { 0x11: '256 to 512 bytes' };
-const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
+const SUBTYPE: Record<number, string> = { 0x02: '50 pF', 0x08: '50 pF, TT' };
+const STORAGE: Record<number, string> = { 0x11: '256–512 B' };
+const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
 </script>
 
 <template>
-  <div>
-    <!-- Serial number -->
-    <Section title="Serial number">
-      <div class="plate">
-        <template v-if="!present || !summary.identified">
-          <p class="uid ghost">–– –– –– –– –– –– ––</p>
-        </template>
-        <template v-else-if="uidGroups">
-          <div class="flex items-center gap-1">
-            <p class="uid cx-etched min-w-0 flex-1">
-              <span v-for="(g, i) in uidGroups" :key="i" class="grp">{{ g }}</span>
-            </p>
-            <CopyButton :value="summary.uid ?? ''" label="Copy UID" />
-          </div>
-        </template>
-        <p v-else class="uid cx-etched hidden-uid">Hidden</p>
-        <p class="mt-1 text-[12px] text-muted">
-          <span class="font-medium text-fg">{{ summary.productName ?? 'NTAG 424 DNA' }}</span>
-          <template v-if="v"> · week {{ v.productionWeek }}, {{ v.productionYear }}</template>
-        </p>
-      </div>
+  <PanelZones>
+    <template #info>
+      <dl class="info-dl">
+        <dt>UID</dt>
+        <dd>
+          <span v-if="!present || !summary.identified" class="text-muted">–</span>
+          <span v-else-if="summary.uid" class="mono text-[13px] font-semibold">{{ spacedHex(summary.uid) }}</span>
+          <span v-else class="text-muted">hidden</span>
+          <span v-if="random" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>
+          <span v-if="configFacts.randomIdPending" class="vbadge vbadge-warn">Random ID next select</span>
+          <span v-if="random && app.realUid && summary.uid" class="vbadge">real UID</span>
+        </dd>
+        <dt><Explain term="originality">Originality</Explain></dt>
+        <dd>
+          <span class="vbadge" :class="GENUINE[genuine].cls">{{ GENUINE[genuine].text }}</span>
+          <span v-if="genuine !== 'yes' && genuine !== 'checking' && summary.genuineNote" class="text-[12px] text-muted">{{ summary.genuineNote }}</span>
+        </dd>
+        <dt>Product</dt>
+        <dd>{{ summary.productName ?? 'NTAG 424 DNA' }}</dd>
+      </dl>
 
-      <!-- Fixed or random -->
-      <div class="mt-3 flex gap-2.5 text-[12.5px]">
-        <span class="mode-ic" :class="random ? 'is-rand' : 'is-fixed'">
-          <Shuffle v-if="random" :size="14" />
-          <Fingerprint v-else :size="14" />
-        </span>
-        <div class="min-w-0">
-          <p class="font-semibold">
-            <template v-if="!present || !summary.identified">–</template>
-            <template v-else-if="random"><Explain term="random UID">Random ID</Explain></template>
-            <template v-else>Fixed UID</template>
-          </p>
-          <p v-if="configFacts.randomIdPending" class="text-muted">Random from the next tap.</p>
-          <p v-else-if="random" class="text-muted">Real UID readable with any key.</p>
-          <button type="button" class="link mt-1" @click="select('settings')">Chip settings →</button>
-        </div>
-      </div>
+      <template v-if="v">
+        <p class="info-title">GetVersion</p>
+        <dl class="info-dl">
+          <dt>Vendor</dt>
+          <dd>{{ code(v.vendorId, VENDOR) }}</dd>
+          <dt>Type</dt>
+          <dd>{{ code(v.hwType, HW_TYPE) }} · {{ code(v.hwSubType, SUBTYPE) }}</dd>
+          <dt>HW</dt>
+          <dd>{{ v.hwMajor }}.{{ v.hwMinor }}</dd>
+          <dt>SW</dt>
+          <dd>{{ v.swMajor }}.{{ v.swMinor }} · {{ byteHex(v.swType) }}/{{ byteHex(v.swSubType) }}</dd>
+          <dt>Storage</dt>
+          <dd>{{ code(v.hwStorageSize, STORAGE) }}</dd>
+          <dt>Protocol</dt>
+          <dd>{{ code(v.hwProtocol, PROTOCOL) }}</dd>
+          <dt>Made</dt>
+          <dd>week {{ v.productionWeek }}, {{ v.productionYear }}</dd>
+          <dt>Batch</dt>
+          <dd class="mono">{{ spacedHex(v.batchNo) }}</dd>
+          <dt>Fab key</dt>
+          <dd class="mono">{{ byteHex(v.fabKey) }}</dd>
+          <dt>ATS</dt>
+          <dd class="mono">{{ tag?.ats ? spacedHex(tag.ats) : '–' }}</dd>
+        </dl>
+      </template>
+    </template>
 
-      <div v-if="hidden" class="mt-3">
+    <template #actions>
+      <div class="act-grid">
         <ActionButton
-          label="Read real UID"
-          description="Any key"
-          :icon="Eye"
-          :needs="anyKey"
-          :busy="uidBusy"
-          @click="readRealUid"
-        />
-        <p v-if="uidError" class="mt-1.5 text-[12px] text-danger">{{ uidError }}</p>
-      </div>
-      <p v-else-if="random && app.realUid && summary.uid" class="mt-2 text-[12px] text-subtle">Real UID (phones see a random one)</p>
-    </Section>
-
-    <!-- Genuine -->
-    <Section title="Originality">
-      <div class="verdict" :class="genuine">
-        <div v-if="genuine === 'yes'" class="holo" aria-hidden="true">
-          <BadgeCheck :size="30" :stroke-width="2.2" />
-          <span class="holo-text">GENUINE<br />NXP</span>
-        </div>
-        <div v-else class="seal" :class="genuine" aria-hidden="true">
-          <LoaderCircle v-if="genuine === 'checking'" :size="26" class="spin" />
-          <ShieldX v-else-if="genuine === 'no'" :size="28" />
-          <ShieldQuestion v-else :size="28" />
-        </div>
-        <div class="min-w-0 flex-1 text-[12.5px]">
-          <p class="text-[13.5px] font-semibold">
-            <template v-if="genuine === 'yes'">Genuine NXP</template>
-            <template v-else-if="genuine === 'no'">Signature invalid</template>
-            <template v-else-if="genuine === 'checking'">Checking…</template>
-            <template v-else>Not checked</template>
-          </p>
-          <p v-if="genuine !== 'yes' && genuine !== 'checking' && summary.genuineNote" class="mt-0.5 text-muted">{{ summary.genuineNote }}</p>
-        </div>
-      </div>
-
-      <div class="mt-3">
-        <ActionButton
-          label="Check NXP signature"
-          :description="summary.uidRandom ? 'Random ID: needs any key' : undefined"
+          label="Check signature"
           :icon="BadgeCheck"
           :needs="summary.uidRandom ? anyKey : undefined"
           :busy="summary.checkingGenuine"
           trace-id="identity:genuine"
           @click="checkGenuine()"
         />
+        <ActionButton label="Copy UID" :icon="Copy" :disabled-reason="summary.uid ? null : 'UID hidden'" @click="copyUid" />
+        <ActionButton v-if="hidden" label="Read real UID" :icon="Eye" :needs="anyKey" :busy="uidBusy" @click="readRealUid" />
+        <ActionButton label="Tag summary" :icon="ScanLine" @click="openTask('read')" />
+        <p v-if="uidError" class="wide text-[12px] text-danger">{{ uidError }}</p>
       </div>
-
-      <ul class="mt-3 space-y-1 text-[12px] text-muted">
-        <li class="pt"><Check :size="13" class="ok" /> NXP made a chip with this UID</li>
-        <li class="pt"><X :size="13" class="no" /> Static: copies can replay it. Use a <Explain term="secure link">secure link</Explain>.</li>
-      </ul>
-    </Section>
-
-    <!-- Technical details -->
-    <Section title="More">
-      <ActionButton label="Tag summary" :icon="ScanLine" @click="openTask('read')" />
-      <div class="mt-3">
-        <Disclosure label="Show GetVersion details">
-          <p v-if="!v" class="text-[12px] text-muted">No tag</p>
-          <template v-else>
-            <dl class="tech">
-              <dt>Maker</dt>
-              <dd>{{ code(v.vendorId, VENDOR) }}</dd>
-              <dt>Product</dt>
-              <dd>{{ v.productName }}</dd>
-              <dt>Chip type</dt>
-              <dd>{{ code(v.hwType, HW_TYPE) }}</dd>
-              <dt>Subtype</dt>
-              <dd>{{ code(v.hwSubType, SUBTYPE) }}</dd>
-              <dt>Hardware</dt>
-              <dd>version {{ v.hwMajor }}.{{ v.hwMinor }}</dd>
-              <dt>Software</dt>
-              <dd>version {{ v.swMajor }}.{{ v.swMinor }} · type {{ byteHex(v.swType) }}/{{ byteHex(v.swSubType) }}</dd>
-              <dt>Memory</dt>
-              <dd>{{ code(v.hwStorageSize, STORAGE) }}</dd>
-              <dt>Radio</dt>
-              <dd>{{ code(v.hwProtocol, PROTOCOL) }}</dd>
-              <dt>Made</dt>
-              <dd>week {{ v.productionWeek }}, {{ v.productionYear }}</dd>
-              <dt>Batch</dt>
-              <dd class="mono">{{ spacedHex(v.batchNo) }}</dd>
-              <dt>Fab key</dt>
-              <dd class="mono">{{ byteHex(v.fabKey) }}</dd>
-              <dt>UID in GetVersion</dt>
-              <dd class="mono">{{ v.uid ? spacedHex(v.uid) : 'zeros (Random ID)' }}</dd>
-              <dt>Anticollision UID</dt>
-              <dd class="mono">{{ tag ? spacedHex(tag.anticollisionUid) : '–' }}</dd>
-              <dt><Explain title="ATS" text="Answer To Select: the chip's first reply to a reader.">ATS</Explain></dt>
-              <dd class="mono">{{ tag?.ats ? spacedHex(tag.ats) : '–' }}</dd>
-            </dl>
-            <div class="mt-3">
-              <div class="flex items-center justify-between">
-                <span class="section-label">Raw answer</span>
-                <CopyButton :value="v.raw" label="Copy raw answer" />
-              </div>
-              <p class="hex mt-1 rounded-lg bg-surface-2 p-2.5 text-muted">{{ spacedHex(v.raw) }}</p>
-            </div>
-          </template>
-        </Disclosure>
-      </div>
-    </Section>
-  </div>
+    </template>
+  </PanelZones>
 </template>
-
-<style scoped>
-.plate {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--region-border);
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--etch) 6%, transparent), transparent 70%),
-    var(--drawer-inset);
-}
-.uid {
-  font: 600 20px/1.3 var(--font-mono);
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.uid .grp + .grp {
-  margin-left: 0.42em;
-}
-.uid.ghost {
-  color: var(--c-subtle);
-  opacity: 0.6;
-}
-.hidden-uid {
-  letter-spacing: 0.04em;
-}
-.mode-ic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border-radius: 8px;
-}
-.mode-ic.is-fixed {
-  color: var(--c-muted);
-  background: var(--c-surface-3);
-}
-.mode-ic.is-rand {
-  color: var(--c-warn);
-  background: var(--c-warn-soft);
-}
-.link {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--c-accent);
-  cursor: pointer;
-}
-.link:hover {
-  text-decoration: underline;
-}
-
-.verdict {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--region-border);
-  background: var(--drawer-inset);
-}
-.verdict.yes {
-  border-color: color-mix(in srgb, #b48cff 40%, transparent);
-}
-.verdict.no {
-  border-color: color-mix(in srgb, var(--access-never) 45%, transparent);
-  background: color-mix(in srgb, var(--access-never) 7%, var(--drawer-inset));
-}
-.seal {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  color: var(--c-subtle);
-  border: 1.5px dashed var(--region-border-hover);
-}
-.seal.no {
-  color: var(--access-never-ink);
-  border: 1.5px solid color-mix(in srgb, var(--access-never) 55%, transparent);
-  background: color-mix(in srgb, var(--access-never) 10%, transparent);
-}
-.seal.checking {
-  color: var(--c-accent);
-}
-
-/* Holographic seal: a foil disc with a turning rainbow and a sheen. */
-.holo {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  width: 64px;
-  height: 64px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  color: #1b1530;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.55),
-    0 6px 22px -6px rgb(180 140 255 / 0.7);
-  overflow: hidden;
-}
-.holo::before {
-  content: '';
-  position: absolute;
-  inset: -10%;
-  z-index: -2;
-  background: conic-gradient(from 0deg, #ffd6f5, #c8f7ff, #fff6c2, #d9c6ff, #b9ffe1, #ffd6f5);
-}
-.holo::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.35) inset;
-  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.45) 48%, transparent 62%);
-}
-.holo-text {
-  font-size: 8.5px;
-  font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: 0.08em;
-  text-align: center;
-}
-
-.pt {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-}
-.pt > svg {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-.pt .ok {
-  color: var(--access-free-ink);
-}
-.pt .no {
-  color: var(--access-never-ink);
-}
-
-.tech {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 5px 14px;
-  font-size: 12px;
-}
-.tech dt {
-  color: var(--c-muted);
-}
-.tech dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-</style>

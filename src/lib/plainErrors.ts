@@ -20,7 +20,7 @@ export function plainError(e: unknown): string {
       return 'Permission denied';
     case 0x91ee:
     case 0x910e:
-      return 'Write failed. Hold the tag still and retry.';
+      return 'Write failed (tag moved?). Retry.';
     case 0x911e:
       return 'Integrity error (key mismatch)';
     default:

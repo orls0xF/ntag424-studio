@@ -103,7 +103,7 @@ const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl
           <div class="max-h-[70vh] overflow-y-auto px-5 py-4">
             <slot />
           </div>
-          <div v-if="$slots.footer" class="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
+          <div v-if="$slots.footer" class="flex items-center justify-end gap-2 rounded-b-xl border-t border-line-strong bg-surface-2 px-5 py-3">
             <slot name="footer" />
           </div>
         </div>

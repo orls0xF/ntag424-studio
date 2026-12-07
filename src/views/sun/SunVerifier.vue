@@ -123,7 +123,7 @@ const VERDICT = {
       <div class="card-header">
         <h2 class="card-title"><ShieldCheck :size="15" /> Verify a SUN link</h2>
         <div class="flex gap-2">
-          <button v-if="isDemo" class="btn btn-sm" title="Demo: read the tag like a phone would" @click="simulateTap"><Hand :size="13" /> Simulate tap</button>
+          <button v-if="isDemo" class="btn btn-sm" title="Demo: NDEF read without a key" @click="simulateTap"><Hand :size="13" /> Demo read</button>
           <button class="btn btn-sm" :disabled="!cardReady || reading" @click="readFromTag">
             <LoaderCircle v-if="reading" :size="13" class="spin" /><Radio v-else :size="13" /> Read from tag
           </button>
@@ -203,7 +203,7 @@ const VERDICT = {
     <section class="card">
       <div class="card-header"><h2 class="card-title">Result</h2></div>
       <div class="card-body">
-        <p v-if="!result" class="text-muted">Offline. Nothing is sent to the tag.</p>
+        <p v-if="!result" class="text-muted">Offline</p>
         <div v-else class="space-y-4">
           <div class="flex items-center gap-3 rounded-xl border px-4 py-3" :class="VERDICT[result.verdict].cls">
             <component :is="VERDICT[result.verdict].icon" :size="26" />

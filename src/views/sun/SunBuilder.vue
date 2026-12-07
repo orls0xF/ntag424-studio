@@ -387,7 +387,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
 
     <Modal :open="applyOpen" title="Apply SUN template to file 02" :tone="phraseNeeded ? 'danger' : 'default'" size="lg" :persistent="running" @close="applyOpen = false">
       <div v-if="template" class="space-y-4">
-        <p>Two commands are sent, in this order. If step 1 fails, step 2 is not sent.</p>
+        <p>2 commands, in order · step 2 only after step 1</p>
         <ol class="space-y-3">
           <li class="rounded-lg border border-line p-3">
             <div class="flex items-center gap-2 font-medium">
@@ -438,7 +438,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           </div>
         </div>
         <p v-if="stepError" class="banner banner-danger">{{ stepError }}</p>
-        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied. Verify with a phone tap or the Verifier tab.</p>
+        <p v-if="finished" class="banner banner-ok"><Check :size="16" class="mt-0.5 shrink-0 text-ok" /> Template applied · verify in the Verifier tab</p>
       </div>
       <template #footer>
         <button class="btn" :disabled="running" @click="applyOpen = false">{{ finished ? 'Close' : 'Cancel' }}</button>

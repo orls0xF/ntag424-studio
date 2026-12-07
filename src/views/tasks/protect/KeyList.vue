@@ -35,25 +35,25 @@ function steps(r: KeyRow): { label: string; state: 'yes' | 'no' | 'maybe' }[] {
 </script>
 
 <template>
-  <ol class="divide-y divide-line overflow-hidden rounded-xl border border-line">
-    <li v-for="r in rows" :key="r.keyNo" class="flex items-center gap-3 px-4 py-3" :class="r.phase === 'working' ? 'bg-accent-soft/40' : ''">
+  <ol class="divide-y divide-line">
+    <li v-for="r in rows" :key="r.keyNo" class="flex items-center gap-3 py-2.5">
       <component :is="mode === 'progress' ? icon(r).is : CircleDashed" :size="18" class="shrink-0" :class="mode === 'progress' ? icon(r).cls : 'text-subtle'" aria-hidden="true" />
-      <div class="w-36 shrink-0 font-semibold">
+      <div class="w-20 shrink-0 font-semibold">
         {{ keyLabel(r.keyNo) }}
       </div>
 
       <!-- Review: now → new -->
       <div v-if="mode === 'review'" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-muted">
-        <span>{{ r.currentIsFactory ? 'Factory' : 'Saved key' }}</span>
+        <span>{{ r.currentIsFactory ? 'factory' : 'saved' }}</span>
         <MoveRight :size="14" class="text-subtle" aria-label="becomes" />
-        <span class="text-fg">Random key</span>
-        <span v-if="r.keyNo === 0" class="chip chip-neutral">Changed last</span>
+        <span class="text-fg">random</span>
+        <span v-if="r.keyNo === 0" class="vbadge">last</span>
       </div>
 
       <!-- Progress -->
       <div v-else class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-        <span v-if="r.phase === 'waiting'" class="text-muted">Waiting</span>
-        <span v-else-if="r.phase === 'working'" class="text-fg">Save, write, verify…</span>
+        <span v-if="r.phase === 'waiting'" class="text-muted">waiting</span>
+        <span v-else-if="r.phase === 'working'" class="text-fg">save · ChangeKey · verify…</span>
         <template v-else>
           <span
             v-for="s in steps(r)"
