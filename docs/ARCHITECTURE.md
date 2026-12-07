@@ -282,7 +282,22 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   re-reads only what depends on it.
 - **Inspector** (`inspectors/index.ts` registry): FileInspector, KeyInspector,
   IdentityInspector, CounterInspector, SettingsInspector; nothing selected shows
-  `ChipGuide.vue`. Actions use `ActionButton.vue` (padlock in the key's colour,
+  `ChipGuide.vue`.
+  - Files (`files/`): the four rules in words (`rules.ts`, `FileRules.vue`),
+    the content with frosted glass and an inline unlock (`FileContentView.vue`),
+    the secure link with "Test it now" (`SecureLinkPanel.vue`), and inline
+    editors for content (`ContentEditor.vue`) and rules (`RulesEditor.vue` +
+    `AccessPicker.vue`, before/after preview, `LOCK FOREVER` / `FREE CHANGE`).
+  - Keys (`keysui/`): how each key's state was learned and its key version
+    (`keyFacts.ts`), what it opens (`KeyOpensList.vue`, same data as the
+    traces), its saved copy in Your keys (`KeyVaultCard.vue`, reveal/copy via
+    `useReveal.ts`, masked again after 20 s), replace / protect actions.
+  - Identity / tap counter / chip settings: the genuine check with what it
+    proves, the odometer and "why copies get caught", and the danger zone
+    (`chipConfig.ts`: Random ID, LRP mode, failed-try limit, with the
+    `RANDOM UID FOREVER` / `LRP FOREVER` / `KEY LOCKOUT RISK` phrases; what the
+    app set is remembered per tag for the run, since the tag never reports it).
+  Every write started from an inspector runs inside `holdTag()`. Actions use `ActionButton.vue` (padlock in the key's colour,
   enabled only when that key is unlocked or anyone may, otherwise "Unlock Key N
   to do this"); guided tasks that ask for the key themselves are marked
   `asksForKey`. `UnlockKey.vue` unlocks one key (factory / Your keys / paste,
@@ -290,8 +305,8 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   (`openAuth`) shows it in a dialog.
 - **Dialogs** (`modals.ts`, `openTask(id, props)` in `state/app.ts`): the six
   guided tasks, `change-key` (ChangeKeyWizard), `file-expert` (FilePanel: bytes,
-  data and rule editors), `chip-config` (ConfigView danger zone) and
-  `sun-builder` (SunView). Closing a dialog re-reads the tag; WizardShell's
+  data and rule editors) and `sun-builder` (SunView, from the link file's
+  inspector). The chip settings danger zone lives in the settings inspector. Closing a dialog re-reads the tag; WizardShell's
   `busy` keeps it from being closed meanwhile.
 
 Simple-UI building blocks: `components/wizard/WizardShell.vue` (stepper frame),
@@ -314,7 +329,7 @@ each keeps its helpers in a folder next to it:
 - **Set up a secure link** (`SecureLinkTask.vue`, `secure-link/`): base address
   + `?p={PICC}&c={MAC}`; PICC with key 1, MAC with key 2, MAC input from the
   start of the URL text; read free, write / read-write / change with key 0.
-  "Customize" opens the Advanced builder pre-filled (`views/sun/shared.ts`
+  "Customize" opens the secure-link builder dialog pre-filled (`views/sun/shared.ts`
   `builderSeed`).
 - **Protect with keys** (`ProtectKeysTask.vue`, `protect/`): replaces keys 1–4
   then the master key with random keys, each saved in the vault first, with

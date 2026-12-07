@@ -62,7 +62,7 @@ function day(iso: string): string {
       <p v-if="rec.note" class="mt-1 text-[12px] text-subtle">“{{ rec.note }}”</p>
 
       <div class="field mt-2.5">
-        <span class="hex min-w-0 flex-1" :class="shown ? 'text-fg' : 'text-subtle'" :aria-label="shown ? `${keyShort(keyNo)}, shown` : `${keyShort(keyNo)}, hidden`">
+        <span class="hex min-w-0 flex-1" :class="shown ? 'text-fg break-all' : 'truncate text-subtle'" :aria-label="shown ? `${keyShort(keyNo)}, shown` : `${keyShort(keyNo)}, hidden`">
           {{ shown ?? '•'.repeat(32) }}
         </span>
         <span v-if="shown" class="shrink-0 text-[11px] text-subtle tabular-nums" aria-live="polite">{{ left }} s</span>

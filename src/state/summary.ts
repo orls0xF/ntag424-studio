@@ -431,7 +431,7 @@ async function checkGenuine(): Promise<GenuineState> {
     state.genuine = r.valid === true ? 'yes' : r.valid === false ? 'no' : 'unknown';
     if (r.valid === null) {
       state.genuineNote = app.tag?.randomIdLikely
-        ? 'This tag hides its serial number, so the check needs the master key. Unlock the master key and check again.'
+        ? 'This tag hides its serial number, so the check needs an unlocked key (any key works). Unlock a key and check again.'
         : 'The tag did not give its signature, so the check could not be done.';
     }
     return state.genuine;

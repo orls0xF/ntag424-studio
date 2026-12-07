@@ -7,29 +7,30 @@ import { computed } from 'vue';
 import { Lock } from '@lucide/vue';
 import Explain from '../components/Explain.vue';
 import Region from './Region.vue';
-import { present, summary } from './chipState';
+import { present } from './chipState';
+import { configFacts } from './chipConfig';
 
 const rows = computed(() => [
   {
     id: 'rid',
     label: 'Random ID',
-    value: !present.value || !summary.identified ? '–' : summary.uidRandom ? 'On' : 'Off',
-    tone: summary.uidRandom ? 'warn' : '',
+    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'On next tap' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
+    tone: configFacts.value.randomId.state === 'on' ? 'warn' : '',
     term: 'random UID' as const,
     text: undefined as string | undefined,
   },
   {
     id: 'lrp',
     label: 'LRP mode',
-    value: !present.value ? '–' : summary.aesConfirmed ? 'Off' : 'Not known',
-    tone: '',
+    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'On' : configFacts.value.lrp.state === 'off' ? 'Off' : 'Not known',
+    tone: configFacts.value.lrp.state === 'on' ? 'warn' : '',
     term: undefined,
     text: 'Another way for the tag to encrypt. Once on it can never be turned off, and this app (like most) only works with the usual AES mode. It is known to be off once any key was accepted.',
   },
   {
     id: 'ctr',
     label: 'Failed-try limit',
-    value: !present.value ? '–' : 'Hidden',
+    value: !present.value ? '–' : configFacts.value.failedCtr ? (configFacts.value.failedCtr.enabled ? `${configFacts.value.failedCtr.limit} tries` : 'Off') : 'Hidden',
     tone: '',
     term: 'wrong try' as const,
     text: undefined,

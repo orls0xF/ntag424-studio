@@ -65,9 +65,11 @@ function setMode(m: 'text' | 'hex') {
       <div class="min-w-0" style="flex: 1 1 130px">
         <p class="flex items-center gap-2 text-[13.5px] font-semibold text-fg">
           {{ view.meta.name }}
-          <span v-if="view.sealed" class="seal-plate"><SealIcon :size="12" /> Locked forever</span>
         </p>
-        <p class="truncate text-[12px] text-muted">{{ view.meta.purpose }}</p>
+        <p class="flex min-w-0 items-center gap-2 text-[12px] text-muted">
+          <span v-if="view.sealed" class="seal-plate"><SealIcon :size="12" /> Locked forever</span>
+          <span v-else class="truncate">{{ view.meta.purpose }}</span>
+        </p>
       </div>
       <div class="flex flex-wrap gap-1.5" @click.stop="select(`file:${fileNo}`)">
         <PermissionBadge v-for="r in RIGHTS" :key="r" :right="r" :cond="view.rights[r]" :file-no="fileNo" size="sm" />
@@ -216,6 +218,8 @@ function setMode(m: 'text' | 'hex') {
 }
 .seal-plate {
   display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
   padding: 1px 7px;

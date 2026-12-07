@@ -52,7 +52,7 @@ const keys = computed(() => (free.value ? [] : keysOf(props.needs!)));
 
 const blocked = computed<{ text: string; key: number | null } | null>(() => {
   if (props.needsTag && !present.value) return { text: 'Place a tag on the reader', key: null };
-  if (allow.value === 'never') return { text: 'Nobody can do this any more', key: null };
+  if (allow.value === 'never') return { text: props.disabledReason ?? 'Nobody can do this any more', key: null };
   if (allow.value === 'unknown') return { text: 'Reading the rules…', key: null };
   if (allow.value === 'locked' && !props.asksForKey) {
     const k = keys.value;

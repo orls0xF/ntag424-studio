@@ -8,6 +8,7 @@ import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Plug, RefreshCw, ScrollTe
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
 import { apduLog } from '../state/apduLog';
 import { theme, toggleTheme } from '../state/theme';
+import { toast } from '../state/toasts';
 import * as api from '../lib/api';
 import { isDemo, loadMock } from '../lib/bridge';
 import type { DemoPreset } from '../lib/mock';
@@ -64,8 +65,10 @@ async function loadDemoPreset() {
 }
 async function phoneTap() {
   const m = await loadMock();
-  await m.demoControls.tap();
+  const url = await m.demoControls.tap();
+  if (url) toast('info', 'A phone tapped the tag and opened', url);
   // A phone read the link: the tap counter moved on. Read the counter (this does not count as a tap).
+  // The link shown on the chip stays the one this app read last.
   void readTapCounter();
 }
 </script>

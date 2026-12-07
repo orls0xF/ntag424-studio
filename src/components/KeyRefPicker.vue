@@ -45,7 +45,7 @@ const uidOptions = computed(() => app.vaultEntries.map((e) => ({ uid: e.uid, lab
 const hexNorm = computed(() => normalizeHex(hex.value));
 const hexError = computed(() => {
   if (kind.value !== 'hex' || !hex.value) return null;
-  if (!/^[0-9A-F]*$/.test(hexNorm.value)) return 'Only hex digits are allowed.';
+  if (!/^[0-9A-F]*$/.test(hexNorm.value)) return 'Only 0-9 and A-F are allowed.';
   if (hexNorm.value.length !== 32) return `${hexNorm.value.length}/32 hex digits.`;
   return null;
 });
@@ -58,9 +58,9 @@ const vaultHint = computed(() => {
   if (!uid.value) return '';
   if (recordId.value) {
     const r = slotRecords.value.find((k) => k.id === recordId.value);
-    return r ? `This ${r.status} record of key ${props.keyNo}.` : 'This record is no longer in the vault.';
+    return r ? `This ${r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'saved'} copy of Key ${props.keyNo}.` : 'This copy is no longer in Your keys.';
   }
-  return vaultHasKey.value ? `The active key ${props.keyNo} for this UID (else the newest pending one).` : `No active or pending key ${props.keyNo} for this UID in the vault.`;
+  return vaultHasKey.value ? `The Key ${props.keyNo} in use for this tag (else the newest waiting one).` : `Your keys has no Key ${props.keyNo} for this tag.`;
 });
 const newerPending = computed(() => {
   if (recordId.value) return false;
@@ -113,7 +113,7 @@ watch(
 const kinds = computed(() => {
   const k: { id: Kind; label: string }[] = [];
   if (props.noneLabel) k.push({ id: 'none', label: props.noneLabel });
-  k.push({ id: 'default', label: 'Default' }, { id: 'hex', label: 'Hex' }, { id: 'vault', label: 'Vault' });
+  k.push({ id: 'default', label: 'Factory key' }, { id: 'hex', label: 'Paste' }, { id: 'vault', label: 'Your keys' });
   return k;
 });
 </script>
@@ -126,8 +126,8 @@ const kinds = computed(() => {
         <button v-for="k in kinds" :key="k.id" type="button" :aria-pressed="kind === k.id" @click="kind = k.id">{{ k.label }}</button>
       </div>
     </div>
-    <p v-if="kind === 'none'" class="help mt-0">Uses the current session; no key is sent from here.</p>
-    <p v-else-if="kind === 'default'" class="help mt-0">Factory default key: 16 bytes of <span class="mono">00</span>.</p>
+    <p v-if="kind === 'none'" class="help mt-0">Uses the key that is already unlocked; nothing is sent from here.</p>
+    <p v-else-if="kind === 'default'" class="help mt-0">The key every new tag ships with (all zeros).</p>
     <div v-else-if="kind === 'hex'">
       <div class="relative">
         <input
@@ -137,7 +137,7 @@ const kinds = computed(() => {
           :type="showHex ? 'text' : 'password'"
           class="input mono pr-9"
           :class="{ invalid: !!hexError }"
-          placeholder="32 hex digits"
+          placeholder="32 characters, 0-9 and A-F"
           autocomplete="off"
           spellcheck="false"
         />
@@ -151,24 +151,24 @@ const kinds = computed(() => {
     <div v-else>
       <template v-if="vaultUnlocked">
         <div class="grid grid-cols-[3fr_2fr] gap-2">
-          <select :id="`${idPrefix}-uid`" v-model="uid" class="select mono" :aria-label="`${label}: vault entry (UID)`">
-            <option v-if="!uidOptions.length" value="" disabled>No entries in the vault</option>
+          <select :id="`${idPrefix}-uid`" v-model="uid" class="select mono" :aria-label="`${label}: tag in Your keys`">
+            <option v-if="!uidOptions.length" value="" disabled>No tags in Your keys yet</option>
             <option v-for="o in uidOptions" :key="o.uid" :value="o.uid">{{ o.uid }}{{ o.label ? ` · ${o.label}` : '' }}</option>
           </select>
-          <select :id="`${idPrefix}-record`" v-model="recordId" class="select" :aria-label="`${label}: vault record`">
-            <option value="">Current key</option>
-            <option v-for="r in slotRecords" :key="r.id" :value="r.id">{{ r.status }} · v{{ r.version }} · {{ fmtDate(r.createdAt) }}</option>
+          <select :id="`${idPrefix}-record`" v-model="recordId" class="select" :aria-label="`${label}: saved copy`">
+            <option value="">Key in use</option>
+            <option v-for="r in slotRecords" :key="r.id" :value="r.id">{{ r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'in use' }} · version {{ r.version }} · {{ fmtDate(r.createdAt) }}</option>
           </select>
         </div>
         <p class="help" :class="{ 'text-warn!': !!uid && !recordId && !vaultHasKey }">{{ vaultHint }}</p>
         <p v-if="newerPending" class="help text-warn!">
-          A newer pending key exists for this slot (a key change may not have finished). If the current key fails, pick the pending record.
+          A newer waiting key exists for this slot (a key change may not have finished). If the key in use fails, pick the waiting one.
         </p>
       </template>
       <p v-else class="help mt-0">
-        The vault is locked.
-        <button type="button" class="text-accent underline-offset-2 hover:underline" @click="openVault()">Open the vault</button>
-        to use stored keys.
+        Your keys is locked.
+        <button type="button" class="text-accent underline-offset-2 hover:underline" @click="openVault()">Open Your keys</button>
+        to use saved keys.
       </p>
     </div>
   </div>

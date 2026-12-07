@@ -82,7 +82,7 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
 
       <!-- Fixed or random -->
       <div class="mt-3 flex gap-2.5 text-[12.5px]">
-        <span class="mode-ic" :class="random ? 'rand' : 'fixed'">
+        <span class="mode-ic" :class="random ? 'is-rand' : 'is-fixed'">
           <Shuffle v-if="random" :size="14" />
           <Fingerprint v-else :size="14" />
         </span>
@@ -272,11 +272,11 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2 and -3' };
   flex-shrink: 0;
   border-radius: 8px;
 }
-.mode-ic.fixed {
+.mode-ic.is-fixed {
   color: var(--c-muted);
   background: var(--c-surface-3);
 }
-.mode-ic.rand {
+.mode-ic.is-rand {
   color: var(--c-warn);
   background: var(--c-warn-soft);
 }

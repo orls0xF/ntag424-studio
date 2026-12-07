@@ -15,7 +15,7 @@ export type TaskId = 'read' | 'write-link' | 'secure-link' | 'protect-keys' | 'l
  * Everything that opens as a dialog over the chip: the guided tasks plus the
  * expert tools (see src/chip/modals.ts for the component of each id).
  */
-export type ModalId = TaskId | 'change-key' | 'file-expert' | 'chip-config' | 'sun-builder';
+export type ModalId = TaskId | 'change-key' | 'file-expert' | 'sun-builder';
 
 /** Side drawers: the vault ("Your keys"), the command log and the raw command console. */
 export type DrawerId = 'vault' | 'log' | 'console';

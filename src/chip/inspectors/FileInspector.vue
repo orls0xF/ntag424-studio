@@ -174,6 +174,7 @@ const rawWhy = computed(() => {
           :icon="Lock"
           :needs="change"
           :asks-for-key="fileNo === 2"
+          :disabled-reason="view.sealed ? 'Already locked forever' : null"
           danger
           :trace-id="`file:${fileNo}:action-lock`"
           @click="fileNo === 2 ? openTask('lock-forever') : toggle('lock')"
@@ -189,9 +190,14 @@ const rawWhy = computed(() => {
           @click="openTask('check-link')"
         />
       </div>
-      <button type="button" class="expert" @click="openTask('file-expert', { fileNo })">
-        <Wrench :size="13" /> Expert tools: raw settings, bytes and the secure-link layout
-      </button>
+      <div class="flex flex-col items-start">
+        <button type="button" class="expert" @click="openTask('file-expert', { fileNo })">
+          <Wrench :size="13" /> Expert tools: raw settings, bytes and the secure-link layout
+        </button>
+        <button v-if="fileNo === 2" type="button" class="expert mt-1!" @click="openTask('sun-builder')">
+          <Wrench :size="13" /> Expert tools: build your own secure-link layout
+        </button>
+      </div>
     </Section>
   </div>
 </template>
@@ -275,6 +281,7 @@ const rawWhy = computed(() => {
 .expert {
   display: inline-flex;
   align-items: center;
+  text-align: left;
   gap: 6px;
   margin-top: 12px;
   font-size: 11.5px;

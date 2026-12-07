@@ -21,9 +21,9 @@ const emit = defineEmits<{ close: []; done: [result: ChangeKeyResult] }>();
 type Step = 'key' | 'backup' | 'review' | 'result';
 const STEPS: { id: Step; label: string }[] = [
   { id: 'key', label: 'New key' },
-  { id: 'backup', label: 'Backup' },
-  { id: 'review', label: 'Review' },
-  { id: 'result', label: 'Result' },
+  { id: 'backup', label: 'Save first' },
+  { id: 'review', label: 'Check' },
+  { id: 'result', label: 'Done' },
 ];
 const step = ref<Step>('key');
 
@@ -121,13 +121,13 @@ watch([step, vaultUnlocked, source], async ([s, unlocked, src]) => {
 
 function keySourceLabel(k: KeyRef | null, none: string) {
   if (!k) return none;
-  if (k.kind === 'default') return 'Factory default (16 × 00)';
-  if (k.kind === 'hex') return 'Typed hex key';
+  if (k.kind === 'default') return 'Factory key (all zeros)';
+  if (k.kind === 'hex') return 'Key typed in by hand';
   if (k.id) {
     const rec = app.vaultEntries.find((e) => e.uid === k.uid)?.keys.find((x) => x.id === k.id);
-    return `Vault: ${rec?.status ?? 'selected'} record of key ${k.keyNo} of ${k.uid}${rec ? ` (v${rec.version})` : ''}`;
+    return `Your keys: ${rec?.status === 'pending' ? 'waiting' : rec?.status === 'retired' ? 'old' : 'saved'} Key ${k.keyNo} of tag ${k.uid}${rec ? ` (version ${rec.version})` : ''}`;
   }
-  return `Vault: current key ${k.keyNo} of ${k.uid}`;
+  return `Your keys: Key ${k.keyNo} of tag ${k.uid}`;
 }
 
 /**
@@ -157,7 +157,7 @@ async function testPending() {
     pendingTest.value = s ? 'ok' : 'failed';
     if (!s) return;
     const entry = await run(() => api.vaultSetKeyStatus(p.uid, n, p.id, 'active'), { context: 'Vault', noSessionSync: true });
-    if (entry) toast('ok', `Key ${n} marked active in the vault`, 'The pending key authenticated on the tag, so the tag holds the new key.');
+    if (entry) toast('ok', `Key ${n} is now marked as in use`, 'The tag accepted the new key, so it holds it.');
     await refreshVault();
   } finally {
     testingPending.value = false;
@@ -200,7 +200,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
 </script>
 
 <template>
-  <Modal :open="open" title="Change key" subtitle="ChangeKey (C4) in Full mode. Needs a session with key 0." size="lg" :persistent="busy" @close="emit('close')">
+  <Modal :open="open" title="Replace a key" subtitle="Put a new secret key in one of the tag’s five key slots. The master key must be unlocked." size="lg" :persistent="busy" @close="emit('close')">
     <ol class="mb-5 flex items-center gap-2">
       <li v-for="(s, i) in STEPS" :key="s.id" class="flex items-center gap-2">
         <span
@@ -218,9 +218,9 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
     <!-- Step 1: key -->
     <div v-if="step === 'key'" class="space-y-4">
       <div>
-        <span class="label">Key slot</span>
-        <div class="seg w-full" role="group" aria-label="Key slot">
-          <button v-for="n in 5" :key="n" type="button" class="flex-1" :aria-pressed="slot === n - 1" @click="slot = n - 1">Key {{ n - 1 }}</button>
+        <span class="label">Which key</span>
+        <div class="seg w-full" role="group" aria-label="Which key">
+          <button v-for="n in 5" :key="n" type="button" class="flex-1" :aria-pressed="slot === n - 1" @click="slot = n - 1">{{ n === 1 ? 'Master key' : `Key ${n - 1}` }}</button>
         </div>
       </div>
       <div>
@@ -228,13 +228,13 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <span class="label mb-0">New key</span>
           <div class="seg" role="group" aria-label="New key source">
             <button type="button" :aria-pressed="source === 'random'" @click="source = 'random'"><Dices :size="12" class="mr-1 inline" />Random</button>
-            <button type="button" :aria-pressed="source === 'hex'" @click="source = 'hex'">Hex</button>
+            <button type="button" :aria-pressed="source === 'hex'" @click="source = 'hex'">Type it</button>
           </div>
         </div>
-        <p v-if="source === 'random'" class="help mt-0">16 bytes from the operating system CSPRNG.</p>
+        <p v-if="source === 'random'" class="help mt-0">A new random key made by your computer. Nobody can guess it.</p>
         <div v-else>
           <div class="relative">
-            <input v-model="newHex" :type="showNew ? 'text' : 'password'" class="input mono pr-9" :class="{ invalid: !!newHex && !!newHexError }" placeholder="32 hex digits" autocomplete="off" spellcheck="false" aria-label="New key hex" />
+            <input v-model="newHex" :type="showNew ? 'text' : 'password'" class="input mono pr-9" :class="{ invalid: !!newHex && !!newHexError }" placeholder="32 characters, 0-9 and A-F" autocomplete="off" spellcheck="false" aria-label="New key" />
             <button type="button" class="btn btn-ghost btn-sm btn-icon absolute top-0.5 right-0.5" :aria-label="showNew ? 'Hide key' : 'Show key'" @click="showNew = !showNew">
               <EyeOff v-if="showNew" :size="14" /><Eye v-else :size="14" />
             </button>
@@ -248,23 +248,23 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <input id="ck-ver" v-model.number="version" type="number" min="0" max="255" class="input mono" />
         </div>
         <div>
-          <label class="label" for="ck-note">Note (stored in the vault)</label>
-          <input id="ck-note" v-model="note" class="input" placeholder="e.g. production SDM key" />
+          <label class="label" for="ck-note">Note (saved in Your keys)</label>
+          <input id="ck-note" v-model="note" class="input" placeholder="e.g. shop tags, December" />
         </div>
       </div>
-      <KeyRefPicker v-if="slot !== 0" :key="`old${slot}`" v-model="oldKey" v-model:valid="oldValid" :key-no="slot" :label="`Current value of key ${slot}`" id-prefix="ck-old" />
-      <p v-if="slot !== 0" class="help -mt-2">Keys 1–4 are changed as (new ⊕ old) with a CRC, so the current value is required.</p>
+      <KeyRefPicker v-if="slot !== 0" :key="`old${slot}`" v-model="oldKey" v-model:valid="oldValid" :key-no="slot" :label="`The key in slot ${slot} now`" id-prefix="ck-old" />
+      <p v-if="slot !== 0" class="help -mt-2">To replace Key 1 to 4 the tag also needs the key it holds now.</p>
       <KeyRefPicker
         v-model="masterKey"
         v-model:valid="masterValid"
         :key-no="0"
-        label="Key 0 (to authenticate)"
-        :none-label="hasKey0Session ? 'Current session' : null"
+        label="Master key (to allow the change)"
+        :none-label="hasKey0Session ? 'Already unlocked' : null"
         id-prefix="ck-master"
       />
       <p v-if="slot === 0" class="banner banner-warn text-xs">
         <TriangleAlert :size="14" class="mt-0.5 shrink-0 text-warn" />
-        Key 0 is the master key. If the new value is lost, file settings, keys and configuration can never be changed again.
+        This is the master key. If the new one is lost, nobody can ever change the files’ rules, the keys or the chip settings again.
       </p>
     </div>
 
@@ -273,30 +273,30 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
       <div class="rounded-lg border border-line p-4">
         <p class="font-semibold">Save first, then change</p>
         <ol class="mt-2 list-decimal space-y-1 pl-5 text-muted">
-          <li>The new key is written to the vault <span class="font-medium text-fg">first</span>, with status <span class="chip chip-warn h-5">pending</span>.</li>
-          <li>ChangeKey is sent to the tag.</li>
-          <li>The app authenticates with the new key to prove it works, then marks it <span class="chip chip-ok h-5">active</span> and the old one <span class="chip chip-neutral h-5">retired</span>.</li>
-          <li>On any failure the pending entry stays, so the key is never lost: it can be tested, revealed and marked active later.</li>
+          <li>The new key is saved in Your keys <span class="font-medium text-fg">first</span>, marked <span class="chip chip-warn h-5">waiting</span>.</li>
+          <li>Then it is written to the tag.</li>
+          <li>The app tries the new key on the tag. If the tag accepts it, it is marked <span class="chip chip-ok h-5">in use</span> and the old one <span class="chip chip-neutral h-5">old</span>.</li>
+          <li>If anything goes wrong, the waiting key stays saved, so it is never lost. You can try it later.</li>
         </ol>
       </div>
       <div v-if="vaultUnlocked" class="banner banner-ok">
         <LockOpen :size="16" class="mt-0.5 shrink-0 text-ok" />
         <div>
-          <p class="font-medium">The vault is unlocked.</p>
-          <p class="text-muted">The key will be stored for UID <span class="mono">{{ tagUid ?? 'read with GetCardUID' }}</span> in <span class="mono">{{ app.vault?.path }}</span>.</p>
+          <p class="font-medium">Your keys is unlocked.</p>
+          <p class="text-muted">The key will be saved for the tag with serial number <span class="mono">{{ tagUid ?? '(read from the tag)' }}</span> in <span class="mono">{{ app.vault?.path }}</span>.</p>
         </div>
       </div>
       <template v-else>
         <div class="banner banner-danger">
           <Lock :size="16" class="mt-0.5 shrink-0 text-danger" />
           <div>
-            <p class="font-medium">The vault is locked: the new key cannot be backed up.</p>
-            <p class="text-muted">Unlock the vault, or continue without a backup by typing the phrase below.</p>
-            <button class="btn btn-sm mt-2" type="button" @click="emit('close'); openVault()">Open the vault</button>
+            <p class="font-medium">Your keys is locked, so the new key cannot be saved.</p>
+            <p class="text-muted">Unlock Your keys, or go on without saving it by typing the phrase below.</p>
+            <button class="btn btn-sm mt-2" type="button" @click="emit('close'); openVault()">Open Your keys</button>
           </div>
         </div>
         <div v-if="source === 'random'" class="space-y-2 rounded-lg border border-warn/40 p-3">
-          <p class="font-medium">Generated key: copy it now, it will not be shown again</p>
+          <p class="font-medium">The new key: copy it now, it will not be shown again</p>
           <div class="flex items-center gap-1">
             <span class="hex flex-1 rounded bg-surface-2 px-2 py-1.5">{{ generated ? (showGenerated ? generated : '•'.repeat(32)) : 'Generating…' }}</span>
             <button type="button" class="btn btn-ghost btn-sm btn-icon" :aria-label="showGenerated ? 'Hide key' : 'Show key'" @click="showGenerated = !showGenerated">
@@ -307,7 +307,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <label class="flex items-center gap-2 text-xs"><input v-model="generatedStored" type="checkbox" class="checkbox" /> I have stored this key somewhere safe.</label>
         </div>
         <div>
-          <label class="label" for="ck-nobackup">Type <span class="mono font-semibold text-danger">{{ CONFIRM.noBackup }}</span> to continue without a backup</label>
+          <label class="label" for="ck-nobackup">Type <span class="mono font-semibold text-danger">{{ CONFIRM.noBackup }}</span> to go on without saving the key</label>
           <input id="ck-nobackup" v-model="noBackup" class="input mono" autocomplete="off" spellcheck="false" />
         </div>
       </template>
@@ -316,28 +316,28 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
     <!-- Step 3: review -->
     <div v-else-if="step === 'review'" class="space-y-4">
       <dl class="dl rounded-lg border border-line p-4">
-        <dt>Slot</dt>
+        <dt>Key</dt>
         <dd class="font-semibold">Key {{ slot }}</dd>
         <dt>New key</dt>
-        <dd>{{ source === 'hex' ? 'Typed hex key' : vaultUnlocked ? 'Random (generated by the backend, never shown)' : 'Random (generated above)' }}</dd>
-        <dt>New version</dt>
+        <dd>{{ source === 'hex' ? 'Typed in by hand' : vaultUnlocked ? 'Random (made and saved by the app, never shown)' : 'Random (shown on the previous step)' }}</dd>
+        <dt>New key version</dt>
         <dd class="mono">{{ version }} (0x{{ version.toString(16).toUpperCase().padStart(2, '0') }})</dd>
         <template v-if="slot !== 0">
-          <dt>Old key</dt>
+          <dt>Key in the slot now</dt>
           <dd>{{ keySourceLabel(oldKey, '—') }}</dd>
         </template>
-        <dt>Authenticate with</dt>
-        <dd>{{ keySourceLabel(masterKey, 'Current session (key 0)') }}</dd>
-        <dt>Backup</dt>
-        <dd :class="vaultUnlocked ? 'text-ok' : 'text-danger'">{{ vaultUnlocked ? 'Saved to the vault first, as pending' : 'None (NO BACKUP)' }}</dd>
+        <dt>Allowed by</dt>
+        <dd>{{ keySourceLabel(masterKey, 'The unlocked master key') }}</dd>
+        <dt>Saved in Your keys</dt>
+        <dd :class="vaultUnlocked ? 'text-ok' : 'text-danger'">{{ vaultUnlocked ? 'Yes, first, marked waiting' : 'No (NO BACKUP)' }}</dd>
         <template v-if="note.trim()">
           <dt>Note</dt>
           <dd>{{ note }}</dd>
         </template>
       </dl>
       <p class="text-muted">
-        After ChangeKey the current session ends{{ slot === 0 ? '' : ' (the app re-authenticates with the new key to verify it)' }}.
-        <template v-if="slot === 0"> Changing key 0 ends the session immediately; the app re-authenticates with the new key 0 to verify it.</template>
+        After the change the unlocked key is locked again, and the app tries the new key on the tag to check it.
+        <template v-if="slot === 0"> To use the master key afterwards, unlock it with the new key from Your keys.</template>
       </p>
     </div>
 
@@ -348,31 +348,31 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           <CircleCheck v-if="result.verified" :size="24" />
           <TriangleAlert v-else :size="24" />
           <div>
-            <p class="font-semibold">{{ result.verified ? 'Key changed and verified' : 'Key sent, not verified' }}</p>
+            <p class="font-semibold">{{ result.verified ? 'Key replaced and checked' : 'Key sent, not checked' }}</p>
             <p class="text-xs text-fg/80">{{ result.message }}</p>
           </div>
         </div>
         <dl class="dl">
-          <dt>UID</dt>
+          <dt>Serial number</dt>
           <dd class="mono">{{ result.uid }}</dd>
-          <dt>Key / version</dt>
+          <dt>Key and version</dt>
           <dd>Key {{ result.keyNo }} · version {{ result.newKeyVersion }}</dd>
-          <dt>Vault</dt>
+          <dt>Your keys</dt>
           <dd :class="result.savedToVault ? 'text-ok' : 'text-danger'">
-            {{ result.savedToVault ? (result.pendingKeyId ? 'Saved as pending' : 'Saved, now active') : 'Not saved' }}
+            {{ result.savedToVault ? (result.pendingKeyId ? 'Saved, waiting' : 'Saved, in use') : 'Not saved' }}
           </dd>
         </dl>
         <div v-if="pendingRef" class="space-y-2 rounded-lg border border-warn/40 p-3">
           <p class="text-muted">
-            The new key is in the vault as <span class="chip chip-warn h-5">pending</span>. Test it on the tag: if authentication succeeds, it is
-            marked active. A failed attempt counts towards the failed-authentication limit.
+            The new key is in Your keys, marked <span class="chip chip-warn h-5">waiting</span>. Try it on the tag: if the tag accepts it, it is marked
+            in use. A key the tag refuses counts as a wrong try.
           </p>
           <div class="flex items-center gap-3">
             <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
-              <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Test pending key {{ slot }}
+              <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Try the waiting key {{ slot }}
             </button>
             <span v-if="pendingTest === 'ok'" class="text-ok">The tag holds the new key.</span>
-            <span v-else-if="pendingTest === 'failed'" class="text-danger">The pending key did not authenticate: the tag probably kept the old key.</span>
+            <span v-else-if="pendingTest === 'failed'" class="text-danger">The tag refused the waiting key: it probably kept the old one.</span>
           </div>
         </div>
       </template>
@@ -380,21 +380,21 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
         <div class="flex items-start gap-3 rounded-xl border border-danger/40 bg-danger-soft px-4 py-3">
           <CircleX :size="22" class="shrink-0 text-danger" />
           <div>
-            <p class="font-semibold text-danger">Key change failed</p>
+            <p class="font-semibold text-danger">The key was not replaced</p>
             <p class="mt-0.5">{{ error.message }}</p>
-            <p v-if="error.sw !== null" class="mono mt-1 text-xs">SW {{ error.sw.toString(16).toUpperCase().padStart(4, '0') }}</p>
+            <p v-if="error.sw !== null" class="mono mt-1 text-xs">Tag answer {{ error.sw.toString(16).toUpperCase().padStart(4, '0') }}</p>
           </div>
         </div>
         <p class="text-muted">
-          If the vault was unlocked, the new key is kept there as <span class="chip chip-warn h-5">pending</span>. The tag may or may not have
-          accepted it: test the pending key before retrying. Every vault record can be revealed, copied and marked active in the Vault view.
+          If Your keys was unlocked, the new key is kept there, marked <span class="chip chip-warn h-5">waiting</span>. The tag may or may not have
+          taken it: try the waiting key before you try again. Every saved key can be shown, copied and marked in use in Your keys.
         </p>
         <div v-if="pendingRef" class="flex items-center gap-3">
           <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
-            <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Test pending key {{ slot }}
+            <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Try the waiting key {{ slot }}
           </button>
-          <span v-if="pendingTest === 'ok'" class="text-ok">The tag holds the new key; it is now active in the vault.</span>
-          <span v-else-if="pendingTest === 'failed'" class="text-danger">The pending key did not authenticate: the tag probably kept the old key.</span>
+          <span v-if="pendingTest === 'ok'" class="text-ok">The tag holds the new key; it is now marked in use.</span>
+          <span v-else-if="pendingTest === 'failed'" class="text-danger">The tag refused the waiting key: it probably kept the old one.</span>
         </div>
       </template>
     </div>
@@ -411,11 +411,11 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
       <template v-else-if="step === 'review'">
         <button class="btn" :disabled="busy" @click="step = 'backup'">Back</button>
         <button class="btn btn-danger" :disabled="busy" @click="submit">
-          <LoaderCircle v-if="busy" :size="14" class="spin" /> Change key {{ slot }}
+          <LoaderCircle v-if="busy" :size="14" class="spin" /> Replace {{ slot === 0 ? 'the master key' : `Key ${slot}` }}
         </button>
       </template>
       <template v-else>
-        <button v-if="result?.savedToVault || error" class="btn" @click="emit('close'); openVault()">Open vault</button>
+        <button v-if="result?.savedToVault || error" class="btn" @click="emit('close'); openVault()">Open Your keys</button>
         <button class="btn btn-primary" @click="emit('close')">Done</button>
       </template>
     </template>

@@ -13,7 +13,6 @@
 //   'check-link'     Check a link                    –
 //   'change-key'     Replace one key (wizard)        { initialSlot: 0..4, currentVersions?: (number | null)[] }
 //   'file-expert'    File expert tools               { fileNo: 1 | 2 | 3 }   settings, bytes, data editor, rule editor
-//   'chip-config'    Chip settings (danger zone)     –                       Random ID, LRP, failed-try limit
 //   'sun-builder'    Secure link builder / checker   –
 // Every irreversible step keeps its exact confirmation phrase (api.ts CONFIRM), enforced again in Rust.
 
@@ -22,7 +21,6 @@ import type { ModalId } from '../state/app';
 import { TASK_VIEWS } from '../views/tasks/views';
 import ChangeKeyWizard from '../views/keys/ChangeKeyWizard.vue';
 import FilePanel from '../views/files/FilePanel.vue';
-import ConfigView from '../views/ConfigView.vue';
 import SunView from '../views/SunView.vue';
 
 /** How one dialog is shown. */
@@ -48,12 +46,6 @@ export const MODALS: Record<ModalId, ModalDef> = {
     frame: 'tool',
     title: (p) => `File ${String(p.fileNo ?? '')} · expert tools`,
     subtitle: 'The raw settings and bytes of this file, with editors for its content and its rules.',
-  },
-  'chip-config': {
-    component: ConfigView,
-    frame: 'tool',
-    title: () => 'Chip settings',
-    subtitle: 'Random ID, LRP mode and the failed-try limit. Each change needs the master key; some can never be undone.',
   },
   'sun-builder': {
     component: SunView,
