@@ -261,8 +261,10 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   "File 02 · NDEF", "File 03 · Data": content text / hex, a locked plate with
   the key(s) that read it, "Locked forever", fill bar, and on the right edge a
   column of contact pads `PermissionBadge.vue`: R / W / RW / C, plus p= / c=
-  for SDM), Keys (`KeyRing.vue`: five rows, a bar in the key colour, "Key N",
-  factory / own / unknown; the unlocked row is filled and says "unlocked"),
+  for SDM), Keys (`KeyRing.vue`: five rows, a bar in the key colour, the key drawn lying
+  down (`KeyGlyph.vue`: solid = own, dashed = factory, grey "?" = unknown),
+  "Key N", factory / own / unknown; the unlocked row is tinted, its key glows
+  and it says "unlocked"),
   Configuration (Random ID, LRP, failed-auth limit; its C pad = Key 0).
   Main-screen copy is names, values and badges only; a "?" (`terms.ts`, which
   maps short keys onto `lib/glossary.ts`, the one place for definitions) only on
