@@ -47,7 +47,7 @@ function steps(r: KeyRow): { label: string; state: 'yes' | 'no' | 'maybe' }[] {
         <span>{{ r.currentIsFactory ? 'factory' : 'saved' }}</span>
         <MoveRight :size="14" class="text-subtle" aria-label="becomes" />
         <span class="text-fg">random</span>
-        <span v-if="r.keyNo === 0" class="badge">last</span>
+        <span v-if="r.keyNo === 0" class="vbadge">last</span>
       </div>
 
       <!-- Progress -->

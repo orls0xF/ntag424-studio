@@ -316,9 +316,9 @@ function onBack() {
             <dt><Explain term="SDM">SDM</Explain></dt>
             <dd>
               <span class="mono">p=</span> PICCData
-              <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span>
+              <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span>
               <span class="mono ml-2">c=</span> SDMMAC
-              <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span>
+              <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span>
             </dd>
             <dt>Read 1</dt>
             <dd><LinkText :url="introExamples[0]" /></dd>
@@ -362,9 +362,9 @@ function onBack() {
                 <span v-else class="text-muted">–</span>
               </dd>
               <dt class="mono">p=</dt>
-              <dd>PICCData (UID + read ctr) <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span></dd>
+              <dd>PICCData (UID + read ctr) <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span></dd>
               <dt class="mono">c=</dt>
-              <dd>SDMMAC <span class="badge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span></dd>
+              <dd>SDMMAC <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span></dd>
             </dl>
         </div>
       </template>
@@ -384,9 +384,9 @@ function onBack() {
               <dd>current NDEF</dd>
             </template>
             <dt>R</dt>
-            <dd><span class="badge" style="--bc: var(--access-free); --bi: var(--access-free-ink)">Anyone</span></dd>
+            <dd><span class="vbadge" style="--bc: var(--access-free); --bi: var(--access-free-ink)">Anyone</span></dd>
             <dt>W · RW · C</dt>
-            <dd><span class="badge" :style="{ '--bc': keyColor(0), '--bi': keyInk(0) }">Key 0</span></dd>
+            <dd><span class="vbadge" :style="{ '--bc': keyColor(0), '--bi': keyInk(0) }">Key 0</span></dd>
             <dt>Read ctr</dt>
             <dd>0</dd>
           </dl>

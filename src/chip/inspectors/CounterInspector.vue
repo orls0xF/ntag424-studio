@@ -77,19 +77,19 @@ async function readNow() {
           <template v-else-if="mode === 'off'">–</template>
           <template v-else-if="shown.value !== null">
             <span class="text-[15px] font-semibold">{{ shown.value }}</span>
-            <span v-if="shown.source === 'tag' && typeof summary.counterWith === 'number'" class="badge" :style="{ '--bc': keyColor(summary.counterWith), '--bi': keyInk(summary.counterWith) }">{{ keyShort(summary.counterWith) }}</span>
-            <span v-else-if="shown.source === 'link'" class="badge" title="At least: from the last checked link">last check</span>
+            <span v-if="shown.source === 'tag' && typeof summary.counterWith === 'number'" class="vbadge" :style="{ '--bc': keyColor(summary.counterWith), '--bi': keyInk(summary.counterWith) }">{{ keyShort(summary.counterWith) }}</span>
+            <span v-else-if="shown.source === 'link'" class="vbadge" title="At least: from the last checked link">last check</span>
           </template>
           <template v-else>unknown</template>
         </dd>
         <dt><Explain term="SDM">SDM</Explain></dt>
-        <dd><span class="badge" :class="mode === 'on' ? 'badge-ok' : ''">{{ mode === 'on' ? 'on' : mode === 'off' ? 'off' : '–' }}</span></dd>
+        <dd><span class="vbadge" :class="mode === 'on' ? 'vbadge-ok' : ''">{{ mode === 'on' ? 'on' : mode === 'off' ? 'off' : '–' }}</span></dd>
         <template v-if="mode === 'on' && sdm">
           <dt>In URI</dt>
           <dd>
             <template v-if="inLink.kind === 'hidden'">
               <span class="mono">p=</span>
-              <span class="badge" :style="{ '--bc': keyColor(inLink.key), '--bi': keyInk(inLink.key) }">{{ keyShort(inLink.key) }}</span>
+              <span class="vbadge" :style="{ '--bc': keyColor(inLink.key), '--bi': keyInk(inLink.key) }">{{ keyShort(inLink.key) }}</span>
             </template>
             <template v-else-if="inLink.kind === 'plain'">plain</template>
             <template v-else>no</template>
@@ -98,13 +98,13 @@ async function readNow() {
           <dd>
             <template v-if="signKey !== null">
               <span class="mono">c=</span>
-              <span class="badge" :style="{ '--bc': keyColor(signKey), '--bi': keyInk(signKey) }">{{ keyShort(signKey) }}</span>
+              <span class="vbadge" :style="{ '--bc': keyColor(signKey), '--bi': keyInk(signKey) }">{{ keyShort(signKey) }}</span>
             </template>
             <template v-else>none</template>
           </dd>
           <dt>GetFileCounters</dt>
           <dd>
-            <span v-if="ctrRet !== null" class="badge" :style="{ '--bc': accessColor(ctrRet), '--bi': accessInk(ctrRet) }">{{ accessLabel(ctrRet) }}</span>
+            <span v-if="ctrRet !== null" class="vbadge" :style="{ '--bc': accessColor(ctrRet), '--bi': accessInk(ctrRet) }">{{ accessLabel(ctrRet) }}</span>
           </dd>
           <template v-if="sdm.readCtrLimitEnabled && sdm.readCtrLimit !== null">
             <dt>Limit</dt>

@@ -322,22 +322,22 @@
     @apply flex min-w-0 flex-wrap items-center gap-1 text-fg;
   }
   /* Badge: a value with a colour. Tinted, no border, never interactive. */
-  .badge {
+  .vbadge {
     --bc: var(--c-subtle);
     --bi: var(--c-muted);
     @apply inline-flex h-5 cursor-default items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold whitespace-nowrap select-none;
     color: var(--bi);
     background: color-mix(in srgb, var(--bc) 16%, transparent);
   }
-  .badge-ok {
+  .vbadge-ok {
     --bc: var(--c-ok);
     --bi: var(--c-ok);
   }
-  .badge-warn {
+  .vbadge-warn {
     --bc: var(--c-warn);
     --bi: var(--c-warn);
   }
-  .badge-danger {
+  .vbadge-danger {
     --bc: var(--c-danger);
     --bi: var(--c-danger);
   }

@@ -38,11 +38,11 @@ const rulesKnown = computed(() => !!summary.files[2].settings);
 
       <p class="info-title">Colours</p>
       <ul class="chips" aria-label="Colour key">
-        <li v-for="n in KEY_NUMBERS" :key="n" class="chip" :style="{ '--cc': keyColor(n), color: keyInk(n) }" :class="{ on: activeKey === n }">
+        <li v-for="n in KEY_NUMBERS" :key="n" class="kchip" :style="{ '--cc': keyColor(n), color: keyInk(n) }" :class="{ on: activeKey === n }">
           {{ keyShort(n) }}<template v-if="activeKey === n"> · unlocked</template>
         </li>
-        <li class="chip" style="--cc: var(--access-free); color: var(--access-free-ink)">Anyone</li>
-        <li class="chip" style="--cc: var(--access-never); color: var(--access-never-ink)"><SealIcon :size="12" /> Never</li>
+        <li class="kchip" style="--cc: var(--access-free); color: var(--access-free-ink)">Anyone</li>
+        <li class="kchip" style="--cc: var(--access-never); color: var(--access-never-ink)"><SealIcon :size="12" /> Never</li>
       </ul>
     </div>
   </div>
@@ -65,7 +65,7 @@ const rulesKnown = computed(() => !!summary.files[2].settings);
   flex-wrap: wrap;
   gap: 5px;
 }
-.chip {
+.kchip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -78,7 +78,7 @@ const rulesKnown = computed(() => !!summary.files[2].settings);
   box-shadow: inset 3px 0 0 var(--cc);
   cursor: default;
 }
-.chip.on {
+.kchip.on {
   color: #11151b !important;
   background: var(--cc);
 }

@@ -16,17 +16,17 @@ import { FAILED_CTR_FACTORY, configFacts, enableLrp, failedCtrRisky, setFailedCt
 import ActionButton from '../ActionButton.vue';
 import PanelZones from '../panel/PanelZones.vue';
 
-type Pill = { text: string; tone: '' | 'badge-ok' | 'badge-warn' };
+type Pill = { text: string; tone: '' | 'vbadge-ok' | 'vbadge-warn' };
 
 const rid = computed<Pill>(() => {
   const f = configFacts.value.randomId;
   if (f.state === 'unknown') return { text: present.value ? '…' : '–', tone: '' };
-  return f.state === 'on' ? { text: configFacts.value.randomIdPending ? 'on · next select' : 'on', tone: 'badge-warn' } : { text: 'off', tone: '' };
+  return f.state === 'on' ? { text: configFacts.value.randomIdPending ? 'on · next select' : 'on', tone: 'vbadge-warn' } : { text: 'off', tone: '' };
 });
 const lrp = computed<Pill>(() => {
   const f = configFacts.value.lrp;
   if (!present.value) return { text: '–', tone: '' };
-  if (f.state === 'on') return { text: 'on', tone: 'badge-warn' };
+  if (f.state === 'on') return { text: 'on', tone: 'vbadge-warn' };
   if (f.state === 'off') return { text: 'off', tone: '' };
   return { text: 'unknown', tone: '' };
 });
@@ -34,7 +34,7 @@ const ctr = computed<Pill>(() => {
   const c = configFacts.value.failedCtr;
   if (!present.value) return { text: '–', tone: '' };
   if (!c) return { text: 'unknown', tone: '' };
-  return c.enabled ? { text: `${c.limit} / −${c.decrement}`, tone: 'badge-ok' } : { text: 'off', tone: '' };
+  return c.enabled ? { text: `${c.limit} / −${c.decrement}`, tone: 'vbadge-ok' } : { text: 'off', tone: '' };
 });
 
 const masterUnlocked = computed(() => activeKey.value === 0);
@@ -123,12 +123,12 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     <template #info>
       <dl class="info-dl">
         <dt><Explain term="random UID">Random ID</Explain></dt>
-        <dd><span class="badge" :class="rid.tone">{{ rid.text }}</span></dd>
+        <dd><span class="vbadge" :class="rid.tone">{{ rid.text }}</span></dd>
         <dt><Explain term="LRP">LRP</Explain></dt>
-        <dd><span class="badge" :class="lrp.tone">{{ lrp.text }}</span></dd>
+        <dd><span class="vbadge" :class="lrp.tone">{{ lrp.text }}</span></dd>
         <dt>Failed-auth ctr</dt>
         <dd>
-          <span class="badge" :class="ctr.tone" title="Limit / decrement per success">{{ ctr.text }}</span>
+          <span class="vbadge" :class="ctr.tone" title="Limit / decrement per success">{{ ctr.text }}</span>
           <span v-if="!configFacts.failedCtr && present" class="text-[11.5px] text-subtle">factory {{ FAILED_CTR_FACTORY.limit }} / −{{ FAILED_CTR_FACTORY.decrement }}</span>
         </dd>
       </dl>

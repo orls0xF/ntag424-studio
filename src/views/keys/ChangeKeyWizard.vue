@@ -272,11 +272,11 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
       <dl class="info-dl">
         <dt>Order</dt>
         <dd>
-          save <span class="badge badge-warn">pending</span> → ChangeKey → verify <span class="badge badge-ok">in use</span>, previous <span class="badge">old</span>
+          save <span class="vbadge vbadge-warn">pending</span> → ChangeKey → verify <span class="vbadge vbadge-ok">in use</span>, previous <span class="vbadge">old</span>
         </dd>
         <dt>Your keys</dt>
-        <dd v-if="vaultUnlocked"><span class="badge badge-ok"><LockOpen :size="11" /> unlocked</span> <span class="mono text-muted">{{ app.vault?.path }}</span></dd>
-        <dd v-else><span class="badge badge-danger"><Lock :size="11" /> locked</span></dd>
+        <dd v-if="vaultUnlocked"><span class="vbadge vbadge-ok"><LockOpen :size="11" /> unlocked</span> <span class="mono text-muted">{{ app.vault?.path }}</span></dd>
+        <dd v-else><span class="vbadge vbadge-danger"><Lock :size="11" /> locked</span></dd>
         <template v-if="vaultUnlocked">
           <dt>UID</dt>
           <dd class="mono">{{ tagUid ?? 'from the tag' }}</dd>
@@ -348,7 +348,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
           </dd>
         </dl>
         <div v-if="pendingRef" class="space-y-2">
-          <p class="text-muted">Saved <span class="badge badge-warn">pending</span></p>
+          <p class="text-muted">Saved <span class="vbadge vbadge-warn">pending</span></p>
           <div class="flex items-center gap-3">
             <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
               <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Try pending Key {{ slot }}
@@ -367,7 +367,7 @@ const stepIndex = computed(() => STEPS.findIndex((s) => s.id === step.value));
             <p v-if="error.sw !== null" class="mono mt-1 text-xs">SW {{ error.sw.toString(16).toUpperCase().padStart(4, '0') }}</p>
           </div>
         </div>
-        <p class="text-muted">New key: <span class="badge badge-warn">pending</span> (if Your keys unlocked) · try it before retrying</p>
+        <p class="text-muted">New key: <span class="vbadge vbadge-warn">pending</span> (if Your keys unlocked) · try it before retrying</p>
         <div v-if="pendingRef" class="flex items-center gap-3">
           <button class="btn btn-sm" :disabled="testingPending || !app.reader?.cardPresent" @click="testPending">
             <LoaderCircle v-if="testingPending" :size="13" class="spin" /> Try pending Key {{ slot }}

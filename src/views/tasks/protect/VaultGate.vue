@@ -119,7 +119,7 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
     <!-- Unlocked -->
     <dl v-if="unlocked" class="info-dl">
       <dt>Your keys</dt>
-      <dd><span class="badge badge-ok"><LockOpen :size="11" /> unlocked</span></dd>
+      <dd><span class="vbadge vbadge-ok"><LockOpen :size="11" /> unlocked</span></dd>
       <dt>File</dt>
       <dd class="mono break-all">{{ app.vault?.path }}</dd>
     </dl>
@@ -128,7 +128,7 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
     <form v-else-if="mode === 'unlock'" class="space-y-3" @submit.prevent>
       <dl class="info-dl">
         <dt>Your keys</dt>
-        <dd><span class="badge">locked</span></dd>
+        <dd><span class="vbadge">locked</span></dd>
         <dt>File</dt>
         <dd class="mono break-all">{{ path }}</dd>
       </dl>
@@ -147,7 +147,7 @@ defineExpose({ submit, canSubmit, actionLabel, busy });
     <form v-else class="space-y-3" @submit.prevent>
       <dl class="info-dl">
         <dt>Your keys</dt>
-        <dd><span class="badge">new file</span></dd>
+        <dd><span class="vbadge">new file</span></dd>
         <dt>File</dt>
         <dd>
           <span v-if="path" class="mono break-all">{{ path }}</span>

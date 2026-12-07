@@ -41,7 +41,7 @@ const rows = computed(() =>
         <dt :title="RIGHT_NAME[row.right]">{{ RIGHT_SHORT[row.right] }}</dt>
         <dd>
           <span
-            class="badge cx-dimmable"
+            class="vbadge cx-dimmable"
             :style="{ '--bc': colorOf(row.cond), '--bi': inkOf(row.cond), '--hit-color': colorOf(row.cond) }"
             :data-opens="row.cond !== null ? opensAttr(row.cond) : undefined"
             :title="row.tip"

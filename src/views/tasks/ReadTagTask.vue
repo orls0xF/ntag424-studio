@@ -35,9 +35,9 @@ onMounted(() => {
 // ---- rewrite protection
 const rewrite = computed(() => rewriteAccess(summary.fileSettings));
 const protection = computed(() => protectionAccess(summary.fileSettings));
-const keysBadge = computed(() => ({ unknown: '', checking: '', factory: 'badge-warn', custom: 'badge-ok' } as const)[summary.keys]);
+const keysBadge = computed(() => ({ unknown: '', checking: '', factory: 'vbadge-warn', custom: 'vbadge-ok' } as const)[summary.keys]);
 const keysText = computed(() => ({ unknown: 'unknown', checking: 'checking…', factory: 'factory', custom: 'own' } as const)[summary.keys]);
-const genuineBadge = computed(() => ({ unknown: '', yes: 'badge-ok', no: 'badge-danger' } as const)[summary.genuine]);
+const genuineBadge = computed(() => ({ unknown: '', yes: 'vbadge-ok', no: 'vbadge-danger' } as const)[summary.genuine]);
 const genuineText = computed(() => (summary.checkingGenuine ? 'checking…' : ({ unknown: 'not checked', yes: 'valid · NXP', no: 'invalid' } as const)[summary.genuine]));
 
 // ---- technical details
@@ -90,7 +90,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
           <template v-if="summary.link.status === 'link' && summary.link.url">
             <BigLink :url="summary.link.url" />
             <p class="mt-1 flex items-center gap-2 text-[12px] text-muted">
-              <span class="badge" :class="summary.link.dynamic ? 'badge-ok' : ''">{{ summary.link.dynamic ? 'SDM' : 'static' }}</span>
+              <span class="vbadge" :class="summary.link.dynamic ? 'vbadge-ok' : ''">{{ summary.link.dynamic ? 'SDM' : 'static' }}</span>
               <template v-if="summary.link.dynamic">last read · read ctr +1 per read</template>
             </p>
           </template>
@@ -109,7 +109,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
           <dl class="info-dl">
             <dt>W (NDEF)</dt>
             <dd>
-              <template v-if="rewrite.kind === 'anyone'"><span class="badge badge-warn">Anyone</span></template>
+              <template v-if="rewrite.kind === 'anyone'"><span class="vbadge vbadge-warn">Anyone</span></template>
               <template v-else-if="rewrite.kind === 'key'">{{ keyName(rewrite.keyNo) }}</template>
               <template v-else-if="rewrite.kind === 'off' && rewrite.forever">Never · locked forever</template>
               <template v-else-if="rewrite.kind === 'off'">Never</template>
@@ -119,18 +119,18 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
             <template v-if="protection === 'anyone' || (typeof protection === 'number' && rewrite.kind !== 'off')">
               <dt>C (NDEF)</dt>
               <dd>
-                <span v-if="protection === 'anyone'" class="badge badge-warn">Anyone</span>
+                <span v-if="protection === 'anyone'" class="vbadge vbadge-warn">Anyone</span>
                 <template v-else-if="typeof protection === 'number'">{{ keyName(protection) }}</template>
               </dd>
             </template>
             <dt>Key 0</dt>
             <dd>
-              <span class="badge" :class="keysBadge">{{ keysText }}</span>
+              <span class="vbadge" :class="keysBadge">{{ keysText }}</span>
               <span v-if="summary.keysNote" class="text-danger">{{ summary.keysNote }}</span>
             </dd>
             <dt><Explain term="originality">Originality</Explain></dt>
             <dd>
-              <span class="badge" :class="genuineBadge">{{ genuineText }}</span>
+              <span class="vbadge" :class="genuineBadge">{{ genuineText }}</span>
               <span v-if="summary.genuine !== 'yes' && summary.genuineNote" class="text-muted">{{ summary.genuineNote }}</span>
             </dd>
             <dt>UID</dt>
@@ -138,7 +138,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
               <span v-if="summary.uid" class="mono">{{ summary.uid }}</span>
               <template v-else-if="summary.uidRandom">hidden</template>
               <template v-else>…</template>
-              <span v-if="summary.uidRandom" class="badge badge-warn"><Explain term="random UID">Random ID</Explain></span>
+              <span v-if="summary.uidRandom" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>
             </dd>
             <dt>Product</dt>
             <dd>{{ summary.productName ?? '…' }}<template v-if="version"> · week {{ version.productionWeek }}, {{ version.productionYear }}</template></dd>

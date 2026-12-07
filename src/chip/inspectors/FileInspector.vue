@@ -113,7 +113,7 @@ async function turnOff(phrase: string | null) {
           <Explain v-if="fileNo === 1" term="CC">CC</Explain>
           <Explain v-else-if="fileNo === 2" term="NDEF">NDEF</Explain>
           <template v-else>Proprietary</template>
-          <span v-if="view.sealed" class="badge badge-danger ml-1"><SealIcon :size="11" /> Locked forever</span>
+          <span v-if="view.sealed" class="vbadge vbadge-danger ml-1"><SealIcon :size="11" /> Locked forever</span>
         </dd>
         <dt>Size</dt>
         <dd class="tabular-nums">
@@ -132,13 +132,13 @@ async function turnOff(phrase: string | null) {
         <p class="info-title"><Explain term="SDM">SDM</Explain></p>
         <dl class="info-dl">
           <dt>State</dt>
-          <dd><span class="badge" :class="sdmOn ? 'badge-ok' : ''">{{ sdmOn ? 'on' : 'off' }}</span></dd>
+          <dd><span class="vbadge" :class="sdmOn ? 'vbadge-ok' : ''">{{ sdmOn ? 'on' : 'off' }}</span></dd>
           <template v-for="r in roles" :key="r.param">
             <dt class="mono">{{ r.param }}</dt>
             <dd>
               <span class="text-muted">{{ r.what }}</span>
               <span
-                class="badge cx-dimmable"
+                class="vbadge cx-dimmable"
                 :style="{ '--bc': accessColor(r.cond), '--bi': accessInk(r.cond), '--hit-color': accessColor(r.cond) }"
                 :data-opens="r.key !== null ? String(r.key) : undefined"
                 >{{ r.key !== null ? keyShort(r.key) : 'Anyone' }}</span
@@ -149,7 +149,7 @@ async function turnOff(phrase: string | null) {
             <dt>Read ctr</dt>
             <dd class="tabular-nums">
               {{ summary.counter ?? '–' }}
-              <span class="badge" :style="{ '--bc': accessColor(sdm.ctrRet), '--bi': accessInk(sdm.ctrRet) }" title="GetFileCounters">{{ accessLabel(sdm.ctrRet) }}</span>
+              <span class="vbadge" :style="{ '--bc': accessColor(sdm.ctrRet), '--bi': accessInk(sdm.ctrRet) }" title="GetFileCounters">{{ accessLabel(sdm.ctrRet) }}</span>
             </dd>
           </template>
         </dl>

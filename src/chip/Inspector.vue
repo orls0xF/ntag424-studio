@@ -33,7 +33,7 @@ const accentInk = computed(() => {
         <span class="ic"><component :is="entry.icon" :size="17" /></span>
         <div class="flex min-w-0 flex-1 items-center gap-2 self-center">
           <h2 class="truncate text-[15px] font-semibold tracking-tight">{{ entry.title(chip.selected) }}</h2>
-          <span v-if="entry.tag(chip.selected)" class="badge" :style="{ '--bc': accent, '--bi': accentInk }">{{ entry.tag(chip.selected) }}</span>
+          <span v-if="entry.tag(chip.selected)" class="vbadge" :style="{ '--bc': accent, '--bi': accentInk }">{{ entry.tag(chip.selected) }}</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" aria-label="Close the inspector" title="Close" @click="select(null)"><X :size="15" /></button>
       </header>

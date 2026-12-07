@@ -45,8 +45,8 @@ async function readRealUid() {
 
 const genuine = computed(() => (summary.checkingGenuine ? 'checking' : summary.genuine));
 const GENUINE = {
-  yes: { text: 'valid · NXP', cls: 'badge-ok' },
-  no: { text: 'invalid', cls: 'badge-danger' },
+  yes: { text: 'valid · NXP', cls: 'vbadge-ok' },
+  no: { text: 'invalid', cls: 'vbadge-danger' },
   checking: { text: 'checking…', cls: '' },
   unknown: { text: 'not checked', cls: '' },
 } as const;
@@ -76,13 +76,13 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
           <span v-if="!present || !summary.identified" class="text-muted">–</span>
           <span v-else-if="summary.uid" class="mono text-[13px] font-semibold">{{ spacedHex(summary.uid) }}</span>
           <span v-else class="text-muted">hidden</span>
-          <span v-if="random" class="badge badge-warn"><Explain term="random UID">Random ID</Explain></span>
-          <span v-if="configFacts.randomIdPending" class="badge badge-warn">Random ID next select</span>
-          <span v-if="random && app.realUid && summary.uid" class="badge">real UID</span>
+          <span v-if="random" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>
+          <span v-if="configFacts.randomIdPending" class="vbadge vbadge-warn">Random ID next select</span>
+          <span v-if="random && app.realUid && summary.uid" class="vbadge">real UID</span>
         </dd>
         <dt><Explain term="originality">Originality</Explain></dt>
         <dd>
-          <span class="badge" :class="GENUINE[genuine].cls">{{ GENUINE[genuine].text }}</span>
+          <span class="vbadge" :class="GENUINE[genuine].cls">{{ GENUINE[genuine].text }}</span>
           <span v-if="genuine !== 'yes' && genuine !== 'checking' && summary.genuineNote" class="text-[12px] text-muted">{{ summary.genuineNote }}</span>
         </dd>
         <dt>Product</dt>

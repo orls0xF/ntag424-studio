@@ -63,7 +63,7 @@ const ranges = computed<HexRange[]>(() => {
     <!-- Locked: who can read it -->
     <p v-if="view.contentState === 'locked'" class="line cx-dimmable" :data-opens="opensAttr(view.readConds)" :style="{ '--hit-color': keyColor(readKeys[0] ?? 0) }">
       <Lock :size="14" :stroke-width="2.4" :style="{ color: keyInk(readKeys[0] ?? 0) }" />
-      <span v-for="k in readKeys" :key="k" class="badge" :style="{ '--bc': keyColor(k), '--bi': keyInk(k) }">{{ keyShort(k) }}</span>
+      <span v-for="k in readKeys" :key="k" class="vbadge" :style="{ '--bc': keyColor(k), '--bi': keyInk(k) }">{{ keyShort(k) }}</span>
     </p>
 
     <!-- Nobody can read it -->

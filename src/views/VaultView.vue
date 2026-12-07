@@ -292,7 +292,7 @@ const addReplacesActive = computed(() => {
 function tagState(e: VaultEntry): { text: string; chip: string } {
   const master = e.keys.find((k) => k.keyNo === 0 && k.status === 'active');
   if (!master) return { text: 'Key 0 not saved', chip: '' };
-  return master.version > 0 ? { text: 'Key 0 own', chip: 'badge-ok' } : { text: 'Key 0 factory', chip: 'badge-warn' };
+  return master.version > 0 ? { text: 'Key 0 own', chip: 'vbadge-ok' } : { text: 'Key 0 factory', chip: 'vbadge-warn' };
 }
 
 function fmtDate(iso: string) {
@@ -311,7 +311,7 @@ function slots(e: VaultEntry): { keyNo: number; status: KeyStatus | null; text: 
   });
 }
 
-const STATUS_CHIP: Record<KeyStatus, string> = { active: 'badge-ok', pending: 'badge-warn', retired: '' };
+const STATUS_CHIP: Record<KeyStatus, string> = { active: 'vbadge-ok', pending: 'vbadge-warn', retired: '' };
 const STATUS_TEXT: Record<KeyStatus, string> = { active: 'in use', pending: 'pending', retired: 'old' };
 /** Tags whose key history is shown. */
 const history = ref<Record<string, boolean>>({});
@@ -327,7 +327,7 @@ async function copyUid(uid: string) {
       <dl class="info-dl">
         <dt>Keys file</dt>
         <dd>
-          <span class="badge" :class="unlocked ? 'badge-ok' : ''">
+          <span class="vbadge" :class="unlocked ? 'vbadge-ok' : ''">
             <LockOpen v-if="unlocked" :size="11" /><Lock v-else :size="11" />
             {{ unlocked ? 'unlocked' : app.vault?.exists ? 'locked' : 'none' }}
           </span>
@@ -364,8 +364,8 @@ async function copyUid(uid: string) {
               <div class="min-w-0 flex-1">
                 <p class="flex flex-wrap items-center gap-2">
                   <span class="truncate text-[14px] font-semibold">{{ e.label || 'Tag' }}</span>
-                  <span v-if="e.uid === tagUid" class="badge" style="--bc: var(--c-accent); --bi: var(--c-accent)">on reader</span>
-                  <span class="badge" :class="tagState(e).chip">{{ tagState(e).text }}</span>
+                  <span v-if="e.uid === tagUid" class="vbadge" style="--bc: var(--c-accent); --bi: var(--c-accent)">on reader</span>
+                  <span class="vbadge" :class="tagState(e).chip">{{ tagState(e).text }}</span>
                 </p>
                 <p class="mt-0.5 text-[12px] text-muted">UID <span class="mono text-fg">{{ e.uid }}</span></p>
               </div>
@@ -405,7 +405,7 @@ async function copyUid(uid: string) {
                 <li v-for="k in keyRows(e)" :key="k.id" class="rec" :style="{ '--kc': keyColor(k.keyNo) }">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="text-[12.5px] font-semibold" :style="{ color: keyInk(k.keyNo) }">{{ keyLabel(k.keyNo) }}</span>
-                    <span class="badge" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
+                    <span class="vbadge" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
                     <span class="text-[11px] text-subtle">v{{ k.version }} · {{ fmtDate(k.createdAt) }}</span>
                     <div class="flex-1" />
                     <button v-if="k.status !== 'active'" class="btn btn-sm" @click="promote = { uid: e.uid, key: k }">Use</button>

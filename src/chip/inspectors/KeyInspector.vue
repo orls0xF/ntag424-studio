@@ -31,7 +31,7 @@ const state = computed(() => keyStates.value[props.keyNo]);
 const isOpen = computed(() => activeKey.value === props.keyNo);
 const version = computed(() => keyVersions[props.keyNo]);
 const how = computed(() => evidenceText(props.keyNo, state.value));
-const tone = computed(() => ({ factory: 'badge-warn', custom: 'badge-ok' })[state.value as 'factory' | 'custom'] ?? '');
+const tone = computed(() => ({ factory: 'vbadge-warn', custom: 'vbadge-ok' })[state.value as 'factory' | 'custom'] ?? '');
 
 const versionText = computed(() => {
   const v = version.value;
@@ -79,8 +79,8 @@ function replace() {
       <dl class="info-dl">
         <dt>State</dt>
         <dd>
-          <span class="badge" :class="tone">{{ KEY_STATE[state] ?? state }}</span>
-          <span v-if="isOpen" class="badge on">unlocked</span>
+          <span class="vbadge" :class="tone">{{ KEY_STATE[state] ?? state }}</span>
+          <span v-if="isOpen" class="vbadge on">unlocked</span>
         </dd>
         <dt>Last auth</dt>
         <dd :class="{ 'text-muted': !how }">{{ how ?? '–' }}</dd>
@@ -98,10 +98,10 @@ function replace() {
           <template v-if="!tagUid && present"><Explain term="random UID">Random ID</Explain>: UID hidden</template>
           <template v-else-if="savedWhy">{{ savedWhy === 'Not saved' ? 'no' : savedWhy }}</template>
           <template v-else-if="rec">
-            <span class="badge" :class="rec.status === 'active' ? 'badge-ok' : 'badge-warn'">{{ rec.status === 'active' ? 'in use' : 'pending' }}</span>
+            <span class="vbadge" :class="rec.status === 'active' ? 'vbadge-ok' : 'vbadge-warn'">{{ rec.status === 'active' ? 'in use' : 'pending' }}</span>
             <span class="text-muted">v{{ rec.version }} · {{ day(rec.createdAt) }}</span>
-            <span v-if="saved.newerPending" class="badge badge-warn" :title="`Newer pending key, ${day(saved.newerPending.createdAt)}`">newer pending</span>
-            <span v-if="mismatch" class="badge badge-warn" :title="`Tag v${version?.value}, saved v${rec.version}`">version mismatch</span>
+            <span v-if="saved.newerPending" class="vbadge vbadge-warn" :title="`Newer pending key, ${day(saved.newerPending.createdAt)}`">newer pending</span>
+            <span v-if="mismatch" class="vbadge vbadge-warn" :title="`Tag v${version?.value}, saved v${rec.version}`">version mismatch</span>
           </template>
         </dd>
         <template v-if="rec && !savedWhy">
@@ -140,7 +140,7 @@ function replace() {
 </template>
 
 <style scoped>
-.badge.on {
+.vbadge.on {
   --bc: var(--kc);
   color: #11151b;
   background: var(--kc);

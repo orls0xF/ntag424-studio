@@ -60,7 +60,7 @@ const rulesKnown = computed(() => FILE_NUMBERS.every((n) => summary.files[n].set
           <span
             v-for="o in g.items"
             :key="o.id"
-            class="badge cx-dimmable"
+            class="vbadge cx-dimmable"
             :style="{ '--bc': keyColor(keyNo), '--bi': keyInk(keyNo), '--hit-color': keyColor(keyNo) }"
             :data-opens="String(keyNo)"
             :title="o.tip"

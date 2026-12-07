@@ -182,7 +182,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
                 <span class="text-subtle">{{ r.at }}</span>
                 <span v-if="r.name" class="font-medium">{{ r.name }}</span>
                 <span class="flex-1" />
-                <span v-if="r.result?.sessionDropped" class="badge badge-warn">relocked</span>
+                <span v-if="r.result?.sessionDropped" class="vbadge vbadge-warn">relocked</span>
                 <SwBadge v-if="r.result" :sw="r.result.sw" show-text />
               </div>
               <button type="button" class="mt-1.5 block w-full cursor-pointer text-left font-mono text-[12px] text-accent hover:underline" title="Load into the input" @click="input = spacedHex(r.cmd)">
