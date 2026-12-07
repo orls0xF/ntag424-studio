@@ -9,12 +9,18 @@
 //   parts:     LinkPart[]   from content.ts splitLink()
 //   template?: boolean      the codes are placeholders
 //   compact?:  boolean      one line, truncated (drawer preview)
+//   legend?:   boolean      list each code and its key under the link (default true);
+//                           the placeholder note shows either way
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { LinkPart } from './content';
 import { CODE_NAMES } from './content';
 import { keyColor, keyInk, keyShort } from './keys';
 
-const props = withDefaults(defineProps<{ parts: LinkPart[]; template?: boolean; compact?: boolean }>(), { template: false, compact: false });
+const props = withDefaults(defineProps<{ parts: LinkPart[]; template?: boolean; compact?: boolean; legend?: boolean }>(), {
+  template: false,
+  compact: false,
+  legend: true,
+});
 
 const HEX = '0123456789ABCDEF';
 const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -74,8 +80,8 @@ function chunks(v: string): string[] {
         <template v-else><template v-for="(c, j) in chunks(shown[i] ?? '')" :key="j"><wbr v-if="j" /><span class="chunk">{{ c }}</span></template></template>
       </span>
     </template>
-    <p v-if="hasCodes && !compact" class="legend">
-      <template v-for="(p, i) in parts" :key="`l${i}`">
+    <p v-if="hasCodes && !compact && (legend || template)" class="legend">
+      <template v-for="(p, i) in legend ? parts : []" :key="`l${i}`">
         <span v-if="p.kind === 'code'" class="leg">
           <span class="dot" :style="{ background: p.key !== null ? keyColor(p.key) : 'var(--c-subtle)' }" />
           <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>

@@ -149,7 +149,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
         <span class="param">{{ c.param }}=</span>
         <div class="min-w-0 flex-1">
           <p class="text-[12.5px] font-semibold">{{ CODE_NAMES[c.kind].title }}</p>
-          <p class="text-[11.5px] leading-snug text-muted">{{ CODE_NAMES[c.kind].text }}</p>
+          <p v-if="CODE_NAMES[c.kind].text" class="text-[11.5px] leading-snug text-muted">{{ CODE_NAMES[c.kind].text }}</p>
         </div>
         <span v-if="c.key !== null" class="maker" :style="{ color: keyInk(c.key) }">{{ keyShort(c.key) }}</span>
         <span v-else class="maker" style="color: var(--access-free-ink)">No key</span>
@@ -184,7 +184,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
         </div>
       </div>
       <p class="mt-1.5 text-[11.5px] leading-snug text-muted">
-        Counter +1.<template v-if="activeKey !== null"> Locks {{ keyShort(activeKey) }}.</template>
+        Tap counter +1.<template v-if="activeKey !== null"> Locks {{ keyShort(activeKey) }}.</template>
       </p>
       <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" boxed />
       <button type="button" class="btn btn-primary mt-2.5 w-full" :disabled="!!blocked || busy" @click="testNow">

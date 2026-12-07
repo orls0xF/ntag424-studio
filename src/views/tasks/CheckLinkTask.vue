@@ -26,7 +26,7 @@ const { summary } = useTagSummary();
 
 const STEPS: WizardStep[] = [
   { id: 'link', title: 'Link' },
-  { id: 'keys', title: 'Keys', description: 'Offline. Nothing is sent to the tag.' },
+  { id: 'keys', title: 'Keys', description: 'Nothing is sent to the tag.' },
   { id: 'result', title: 'Result' },
 ];
 
@@ -192,7 +192,7 @@ const SOURCE = { tag: 'From the tag', link: 'Guessed from the link' } as const;
             <button v-if="isDemo" type="button" class="btn btn-sm" title="Demo only" @click="simulateTap">
               <Hand :size="13" /> Demo: phone tap
             </button>
-            <span v-if="summary.present" class="text-xs text-subtle"><Explain term="tap counter">Tap counter</Explain> +1</span>
+            <span v-if="summary.present" class="text-xs text-subtle"><Explain term="tap counter">Tap counter</Explain> +1.</span>
           </div>
           <p v-if="readNote" class="text-warn">{{ readNote }}</p>
 

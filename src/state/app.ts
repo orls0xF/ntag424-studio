@@ -255,7 +255,7 @@ export async function disconnectReader(): Promise<void> {
 /** Authenticates (EV2First) and stores the session. */
 export async function authenticate(keyNo: number, key: Parameters<typeof api.auth>[1]): Promise<SessionInfo | undefined> {
   const s = await run(() => api.auth(keyNo, key), { context: `Authenticate key ${keyNo}` });
-  if (s) toast('ok', `Authenticated with key ${keyNo}`, `Transaction ID ${s.ti}`);
+  if (s) toast('ok', `Key ${keyNo} unlocked`);
   return s;
 }
 

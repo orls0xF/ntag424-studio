@@ -193,7 +193,6 @@ async function turnOff(phrase: string | null) {
         <template v-else>
           <ActionButton
             label="Edit content"
-            :description="fileNo === 1 ? 'Experts only' : undefined"
             :icon="FilePen"
             :needs="view.writeConds"
             :trace-id="`file:${fileNo}:action-edit`"

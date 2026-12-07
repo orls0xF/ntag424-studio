@@ -159,7 +159,7 @@ async function readAgain() {
             </dl>
           </div>
           <div v-else-if="content.kind === 'link'" class="box">
-            <LinkTiles v-if="content.parts && content.parts.some((p) => p.kind === 'code')" :parts="content.parts" :template="content.template" />
+            <LinkTiles v-if="content.parts && content.parts.some((p) => p.kind === 'code')" :parts="content.parts" :template="content.template" :legend="false" />
             <p v-else class="link-text">{{ content.text }}</p>
             <div class="mt-2 flex items-center gap-2">
               <span class="flex-1" />
@@ -187,9 +187,6 @@ async function readAgain() {
       <!-- Loading -->
       <div v-else key="loading" class="skeleton" aria-label="Reading…"><span /><span /><span /></div>
     </Transition>
-    <p v-if="view.contentState === 'open' && content?.template && activeKey !== null" class="mt-2 text-[11.5px] text-subtle">
-      Codes are zeros while {{ keyShort(activeKey) }} is unlocked.
-    </p>
   </div>
 </template>
 

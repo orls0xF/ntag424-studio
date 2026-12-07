@@ -204,10 +204,6 @@ function openRead() {
   openTask('read');
 }
 
-const wasDynamic = ref(false);
-watch(step, (s) => {
-  if (s === 2) wasDynamic.value = nowDynamic.value;
-});
 </script>
 
 <template>
@@ -313,7 +309,6 @@ watch(step, (s) => {
         <div v-else class="max-w-2xl space-y-3">
           <p class="text-muted">Tag{{ tagUid ? ` ${tagUid}` : '' }}:</p>
           <p class="rounded-xl border border-line bg-surface-2 px-4 py-3 font-mono text-[15px] break-all">{{ check.url }}</p>
-          <p v-if="wasDynamic" class="text-muted">Replaces the secure link.</p>
         </div>
       </template>
 

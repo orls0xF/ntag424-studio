@@ -5,7 +5,8 @@
 // anyone may do it). Otherwise its card footer says why, e.g. "Unlock Key 2 to
 // do this →" (a shortcut to that key), "Nobody can do this any more", or
 // "Place a tag on the reader". An action that opens a guided dialog which asks
-// for the key itself stays enabled and says so. It takes part in the key traces.
+// for the key itself stays enabled. An action that needs no tag shows no padlock.
+// It takes part in the key traces.
 //
 // Props
 //   label:            string
@@ -15,7 +16,7 @@
 //                     what allows it (any of them); omitted = no key needed;
 //                     null = the rules are not known yet (never treated as free)
 //   asksForKey?:      boolean   the action opens a guided task that asks for the key itself:
-//                               enabled even while the key is locked ("Asks for Key 0") (default false)
+//                               enabled even while the key is locked (default false)
 //   needsTag?:        boolean   needs a tag on the reader (default true)
 //   danger?:          boolean   red style, for irreversible actions (default false)
 //   busy?:            boolean   spinner, disabled (default false)
@@ -73,8 +74,6 @@ const lockText = computed(() => {
   if (cond.value === NEVER) return 'Never';
   return whoLabel(props.needs!);
 });
-/** Enabled although the key is locked: the dialog asks for it. */
-const asks = computed(() => props.asksForKey && allow.value === 'locked' && !blocked.value);
 const open = computed(() => allow.value === 'free' || allow.value === 'unlocked');
 
 /** Shows that key in the inspector, where it can be unlocked. */
@@ -106,7 +105,7 @@ function press() {
           <span v-if="unknown" class="lock unknown" title="Rules not read yet">
             <Lock :size="11" :stroke-width="2.6" /> …
           </span>
-          <span v-else class="lock" :style="{ '--lc': accessColor(cond), color: accessInk(cond) }" :title="free ? 'No key needed' : `Needs ${lockText}`">
+          <span v-else-if="needsTag" class="lock" :style="{ '--lc': accessColor(cond), color: accessInk(cond) }" :title="free ? 'No key needed' : `Needs ${lockText}`">
             <SealIcon v-if="cond === NEVER" :size="12" />
             <LockOpen v-else-if="open" :size="11" :stroke-width="2.6" />
             <Lock v-else :size="11" :stroke-width="2.6" />
@@ -116,12 +115,11 @@ function press() {
         <span v-if="description" class="mt-0.5 block text-[11.5px] leading-snug text-muted">{{ description }}</span>
       </span>
     </button>
-    <div v-if="blocked || asks" class="why">
+    <div v-if="blocked" class="why">
       <button v-if="blocked && blocked.key !== null" type="button" class="unlock-link" :style="{ color: accessInk(blocked.key) }" @click="goUnlock(blocked.key)">
         {{ blocked.text }} →
       </button>
-      <span v-else-if="blocked">{{ blocked.text }}</span>
-      <span v-else>Asks for {{ lockText }}</span>
+      <span v-else>{{ blocked.text }}</span>
     </div>
   </div>
 </template>

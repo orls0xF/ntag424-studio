@@ -71,8 +71,6 @@ export interface RuleChange {
 /** A plain note about a rule change. */
 export interface RuleNote {
   tone: 'info' | 'warn' | 'danger';
-  /** The "locked forever" warning (the confirmation dialog shows its own irreversible banner). */
-  lock?: true;
   text: string;
 }
 
@@ -115,10 +113,7 @@ export function planRuleChange(fileNo: number, before: AccessRights, after: Acce
     if (irreversible && before.change !== NEVER) {
       notes.push({
         tone: 'danger',
-        lock: true,
-        text: sealed
-          ? 'Irreversible. Rules and content can never change again.'
-          : `Irreversible. The rules can never change again. Write stays: ${wa}.`,
+        text: sealed ? 'Rules and content can never change again.' : `Rules can never change again. Write stays: ${wa}.`,
       });
     }
     if (after.change === FREE) {

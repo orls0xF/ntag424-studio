@@ -152,7 +152,7 @@ export function describeContent(fileNo: number, bytes: Uint8Array, fs: FileSetti
 
 /** Plain name of a per-tap code. */
 export const CODE_NAMES: Record<CodeKind, { title: string; text: string }> = {
-  picc: { title: 'Encrypted UID + count', text: 'UID and tap count, encrypted.' },
+  picc: { title: 'Encrypted UID + count', text: '' },
   mac: { title: 'Signature', text: 'CMAC over this tap. Copies fail.' },
   uid: { title: 'Serial number', text: 'UID in plain text.' },
   ctr: { title: 'Tap count', text: 'Tap count in plain text.' },

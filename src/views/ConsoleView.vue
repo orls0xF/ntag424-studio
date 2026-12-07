@@ -15,8 +15,6 @@ import { toAppError } from '../lib/errors';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import CopyButton from '../components/CopyButton.vue';
 import EmptyState from '../components/EmptyState.vue';
-import PageHeader from '../components/PageHeader.vue';
-import { keyShort } from '../chip/keys';
 import SwBadge from '../components/SwBadge.vue';
 
 const EXAMPLES = [
@@ -103,8 +101,6 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
 <template>
   <div>
-    <PageHeader title="Raw console" subtitle="Type commands (APDUs) for the tag yourself." />
-
     <div class="banner banner-warn mb-4">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-warn" />
       <div>
@@ -119,7 +115,6 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
       <section class="card">
         <div class="card-header">
           <h2 class="card-title"><SquareTerminal :size="15" /> Type a command</h2>
-          <span v-if="app.session" class="chip chip-warn">Sending locks {{ keyShort(app.session.keyNo) }} again</span>
         </div>
         <div class="card-body space-y-3">
           <form class="flex gap-2" @submit.prevent="submit">

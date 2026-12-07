@@ -66,7 +66,7 @@ function close() {
                   <h1 class="text-lg font-semibold tracking-tight">{{ def.title?.(props) }}</h1>
                   <p v-if="def.subtitle" class="mt-1 max-w-2xl text-muted">{{ def.subtitle }}</p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" :disabled="app.modal.busy" aria-label="Close" title="Close and go back to the chip" @click="close">
+                <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" :disabled="app.modal.busy" aria-label="Close" title="Close" @click="close">
                   <X :size="16" />
                 </button>
               </header>

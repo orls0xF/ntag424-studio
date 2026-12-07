@@ -185,8 +185,8 @@ const confirmLabel = computed(() => {
       <ul class="mb-3 space-y-1">
         <li v-for="c in plan.changes" :key="c.right" class="text-[13px]">• {{ changeLine(c) }}</li>
       </ul>
-      <ul v-if="plan.notes.some((n) => !n.lock)" class="space-y-1">
-        <li v-for="n in plan.notes.filter((n) => !n.lock)" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>
+      <ul v-if="plan.notes.length" class="space-y-1">
+        <li v-for="n in plan.notes" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>
       </ul>
     </ConfirmDialog>
   </div>

@@ -39,9 +39,6 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
             </span>
             <div class="min-w-0">
               <h2 class="text-[15px] font-semibold tracking-tight">{{ app.drawer === 'log' ? 'Command log' : 'Raw console' }}</h2>
-              <p class="truncate text-xs text-subtle">
-                {{ app.drawer === 'log' ? 'APDUs, in order' : 'Experts only' }}
-              </p>
             </div>
             <div class="flex-1" />
             <div class="seg shrink-0" role="tablist" aria-label="Commands">

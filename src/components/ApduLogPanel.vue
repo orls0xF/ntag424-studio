@@ -151,9 +151,6 @@ function onListKey(e: KeyboardEvent) {
         <div v-if="!filtered.length" class="flex flex-col items-center gap-2 px-6 py-12 text-center">
           <span class="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-muted"><Radio :size="18" /></span>
           <p class="font-semibold">{{ apduLog.length ? 'Nothing matches' : 'Nothing sent yet' }}</p>
-          <p class="max-w-sm text-[12.5px] text-muted">
-            {{ apduLog.length ? 'Try another search.' : 'APDUs appear here.' }}
-          </p>
         </div>
         <div :style="{ height: filtered.length * ROW + 'px' }" class="relative">
           <div

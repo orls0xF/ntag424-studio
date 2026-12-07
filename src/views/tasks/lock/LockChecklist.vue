@@ -74,9 +74,8 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Saved', conf
 
       <!-- Link -->
       <ChecklistItem v-model:skip="s.skip.link" title="Correct link" :status="st.link" :value="linkValue" skip-label="Lock as it is">
-        <p>Content is frozen as it is now.</p>
-        <p v-if="summary.link.status === 'other' && summary.link.text" class="mt-1">Text: “{{ summary.link.text }}”</p>
-        <p v-else-if="summary.link.status === 'unknown' && summary.linkNote" class="mt-1">{{ summary.linkNote }}</p>
+        <p v-if="summary.link.status === 'other' && summary.link.text">Text: “{{ summary.link.text }}”</p>
+        <p v-else-if="summary.link.status === 'unknown' && summary.linkNote">{{ summary.linkNote }}</p>
         <template v-if="st.link !== 'ok' && st.link !== 'busy'" #actions>
           <button type="button" class="btn btn-ghost btn-sm text-accent" @click="openTask('write-link')">Write a simple link <ArrowRight :size="13" /></button>
           <button type="button" class="btn btn-ghost btn-sm text-accent" @click="openTask('secure-link')">Set up a secure link <ArrowRight :size="13" /></button>
@@ -126,7 +125,6 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Saved', conf
 
       <!-- Backup -->
       <ChecklistItem v-model:skip="s.skip.backup" title="Keys backed up" :status="st.backup" :value="backupValue" skip-label="Skip backup">
-        <p>Needed to verify links and change keys later.</p>
         <p v-if="s.backupError" class="mt-1 text-danger">{{ s.backupError }}</p>
         <p v-if="!vaultUnlocked" class="mt-1">Unlock above to back up.</p>
         <template v-if="st.backup !== 'ok'" #actions>

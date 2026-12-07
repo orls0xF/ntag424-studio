@@ -151,7 +151,7 @@ async function readNow() {
         </template>
       </dl>
       <p v-if="!summary.link.dynamic && summary.link.status !== 'unknown'" class="mt-2 text-[12px] text-warn">Link is plain: count not in it.</p>
-      <p class="mt-2 text-[11.5px] text-subtle">Reads by this app count as taps.</p>
+      <p class="mt-2 text-[11.5px] text-subtle">Link reads by this app count as taps.</p>
     </Section>
 
   </div>

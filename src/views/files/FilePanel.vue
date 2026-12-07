@@ -59,11 +59,11 @@ const data = ref<FileData | null>(null);
 const readError = computed<string | null>(() => {
   const o = readOffset.value as unknown;
   const l = readLength.value as unknown;
-  if (typeof o !== 'number' || !Number.isInteger(o) || o < 0) return 'The offset must be a whole number, 0 or more.';
-  if (typeof l !== 'number' || !Number.isInteger(l) || l < 0) return 'The length must be a whole number, 0 or more (0 = to the end).';
+  if (typeof o !== 'number' || !Number.isInteger(o) || o < 0) return 'Offset: whole number ≥ 0';
+  if (typeof l !== 'number' || !Number.isInteger(l) || l < 0) return 'Length: whole number ≥ 0 (0 = to end)';
   const size = settings.value?.size;
-  if (size !== undefined && o >= size) return `The offset must be below the file size (${size} bytes).`;
-  if (size !== undefined && o + l > size) return `Offset ${o} + ${l} bytes exceeds the file size (${size} bytes).`;
+  if (size !== undefined && o >= size) return `Offset must be below ${size}`;
+  if (size !== undefined && o + l > size) return `Offset + ${l} exceeds ${size} bytes`;
   return null;
 });
 async function readData() {
@@ -104,11 +104,11 @@ const writeHex = computed<string | null>(() => {
 });
 const writeError = computed(() => {
   if (writeHex.value === null) return 'Invalid hex: use pairs of 0-9 / A-F.';
-  if (typeof writeOffset.value !== 'number' || !Number.isInteger(writeOffset.value)) return 'The offset must be a whole number.';
+  if (typeof writeOffset.value !== 'number' || !Number.isInteger(writeOffset.value)) return 'Offset: whole number ≥ 0';
   const n = hexLength(writeHex.value);
   const size = settings.value?.size ?? 0;
-  if (n && writeOffset.value + n > size) return `Offset ${writeOffset.value} + ${n} bytes exceeds the file size (${size}).`;
-  if (writeOffset.value < 0) return 'The offset must not be negative.';
+  if (n && writeOffset.value + n > size) return `Offset + ${n} exceeds ${size} bytes`;
+  if (writeOffset.value < 0) return 'Offset: whole number ≥ 0';
   return null;
 });
 const writeNeedsKey = computed(() => {
@@ -287,7 +287,7 @@ async function applySettings(phrase: string | null) {
             />
             <p v-if="writeInput && writeError" class="field-error">{{ writeError }}</p>
           </div>
-          <p v-if="writeImpossible" class="banner banner-danger py-2 text-xs">Write and Read&amp;Write are Never: this file cannot be written.</p>
+          <p v-if="writeImpossible" class="banner banner-danger py-2 text-xs">Write and Read&amp;Write are Never.</p>
           <SessionGate v-else-if="writeNeedsKey !== null" :key-no="writeNeedsKey" what="Writing this file" />
           <div v-if="writeHex && !writeError">
             <p class="section-label mb-1.5">Preview · {{ hexLength(writeHex) }} bytes at offset {{ writeOffset }}</p>
@@ -314,7 +314,7 @@ async function applySettings(phrase: string | null) {
         </div>
       </div>
       <div class="card-body space-y-4">
-        <p v-if="settings.access.change === NEVER" class="banner banner-danger">These settings are locked forever (Change = Never). The tag will reject any change.</p>
+        <p v-if="settings.access.change === NEVER" class="banner banner-danger">Locked forever (Change = Never).</p>
         <template v-else>
           <SessionGate v-if="changeKey !== FREE" :key-no="changeKey" what="ChangeFileSettings" />
           <p v-else class="help mt-0">Change access is Free: ChangeFileSettings is sent in plain without a session.</p>
@@ -365,7 +365,7 @@ async function applySettings(phrase: string | null) {
       @close="applyOpen = false"
       @confirm="applySettings"
     >
-      <p class="mb-3">The following fields of file {{ fileNo }} will change:</p>
+      <p class="mb-3">Changes to file {{ fileNo }}:</p>
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
       <p v-if="lockForever" class="mt-3 font-medium text-danger">
         Change access becomes Never: after this, nobody (not even with {{ accessLabel(changeKey).toLowerCase() }}) can ever change the settings of file {{ fileNo }} again.

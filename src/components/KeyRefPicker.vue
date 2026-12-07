@@ -58,9 +58,9 @@ const vaultHint = computed(() => {
   if (!uid.value) return '';
   if (recordId.value) {
     const r = slotRecords.value.find((k) => k.id === recordId.value);
-    return r ? `This ${r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'saved'} copy of Key ${props.keyNo}.` : 'No longer in Your keys.';
+    return r ? `This ${r.status === 'pending' ? 'pending' : r.status === 'retired' ? 'old' : 'saved'} copy of Key ${props.keyNo}.` : 'No longer in Your keys.';
   }
-  return vaultHasKey.value ? `The Key ${props.keyNo} in use for this tag (else the newest waiting one).` : `Your keys has no Key ${props.keyNo} for this tag.`;
+  return vaultHasKey.value ? `The Key ${props.keyNo} in use for this tag (else the newest pending one).` : `Your keys has no Key ${props.keyNo} for this tag.`;
 });
 const newerPending = computed(() => {
   if (recordId.value) return false;
@@ -157,12 +157,12 @@ const kinds = computed(() => {
           </select>
           <select :id="`${idPrefix}-record`" v-model="recordId" class="select" :aria-label="`${label}: saved copy`">
             <option value="">Key in use</option>
-            <option v-for="r in slotRecords" :key="r.id" :value="r.id">{{ r.status === 'pending' ? 'waiting' : r.status === 'retired' ? 'old' : 'in use' }} · version {{ r.version }} · {{ fmtDate(r.createdAt) }}</option>
+            <option v-for="r in slotRecords" :key="r.id" :value="r.id">{{ r.status === 'pending' ? 'pending' : r.status === 'retired' ? 'old' : 'in use' }} · version {{ r.version }} · {{ fmtDate(r.createdAt) }}</option>
           </select>
         </div>
         <p class="help" :class="{ 'text-warn!': !!uid && !recordId && !vaultHasKey }">{{ vaultHint }}</p>
         <p v-if="newerPending" class="help text-warn!">
-          A newer waiting key exists for this slot (a key change may not have finished). If the key in use fails, pick the waiting one.
+          Newer pending key: a key change may be unfinished. Try it if the key in use fails.
         </p>
       </template>
       <p v-else class="help mt-0">

@@ -355,7 +355,6 @@ function onBack() {
                 @blur="touched = true"
               />
               <p v-if="addressError" class="field-error">{{ addressError }}</p>
-              <p v-else class="help">Codes are added automatically.</p>
             </div>
             <div class="space-y-2">
               <p class="flex gap-2">

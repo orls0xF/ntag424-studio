@@ -123,7 +123,7 @@ async function relock() {
           {{ ownSaved ? 'Saved key is not the factory key.' : 'Factory key already refused.' }}
         </p>
         <p v-else-if="source === 'factory'" class="text-muted">
-          <Explain term="factory keys">Factory key</Explain> (all zeros)
+          <Explain term="factory keys">Factory key</Explain>
         </p>
         <template v-else-if="source === 'vault'">
           <VaultUnlock v-if="!app.vault?.unlocked" reason="Unlock to use the saved key." boxed />

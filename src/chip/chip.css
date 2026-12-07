@@ -142,7 +142,11 @@
 
 /* Things a hovered key does not open fade back while its traces are shown.
    One attribute on the screen root switches it; opacity only, no transitions
-   (cheap in WKWebView). */
+   (cheap in WKWebView).
+   Dimmable things are always positioned, so a hover never switches position. */
+.cx-dimmable {
+  position: relative;
+}
 [data-tracing] .cx-dimmable:not(.cx-hit) {
   opacity: var(--dim);
 }

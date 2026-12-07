@@ -72,7 +72,7 @@ function setOffset(key: (typeof SDM_OFFSET_FIELDS)[number][0], v: string) {
       <span class="font-medium">Secure Dynamic Messaging (SDM)</span>
       <span class="text-xs text-subtle">FileOption bit 6</span>
     </label>
-    <p v-else class="help mt-0">Secure Dynamic Messaging is only available on file 02 (the NDEF file).</p>
+    <p v-else class="help mt-0">SDM: file 02 only.</p>
 
     <div v-if="fileNo === 2 && model.sdmEnabled && model.sdm" class="space-y-4 rounded-lg border border-line p-3">
       <div class="flex flex-wrap gap-x-5 gap-y-2">

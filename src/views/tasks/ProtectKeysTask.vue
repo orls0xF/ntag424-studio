@@ -38,7 +38,7 @@ const { state: rs, finished, touched, prepare, resume } = useKeyReplacement();
 
 const STEPS: WizardStep[] = [
   { id: 'why', title: 'Overview' },
-  { id: 'vault', title: 'Your keys', description: 'New keys are saved here first.' },
+  { id: 'vault', title: 'Your keys' },
   { id: 'check', title: 'Check' },
   { id: 'review', title: 'Review' },
   { id: 'run', title: 'Replace' },
@@ -315,7 +315,7 @@ function onBack(from: number) {
             <KeyRound :size="22" />
           </div>
           <p class="max-w-2xl text-[14px] leading-6">
-            Replaces the <Explain term="factory keys">factory keys</Explain> with random keys. Each is saved in <Explain term="vault">Your keys</Explain> before it is written.
+            Replaces the <Explain term="factory keys">factory keys</Explain> with random keys.
           </p>
         </div>
       </template>
