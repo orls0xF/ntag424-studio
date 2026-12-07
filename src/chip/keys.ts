@@ -4,7 +4,7 @@
 // chip.css) so both themes can tune them; KEY_COLORS holds the raw hues for
 // SVG gradients and docs.
 //
-//   keyLabel(2)                 'Key 2'        (keyLabel(0) = 'Master key')
+//   keyLabel(2)                 'Key 2'        (Key 0 carries a separate 'master' tag where shown)
 //   accessLabel(0xE)            'Anyone'
 //   accessColor(2)              'var(--key-2)'           fill / stroke / glow
 //   accessInk(2)                'var(--key-2-ink)'       readable text colour on the surfaces
@@ -36,9 +36,9 @@ export function isKeyNo(n: unknown): n is KeyNo {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 4;
 }
 
-/** Name of a key slot: 'Master key' for key 0, 'Key N' otherwise. */
+/** Name of a key slot: 'Key N' (also for Key 0). */
 export function keyLabel(n: number): string {
-  return n === 0 ? 'Master key' : `Key ${n}`;
+  return `Key ${n}`;
 }
 
 /** Short name, always 'Key N' (for tight places such as pills: "Unlocked with: Key 0"). */

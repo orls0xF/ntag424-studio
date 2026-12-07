@@ -91,6 +91,7 @@ const tip = computed(() => {
     :disabled="!enabled"
     :aria-pressed="edit ? pressed : undefined"
     :title="tip"
+    :aria-description="tip"
     :data-opens="free || unknown ? undefined : opensAttr(needs)"
     :data-trace="traceId"
     :style="{ '--hit-color': accessColor(cond), '--mk': accessInk(cond) }"
@@ -99,7 +100,7 @@ const tip = computed(() => {
     <LoaderCircle v-if="busy" :size="14" class="spin ic" />
     <component :is="icon" v-else-if="icon && !edit" :size="14" class="ic" />
     <span class="lbl">{{ label }}</span>
-    <span v-if="mark" class="mk" :class="mark" :aria-label="tip">
+    <span v-if="mark" class="mk" :class="mark" aria-hidden="true">
       <SealIcon v-if="mark === 'seal'" :size="12" />
       <LockOpen v-else-if="mark === 'open'" :size="12" :stroke-width="2.6" />
       <Lock v-else :size="12" :stroke-width="2.6" />

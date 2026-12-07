@@ -36,27 +36,6 @@ export const GLOSSARY = {
     title: 'Originality signature',
     text: 'NXP ECC signature over the UID.',
   },
-  // Kept for the chip drawing; the panels use the terms above.
-  'secure link': {
-    title: 'SDM (Secure Dynamic Messaging)',
-    text: 'Tag writes a fresh encrypted code and CMAC per read.',
-  },
-  'tap counter': {
-    title: 'SDM read counter',
-    text: '+1 at every NDEF read.',
-  },
-  'master key': {
-    title: 'Key 0',
-    text: 'Changes keys, file settings and configuration.',
-  },
-  'factory keys': {
-    title: 'Factory key',
-    text: 'All zeros. Public.',
-  },
-  vault: {
-    title: 'Your keys',
-    text: 'Password-encrypted key file on this computer.',
-  },
 } as const satisfies Record<string, GlossaryEntry>;
 
 /** A term that has a glossary entry. */

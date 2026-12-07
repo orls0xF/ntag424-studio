@@ -256,15 +256,16 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   brighter while a tag is present, the turns flash once on every `apdu-log`
   command, leads into the antenna pins LA / LB) and the chip with its regions:
   Identity (UID, product and production week, originality signature check
-  `GenuineBadge.vue`), Tap counter (`Odometer.vue`, its R pad = SDMCtrRet),
+  `GenuineBadge.vue`), SDM read counter (`Odometer.vue`, its R pad = SDMCtrRet),
   Files (`FileDrawer.vue` × 3, named by their technical names "File 01 · CC",
   "File 02 · NDEF", "File 03 · Data": content text / hex, a locked plate with
   the key(s) that read it, "Locked forever", fill bar, and on the right edge a
   column of contact pads `PermissionBadge.vue`: R / W / RW / C, plus p= / c=
   for SDM), Keys (`KeyRing.vue`: five rows, a bar in the key colour, "Key N",
   factory / own / unknown; the unlocked row is filled and says "unlocked"),
-  Chip settings (Random ID, LRP, failed-auth limit; its C pad = Key 0).
-  Main-screen copy is names, values and badges only; a "?" (`terms.ts`) only on
+  Configuration (Random ID, LRP, failed-auth limit; its C pad = Key 0).
+  Main-screen copy is names, values and badges only; a "?" (`terms.ts`, which
+  maps short keys onto `lib/glossary.ts`, the one place for definitions) only on
   CC, NDEF, SDM, LRP, Random ID and the originality signature.
   No tag: greyed out with "No tag" / "No reader".
 - **Design system** (`keys.ts`, `chip.css`): one colour per key, used wherever
@@ -350,8 +351,10 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   the Your keys drawer footer).
 
 Text rules: no sentences on the main screen, only names, values and badges,
-with the real technical names (File 01 · CC, File 02 · NDEF, File 03 · Data,
-Key 0..4, SDM, R / W / RW / C, factory / own / unknown, Random ID, LRP). A "?"
+with the real technical names: File 01 · CC, File 02 · NDEF, File 03 · Data,
+Key 0..4, SDM, R / W / RW / C, factory / own / unknown, Random ID, LRP. File
+names come from `chip/panel/names.ts` only (`FILE_META` reuses them); every key
+is "Key N" (`keyLabel` = `keyShort` in `chip/keys.ts`). A "?"
 (`components/Explain.vue` + `lib/glossary.ts`) only on real technical terms
 (CC, NDEF, SDM, LRP, Random ID, originality signature), each a definition of
 about ten words. An irreversible action keeps ONE short warning line
@@ -411,7 +414,7 @@ simulates a phone reading the tag (the tap counter moves on); `demoControls.tap(
 Expert tools (dialogs): **File expert tools** (per-file settings decoded into a
 readable grid, hex + ASCII viewer, editor), **Secure link builder** (template
 builder with live offset preview and the resulting ChangeFileSettings, verifier
-for a pasted link), **Chip settings** (Random ID, LRP, failed-auth counter;
+for a pasted link), **Configuration** (Random ID, LRP, failed-auth counter;
 danger zone), **Change key** wizard tied to the vault; the raw **Command
 console** is a drawer. GetVersion versions are shown as the datasheet bytes (`30h.00h`).
 

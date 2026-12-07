@@ -4,7 +4,7 @@
 // the right the demo controls (browser demo only), "Your keys" (vault drawer),
 // the command log drawer and the theme toggle.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RefreshCw, ScrollText, Smartphone, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
+import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
 import { apduLog } from '../state/apduLog';
 import { theme, toggleTheme } from '../state/theme';
@@ -70,8 +70,8 @@ async function loadDemoPreset() {
 async function phoneTap() {
   const m = await loadMock();
   const url = await m.demoControls.tap();
-  if (url) toast('info', 'Phone tap opened', url);
-  // A phone read the link: the tap counter moved on. Read the counter (this does not count as a tap).
+  if (url) toast('info', 'External NDEF read', url);
+  // An external reader read the NDEF file: the SDM read counter moved on. Read the counter (this does not count as a tap).
   // The link shown on the chip stays the one this app read last.
   void readTapCounter();
 }
@@ -120,7 +120,7 @@ async function phoneTap() {
     <div v-if="cardReady" class="pill is-static key-pill shrink-0" :class="{ on: activeKey !== null }" :style="activeKey !== null ? { '--kc': keyColor(activeKey), color: keyInk(activeKey) } : undefined">
       <template v-if="activeKey !== null">
         <LockOpen :size="13" :stroke-width="2.4" />
-        <span><span class="hidden text-muted min-[1600px]:inline">Unlocked with: </span><b>{{ activeKey === 0 ? 'Master key' : keyShort(activeKey) }}</b></span>
+        <span><span class="hidden text-muted min-[1600px]:inline">Unlocked with: </span><b>{{ keyShort(activeKey) }}</b></span>
         <button type="button" class="relock" title="Lock again" aria-label="Lock again" @click="lockAgain"><X :size="12" :stroke-width="2.6" /></button>
       </template>
       <template v-else><Lock :size="13" class="text-subtle" /> <span class="text-muted">No key unlocked</span></template>
@@ -140,11 +140,11 @@ async function phoneTap() {
     <div class="min-w-2 flex-1" />
 
     <div v-if="isDemo" class="demo min-w-0 shrink overflow-hidden" title="Browser demo: simulated tag">
-      <span class="hidden text-[11px] font-semibold min-[1600px]:inline">Demo · start from</span>
-      <select v-model="demoPreset" class="select h-7 w-[132px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo: start from a tag in this state" title="Reset the simulated tag" :disabled="!app.reader?.connected" @change="loadDemoPreset">
+      <span class="hidden text-[11px] font-semibold min-[1600px]:inline">Demo</span>
+      <select v-model="demoPreset" class="select h-7 w-[150px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo preset" title="Demo preset" :disabled="!app.reader?.connected" @change="loadDemoPreset">
         <option v-for="p in demoPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
-      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate a phone tap" aria-label="Tap with a phone" @click="phoneTap"><Smartphone :size="13" /><span class="hidden min-[1600px]:inline">Tap</span></button>
+      <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate an external NDEF read" aria-label="Simulate an external NDEF read" @click="phoneTap"><RadioTower :size="13" /><span class="hidden min-[1600px]:inline">NDEF read</span></button>
       <button
         class="btn btn-ghost btn-sm text-violet"
         :disabled="!app.reader?.connected"

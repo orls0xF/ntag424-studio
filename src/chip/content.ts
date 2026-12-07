@@ -150,10 +150,10 @@ export function describeContent(fileNo: number, bytes: Uint8Array, fs: FileSetti
   return describeData(bytes);
 }
 
-/** Plain name of a per-tap code. */
+/** Name of each SDM code in the link. */
 export const CODE_NAMES: Record<CodeKind, { title: string; text: string }> = {
-  picc: { title: 'Encrypted UID + count', text: '' },
-  mac: { title: 'Signature', text: 'CMAC over this tap. Copies fail.' },
-  uid: { title: 'Serial number', text: 'UID in plain text.' },
-  ctr: { title: 'Tap count', text: 'Tap count in plain text.' },
+  picc: { title: 'PICCData (UID + counter, encrypted)', text: '' },
+  mac: { title: 'SDMMAC', text: 'CMAC over UID and counter.' },
+  uid: { title: 'UID', text: 'UID in plain text.' },
+  ctr: { title: 'SDM read counter', text: 'Counter in plain text.' },
 };

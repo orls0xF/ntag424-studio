@@ -16,7 +16,7 @@ const rows = computed(() => [
   {
     id: 'rid',
     label: 'Random ID',
-    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'Next tap' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
+    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'Pending' : configFacts.value.randomId.state === 'on' ? 'On' : 'Off',
     tone: configFacts.value.randomId.state === 'on' ? 'warn' : '',
     term: TERMS.randomId as { title: string; text: string } | null,
   },
@@ -38,7 +38,7 @@ const rows = computed(() => [
 </script>
 
 <template>
-  <Region caption="Chip settings" part="settings">
+  <Region caption="Configuration" part="settings">
     <dl class="space-y-1.5 text-[12.5px]">
       <div v-for="r in rows" :key="r.id" class="flex items-center justify-between gap-2">
         <dt class="flex min-w-0 items-center gap-1 text-muted"><Explain v-if="r.term" :title="r.term.title" :text="r.term.text">{{ r.label }}</Explain><template v-else>{{ r.label }}</template></dt>

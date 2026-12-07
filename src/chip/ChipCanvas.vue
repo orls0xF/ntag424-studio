@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The chip drawing: the board, the NFC antenna around the chip (the tag is an
-// antenna and a chip), and the chip with its regions: Identity, Tap counter,
-// Files (three files with their access-right pads), Keys, Chip settings. The
+// antenna and a chip), and the chip with its regions: Identity, SDM read counter,
+// Files (three files with their access-right pads), Keys, Configuration. The
 // copper traces between keys and pads (BoardTraces.vue) run in the gutter
 // between the files and the keys column. Without a tag the chip is greyed out
 // with "No tag"; without a reader, "No reader".

@@ -65,7 +65,7 @@ use it on tags you own or are authorised to manage.
   counter).
 - **Keys**: unlock (authenticate) one key at a time, guided change-key flow
   tied to the vault.
-- **Chip settings**: Random ID, LRP, failed-authentication counter (danger zone).
+- **Configuration**: Random ID, LRP, failed-authentication counter (danger zone).
 - **Vault**: keys stored per tag UID in a file encrypted with your password
   (Argon2id + AES-256-GCM), history of every key, backup, auto-lock.
 - **APDU Console** and a live **APDU log** of everything sent to the tag.

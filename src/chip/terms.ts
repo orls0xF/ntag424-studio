@@ -1,19 +1,19 @@
-// Short definitions of the technical terms shown on the chip drawing, for the
-// "?" buttons (Explain with title + text). One line each, at most ~10 words.
+// The "?" terms used on the chip drawing. The definitions live in one place,
+// src/lib/glossary.ts (also used by the inspector and the wizards); this file
+// only gives them the short keys the regions use.
+
+import { GLOSSARY, type GlossaryEntry } from '../lib/glossary';
 
 /** A term that gets a "?" on the chip drawing. */
-export interface Term {
-  title: string;
-  text: string;
-}
+export type Term = GlossaryEntry;
 
 export const TERMS = {
-  cc: { title: 'CC', text: 'Capability Container: tells readers where the NDEF file is.' },
-  ndef: { title: 'NDEF', text: 'NFC Data Exchange Format, the message any reader gets.' },
-  sdm: { title: 'SDM', text: 'Secure Dynamic Messaging: new encrypted code and CMAC per read.' },
-  lrp: { title: 'LRP', text: 'Leakage Resilient Primitive crypto mode. Irreversible.' },
-  randomId: { title: 'Random ID', text: 'A random UID on every activation. Irreversible.' },
-  signature: { title: 'Originality signature', text: 'NXP ECC signature over the UID: proves a genuine chip.' },
+  cc: GLOSSARY.CC,
+  ndef: GLOSSARY.NDEF,
+  sdm: GLOSSARY.SDM,
+  lrp: GLOSSARY.LRP,
+  randomId: GLOSSARY['random UID'],
+  signature: GLOSSARY.originality,
 } as const satisfies Record<string, Term>;
 
 /** Technical names of the files: 'File 01 · CC'. */

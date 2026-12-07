@@ -32,7 +32,7 @@ const needKey = computed(() => (sdm.value && isKeyNo(sdm.value.ctrRet) ? sdm.val
 </script>
 
 <template>
-  <Region caption="Tap counter" part="counter">
+  <Region caption="SDM read counter" part="counter">
     <div class="flex items-center gap-2">
       <div class="relative cx-dimmable rounded-[10px]" :data-opens="needKey !== null ? String(needKey) : undefined" data-trace="counter:value">
         <Odometer :value="state === 'shown' ? summary.counter : null" />

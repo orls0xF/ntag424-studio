@@ -27,6 +27,7 @@ import { hexToBytes } from '../lib/hex';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
 import { app, call, syncSession } from '../state/app';
+import { FILE_NAMES } from './panel/names';
 import { FILE_NUMBERS, useTagSummary, type FileNo, type FileSnapshot, type KeysState } from '../state/summary';
 import { KEY_NUMBERS, RIGHT_LABELS, RIGHTS, isKeyNo, keyLabel, keysOf, whoLabel, type KeyNo, type Right } from './keys';
 import { describeContent, type ContentView } from './content';
@@ -108,9 +109,9 @@ export function canDo(conds: AccessCond | readonly AccessCond[] | null | undefin
 
 /** Technical name of each file ('File 02 · NDEF') and what it is. */
 export const FILE_META: Record<FileNo, { name: string; purpose: string; title: string }> = {
-  1: { name: 'CC', purpose: 'Capability Container', title: 'File 01 · CC' },
-  2: { name: 'NDEF', purpose: 'NDEF message', title: 'File 02 · NDEF' },
-  3: { name: 'Data', purpose: 'Proprietary', title: 'File 03 · Data' },
+  1: { name: 'CC', purpose: 'Capability Container', title: FILE_NAMES[1] },
+  2: { name: 'NDEF', purpose: 'NDEF message', title: FILE_NAMES[2] },
+  3: { name: 'Data', purpose: 'Proprietary', title: FILE_NAMES[3] },
 };
 
 /** Everything a file drawer or the file inspector needs. */
