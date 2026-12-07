@@ -31,7 +31,7 @@ pub fn aes_ecb_decrypt_block(key: &Key16, block: &[u8; 16]) -> [u8; 16] {
 
 /// AES-128-CBC encryption without padding. `data.len()` must be a multiple of 16.
 pub fn aes_cbc_encrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
-    assert!(data.len() % BLOCK == 0, "CBC input must be block aligned");
+    assert!(data.len().is_multiple_of(BLOCK), "CBC input must be block aligned");
     let c = cipher(key);
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
@@ -50,7 +50,7 @@ pub fn aes_cbc_encrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
 
 /// AES-128-CBC decryption without padding. `data.len()` must be a multiple of 16.
 pub fn aes_cbc_decrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
-    assert!(data.len() % BLOCK == 0, "CBC input must be block aligned");
+    assert!(data.len().is_multiple_of(BLOCK), "CBC input must be block aligned");
     let c = cipher(key);
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
@@ -87,7 +87,7 @@ pub fn cmac(key: &Key16, msg: &[u8]) -> [u8; 16] {
     let k1 = dbl(&l);
     let k2 = dbl(&k1);
     let n = if msg.is_empty() { 1 } else { msg.len().div_ceil(BLOCK) };
-    let complete = !msg.is_empty() && msg.len() % BLOCK == 0;
+    let complete = !msg.is_empty() && msg.len().is_multiple_of(BLOCK);
     let mut last = [0u8; 16];
     let start = (n - 1) * BLOCK;
     let rem = &msg[start..];
@@ -149,7 +149,7 @@ pub fn rotl1(b: &[u8]) -> Vec<u8> {
 pub fn pad_m2(data: &[u8]) -> Vec<u8> {
     let mut v = data.to_vec();
     v.push(0x80);
-    while v.len() % BLOCK != 0 {
+    while !v.len().is_multiple_of(BLOCK) {
         v.push(0x00);
     }
     v

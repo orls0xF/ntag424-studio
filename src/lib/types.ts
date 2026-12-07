@@ -178,7 +178,8 @@ export interface ChangeKeyResult {
  *   {CTR}   plain read counter (6 hex)               — metaRead = E
  *   {ENC:n} encrypted file data, n hex chars (n multiple of 32)
  *   {MAC}   SDMMAC (16 hex)
- *   {MACSTART}  zero-width marker: where the MAC input starts (default: start of URL text after the scheme)
+ *   {MACSTART}  zero-width marker: where the MAC input starts (default: first byte of the URL text after the
+ *              abbreviated NDEF URI prefix, e.g. after "https://" or "https://www.")
  * Example: https://verify.example.com/t?h=9F3A...&p={PICC}&c={MAC}
  */
 export interface SunTemplateInput {

@@ -156,6 +156,39 @@ Vault
 - `vault_change_password(oldPassword, newPassword) -> VaultStatus`
 - `vault_backup(destPath) -> void`
 
+## Command-layer behaviour (integration notes)
+
+- All commands run on Tauri's blocking pool. Lock order is always
+  `reader → session → vault`; `KeyRef`s are resolved before the reader is locked.
+- `CommMode` is defined once, in `ntag/model.rs` (`session.rs` re-exports it).
+- Session lifetime: dropped on any error other than `input`,
+  `confirmation_required` or `vault`; on `reader_connect`/`reader_disconnect`,
+  `tag_info` (it selects the application), `apdu_raw`, ChangeKey of key 0, LRP
+  enable; when the reader reconnects to a tag (`card_generation` changes); and
+  when the monitor sees the tag leave the field.
+- Without a session, every tag command first selects the NDEF application
+  (resets any authentication left on the PICC). File commands use native
+  `ReadData`/`WriteData`, never ISO commands. With `commMode = null` the mode is
+  derived from `GetFileSettings`: Plain without a session; under a session the
+  file's mode when the session key grants access, Plain when only free (`E`)
+  access does. `ChangeFileSettings` and `GetFileCounters` follow the same rule
+  (Full when keyed). `length = 0` in `file_read` reads to the end of the file.
+- `ndef_read` reads the whole file 02 with one `ReadData` pass from offset 0.
+- `key_change`: with the vault locked it needs `NO BACKUP` **and** a hex key
+  (a random key is refused because it would be lost). The new key is saved as
+  `pending` under the real UID from `GetCardUID`, then `ChangeKey`; verification
+  authenticates with the new key (EV2First). For keys 1..4 the session is then
+  re-authenticated with key 0 only if `masterKey` was given; otherwise it stays
+  on key N. A `KeyRef` of kind `vault` resolves to the active key, else the
+  newest pending one.
+- SetConfiguration data: Random ID = option `00`, data `02`; LRP = option `05`,
+  data `00000000 02 000000 00 00`; failed-auth counter = option `0A`,
+  `enabled || limit (LE16, ≥ 1) || decrement (LE16)`.
+- SUN `{MACSTART}` default: the MAC input starts at the first byte of the URL
+  text after the abbreviated NDEF URI prefix (e.g. after `https://www.`).
+- `apdu-log` `in` entries carry the response data in `hex` and the status word
+  in `sw` (as in `RawApduResult`).
+
 ## Vault file format
 
 JSON envelope, atomic write (temp file + fsync + rename), previous version kept

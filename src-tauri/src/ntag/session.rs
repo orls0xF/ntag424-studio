@@ -19,7 +19,6 @@
 
 use std::fmt;
 
-use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use super::apdu::{Response, Transport, wrap_native};
@@ -47,20 +46,10 @@ const MAX_RESPONSE_FRAMES: usize = 32;
 /// Length of the truncated secure-messaging MAC.
 const MAC_LEN: usize = 8;
 
-/// Communication mode used to protect a command and its response.
-///
-/// Serialised in lowercase (`"plain"`, `"mac"`, `"full"`) to match the UI's
-/// `CommMode` type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum CommMode {
-    /// No protection (`X0b`). Under a session the command counter still advances.
-    Plain,
-    /// Plain data with an 8-byte truncated CMAC on command and response (`01b`).
-    Mac,
-    /// Data encrypted with `KSesAuthENC` plus CMAC on command and response (`11b`).
-    Full,
-}
+/// Communication mode used to protect a command and its response. The type
+/// is owned by the data model (it is also part of the file settings); it is
+/// re-exported here because every secure-messaging function takes it.
+pub use super::model::CommMode;
 
 /// An active EV2 secure-messaging session (AES mode).
 ///

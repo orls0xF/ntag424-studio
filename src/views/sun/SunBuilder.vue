@@ -34,7 +34,7 @@ const TOKENS = [
   { t: '{UID}', help: 'Plain UID, 14 hex. MetaRead = Free.' },
   { t: '{CTR}', help: 'Plain read counter, 6 hex. MetaRead = Free.' },
   { t: '{MAC}', help: 'SDMMAC, 16 hex. Needs a FileRead key.' },
-  { t: '{MACSTART}', help: 'Zero-width marker: where the MAC input starts (default: right after the scheme).' },
+  { t: '{MACSTART}', help: 'Zero-width marker: where the MAC input starts (default: right after the abbreviated URI prefix, e.g. "https://" or "https://www.").' },
   { t: '{ENC:32}', help: 'Encrypted file data, n hex (multiple of 32). Needs {MAC}.' },
 ];
 
