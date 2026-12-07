@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// Tap counter inspector: what the tap counter is, its current value (read from
-// the tag with GetFileCounters when the rules allow it, otherwise the tap
-// number of the last link checked on this computer), where it appears in the
-// link, and why that lets a website spot a copied link.
+// SDM read counter inspector, in two zones.
+//   INFO     value (GetFileCounters when the access right allows it, otherwise
+//            the counter of the last link checked on this computer), where it
+//            appears in the NDEF URI (p= / plain), the c= key, who may read it, limit
+//   ACTIONS  Read counter (not counted as a read), Set up SDM (when off), Check link
 import { computed, ref } from 'vue';
 import { RefreshCw, SearchCheck, ShieldCheck } from '@lucide/vue';
 import { FREE, NEVER } from '../../lib/fileSettings';
@@ -10,10 +11,9 @@ import { app, openTask, tagUid } from '../../state/app';
 import Explain from '../../components/Explain.vue';
 import { lastAccepted } from '../../views/tasks/read-write-check/checkLink';
 import { fileViews, present, readTapCounter, summary } from '../chipState';
-import { accessInk, isKeyNo, keyInk, keyShort } from '../keys';
+import { accessColor, accessInk, accessLabel, isKeyNo, keyColor, keyInk, keyShort } from '../keys';
 import ActionButton from '../ActionButton.vue';
-import Odometer from '../Odometer.vue';
-import Section from './Section.vue';
+import PanelZones from '../panel/PanelZones.vue';
 
 const fs = computed(() => summary.files[2].settings);
 const sdm = computed(() => (fs.value?.sdmEnabled ? fs.value.sdm : null));
@@ -59,7 +59,7 @@ async function readNow() {
   readNote.value = null;
   try {
     const v = await readTapCounter();
-    readNote.value = v === null ? (summary.counterNote ?? 'No count returned') : null;
+    readNote.value = v === null ? (summary.counterNote ?? 'No value returned') : null;
   } finally {
     busy.value = false;
   }
@@ -67,146 +67,77 @@ async function readNow() {
 </script>
 
 <template>
-  <div>
-    <Section title="Count">
-      <div class="meter">
-        <Odometer :value="mode === 'on' ? shown.value : null" />
-        <div class="min-w-0 text-[12px]">
-          <template v-if="mode === 'absent'"><p class="text-muted">No tag</p></template>
-          <template v-else-if="mode === 'loading'"><p class="text-muted">Reading…</p></template>
-          <template v-else-if="mode === 'off'">
-            <p class="font-semibold">Off</p>
-            <p class="text-muted">Needs a <Explain term="secure link">secure link</Explain></p>
+  <PanelZones>
+    <template #info>
+      <dl class="info-dl">
+        <dt>Value</dt>
+        <dd class="tabular-nums">
+          <template v-if="mode === 'absent'">–</template>
+          <template v-else-if="mode === 'loading'">…</template>
+          <template v-else-if="mode === 'off'">–</template>
+          <template v-else-if="shown.value !== null">
+            <span class="text-[15px] font-semibold">{{ shown.value }}</span>
+            <span v-if="shown.source === 'tag' && typeof summary.counterWith === 'number'" class="badge" :style="{ '--bc': keyColor(summary.counterWith), '--bi': keyInk(summary.counterWith) }">{{ keyShort(summary.counterWith) }}</span>
+            <span v-else-if="shown.source === 'link'" class="badge" title="At least: from the last checked link">last check</span>
           </template>
-          <template v-else-if="shown.source === 'tag'">
-            <p class="font-semibold">{{ shown.value === 1 ? '1 tap' : `${shown.value} taps` }}</p>
-            <p v-if="typeof summary.counterWith === 'number'" class="text-muted">Read with {{ keyShort(summary.counterWith) }}</p>
-          </template>
-          <template v-else-if="shown.source === 'link'">
-            <p class="font-semibold">At least {{ shown.value }}</p>
-            <p class="text-muted">Last checked link</p>
-          </template>
-          <template v-else>
-            <p class="font-semibold">Unknown</p>
-            <p v-if="ctrRet === NEVER" class="text-muted">Only inside a tap's link</p>
-            <p v-else class="text-muted">Reading…</p>
-          </template>
-        </div>
-      </div>
-
-      <div class="mt-3 space-y-2">
-        <template v-if="mode === 'off'">
-          <ActionButton
-            label="Set up a secure link"
-            :icon="ShieldCheck"
-            :needs="link2.rights.change"
-            :asks-for-key="true"
-            @click="openTask('secure-link')"
-          />
-        </template>
-        <template v-else>
-          <ActionButton
-            v-if="ctrRet !== NEVER"
-            label="Read tap counter"
-            description="Not counted as a tap"
-            :icon="RefreshCw"
-            :needs="ctrRet"
-            :busy="busy"
-            :disabled-reason="mode === 'on' ? null : 'Reading rules…'"
-            trace-id="counter:read"
-            @click="readNow"
-          />
-          <p v-if="readNote" class="text-[12px] text-danger">{{ readNote }}</p>
-        </template>
-        <ActionButton label="Check a link" description="Offline, no tag needed" :icon="SearchCheck" :needs-tag="false" @click="openTask('check-link')" />
-      </div>
-    </Section>
-
-    <Section v-if="mode === 'on' && sdm" title="Details">
-      <dl class="facts">
-        <dt>In the link</dt>
-        <dd>
-          <template v-if="inLink.kind === 'hidden'">
-            Encrypted in <span class="mono font-semibold">p=</span>,
-            <span class="font-semibold" :style="{ color: keyInk(inLink.key) }">{{ keyShort(inLink.key) }}</span>
-          </template>
-          <template v-else-if="inLink.kind === 'plain'">Plain text</template>
-          <template v-else>No</template>
+          <template v-else>unknown</template>
         </dd>
-        <dt>Signed by</dt>
-        <dd>
-          <template v-if="signKey !== null">
-            <span class="mono font-semibold">c=</span>,
-            <span class="font-semibold" :style="{ color: keyInk(signKey) }">{{ keyShort(signKey) }}</span>
+        <dt><Explain term="SDM">SDM</Explain></dt>
+        <dd><span class="badge" :class="mode === 'on' ? 'badge-ok' : ''">{{ mode === 'on' ? 'on' : mode === 'off' ? 'off' : '–' }}</span></dd>
+        <template v-if="mode === 'on' && sdm">
+          <dt>In URI</dt>
+          <dd>
+            <template v-if="inLink.kind === 'hidden'">
+              <span class="mono">p=</span>
+              <span class="badge" :style="{ '--bc': keyColor(inLink.key), '--bi': keyInk(inLink.key) }">{{ keyShort(inLink.key) }}</span>
+            </template>
+            <template v-else-if="inLink.kind === 'plain'">plain</template>
+            <template v-else>no</template>
+          </dd>
+          <dt>CMAC</dt>
+          <dd>
+            <template v-if="signKey !== null">
+              <span class="mono">c=</span>
+              <span class="badge" :style="{ '--bc': keyColor(signKey), '--bi': keyInk(signKey) }">{{ keyShort(signKey) }}</span>
+            </template>
+            <template v-else>none</template>
+          </dd>
+          <dt>GetFileCounters</dt>
+          <dd>
+            <span v-if="ctrRet !== null" class="badge" :style="{ '--bc': accessColor(ctrRet), '--bi': accessInk(ctrRet) }">{{ accessLabel(ctrRet) }}</span>
+          </dd>
+          <template v-if="sdm.readCtrLimitEnabled && sdm.readCtrLimit !== null">
+            <dt>Limit</dt>
+            <dd>{{ sdm.readCtrLimit }}</dd>
           </template>
-          <template v-else>None</template>
-        </dd>
-        <dt>Read (GetFileCounters)</dt>
-        <dd>
-          <span v-if="ctrRet !== null" class="font-semibold" :style="{ color: accessInk(ctrRet) }">{{ ctrRet === NEVER ? 'Never' : ctrRet === FREE ? 'Anyone' : keyShort(ctrRet) }}</span>
-        </dd>
-        <template v-if="sdm.readCtrLimitEnabled && sdm.readCtrLimit !== null">
-          <dt>Limit</dt>
-          <dd>{{ sdm.readCtrLimit }} taps</dd>
         </template>
       </dl>
-      <p v-if="!summary.link.dynamic && summary.link.status !== 'unknown'" class="mt-2 text-[12px] text-warn">Link is plain: count not in it.</p>
-      <p class="mt-2 text-[11.5px] text-subtle">Link reads by this app count as taps.</p>
-    </Section>
+      <p v-if="mode === 'on' && !summary.link.dynamic && summary.link.status !== 'unknown'" class="mt-2 text-[12px] text-warn">URI has no SDM codes</p>
+    </template>
 
-  </div>
+    <template #actions>
+      <div class="act-grid">
+        <ActionButton
+          v-if="mode === 'off'"
+          label="Set up SDM"
+          :icon="ShieldCheck"
+          :needs="link2.rights.change"
+          :asks-for-key="true"
+          @click="openTask('secure-link')"
+        />
+        <ActionButton
+          v-else-if="ctrRet !== NEVER"
+          label="Read counter"
+          :icon="RefreshCw"
+          :needs="ctrRet"
+          :busy="busy"
+          :disabled-reason="mode === 'on' ? null : 'Reading…'"
+          trace-id="counter:read"
+          @click="readNow"
+        />
+        <ActionButton label="Check link" :icon="SearchCheck" :needs-tag="false" @click="openTask('check-link')" />
+        <p v-if="readNote" class="wide text-[12px] text-danger">{{ readNote }}</p>
+      </div>
+    </template>
+  </PanelZones>
 </template>
-
-<style scoped>
-.meter {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--region-border);
-  background: var(--drawer-inset);
-}
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 6px 14px;
-  font-size: 12.5px;
-}
-.facts dt {
-  color: var(--c-muted);
-}
-.steps {
-  display: grid;
-  gap: 10px;
-  font-size: 12.5px;
-}
-.steps li {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-}
-.steps .n {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border-radius: 7px;
-  color: var(--c-accent);
-  background: var(--c-accent-soft);
-}
-.example {
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px dashed var(--region-border-hover);
-}
-.num {
-  padding: 0 6px;
-  border-radius: 6px;
-  font: 600 11.5px/18px var(--font-mono);
-  color: var(--c-fg);
-  background: var(--c-surface-3);
-}
-</style>

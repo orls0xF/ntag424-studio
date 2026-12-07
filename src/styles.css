@@ -276,20 +276,82 @@
     @apply border-b-0;
   }
 
+  /* A status line: icon + short text, no box (information never looks like a control). */
   .banner {
-    @apply flex items-start gap-3 rounded-xl border px-4 py-3 text-[13px];
+    @apply flex items-start gap-2 text-[13px] text-fg;
   }
   .banner-warn {
-    @apply border-warn/30 bg-warn-soft text-fg;
+    @apply text-warn;
   }
   .banner-danger {
-    @apply border-danger/30 bg-danger-soft text-fg;
+    @apply text-danger;
   }
   .banner-info {
-    @apply border-info/30 bg-info-soft text-fg;
+    @apply text-fg;
   }
   .banner-ok {
-    @apply border-ok/30 bg-ok-soft text-fg;
+    @apply text-ok;
+  }
+
+  /* ---- Panels (inspector, drawers, wizards): INFO above, ACTIONS below ----
+     INFO is plain text: labels, values and badges; no borders, boxes or hover.
+     ACTIONS holds the real controls only: buttons (border, fill, hover),
+     input-like editable values (border + pencil), segmented toggles (.seg). */
+  .zones {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+  .zone-info {
+    @apply min-h-0 flex-auto overflow-y-auto px-5 pt-4 pb-5;
+  }
+  .zone-actions {
+    @apply max-h-[64%] shrink-0 overflow-y-auto border-t border-line-strong bg-surface-2 px-4 pt-3 pb-4;
+  }
+  .info-title {
+    @apply mt-4 mb-1.5 text-[10.5px] font-semibold tracking-[0.12em] text-subtle uppercase;
+  }
+  .info-title:first-child {
+    @apply mt-0;
+  }
+  .info-dl {
+    @apply grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[12.5px];
+  }
+  .info-dl > dt {
+    @apply text-muted;
+  }
+  .info-dl > dd {
+    @apply flex min-w-0 flex-wrap items-center gap-1 text-fg;
+  }
+  /* Badge: a value with a colour. Tinted, no border, never interactive. */
+  .badge {
+    --bc: var(--c-subtle);
+    --bi: var(--c-muted);
+    @apply inline-flex h-5 cursor-default items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold whitespace-nowrap select-none;
+    color: var(--bi);
+    background: color-mix(in srgb, var(--bc) 16%, transparent);
+  }
+  .badge-ok {
+    --bc: var(--c-ok);
+    --bi: var(--c-ok);
+  }
+  .badge-warn {
+    --bc: var(--c-warn);
+    --bi: var(--c-warn);
+  }
+  .badge-danger {
+    --bc: var(--c-danger);
+    --bi: var(--c-danger);
+  }
+  .act-grid {
+    @apply grid grid-cols-2 gap-1.5;
+  }
+  .act-grid > .wide {
+    @apply col-span-2;
+  }
+  .act-title {
+    @apply mt-3 mb-1.5 text-[10.5px] font-semibold tracking-[0.12em] text-subtle uppercase;
+  }
+  .act-title:first-child {
+    @apply mt-0;
   }
 
   .seg {

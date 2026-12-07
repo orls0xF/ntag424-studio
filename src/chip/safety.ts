@@ -1,5 +1,6 @@
 // "Is my tag safe?": the things on the tag on the reader that anyone could
-// abuse, in plain words, with the guided task that fixes each one. Read-only:
+// abuse, one short line each with technical names, with the guided task that
+// fixes each one. Read-only:
 // it only looks at what the chip screen already read (rules and key checks).
 //
 //   safetyIssues.value   [{ id, text, fix: { label, task } | null, part }]  (empty when nothing to fix or not known)
@@ -10,13 +11,14 @@ import type { AccessCond } from '../lib/types';
 import { FREE } from '../lib/fileSettings';
 import type { ModalId } from '../state/app';
 import { FILE_NUMBERS } from '../state/summary';
-import { FILE_META, keyStates, present, summary, type ChipPart } from './chipState';
+import { keyStates, present, summary, type ChipPart } from './chipState';
+import { fileName } from './panel/names';
 import type { Right } from './keys';
 
 /** One thing to fix on the tag. */
 export interface SafetyIssue {
   id: string;
-  /** One plain sentence. */
+  /** One short line: name and value, e.g. "File 02 · NDEF · W: Anyone". */
   text: string;
   /** The guided task that fixes it, when there is one. */
   fix: { label: string; task: ModalId } | null;
@@ -38,7 +40,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
   if (link && (link.access.write === FREE || link.access.readWrite === FREE)) {
     out.push({
       id: 'link-open',
-      text: 'Link is writable by anyone',
+      text: `${fileName(2)} · W: Anyone`,
       fix: { label: 'Restrict', task: 'secure-link' },
       part: 'file:2',
     });
@@ -48,7 +50,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
     if (fs?.access.change === FREE) {
       out.push({
         id: `rules-open-${n}`,
-        text: `${FILE_META[n].title}: rules changeable by anyone`,
+        text: `${fileName(n)} · C: Anyone`,
         fix: null,
         part: `file:${n}`,
       });
@@ -57,7 +59,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
   if (keyStates.value[0] === 'factory') {
     out.push({
       id: 'factory-keys',
-      text: 'Factory master key',
+      text: 'Key 0 · factory',
       fix: { label: 'Replace keys', task: 'protect-keys' },
       part: 'key:0',
     });

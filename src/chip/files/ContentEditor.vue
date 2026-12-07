@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Edits the content of a file, inside the file inspector: text (UTF-8) or hex,
+// Edits the content of a file, in the ACTIONS zone of the file inspector: text (UTF-8) or hex,
 // prefilled with what is there now when it can be read, an optional start
 // position, and "clear the rest" so no old bytes are left behind. A preview
 // shows the bytes to send; a confirmation comes before the write. The write
@@ -21,6 +21,7 @@ import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import HexViewer from '../../components/HexViewer.vue';
 import { canDo, fileViews, holdTag, summary, type FileNo } from '../chipState';
+import { fileName } from '../panel/names';
 
 const props = withDefaults(defineProps<{ fileNo: FileNo; initialMode?: 'text' | 'hex' }>(), { initialMode: undefined });
 const emit = defineEmits<{ done: []; cancel: [] }>();
@@ -74,11 +75,11 @@ const payload = computed<Uint8Array | null>(() => {
 const fill = computed(() => (payload.value && typed.value ? payload.value.length - typed.value.length : 0));
 
 const problem = computed<string | null>(() => {
-  if (!size.value) return 'File size not known yet';
-  if (typed.value === null) return 'Invalid hex (pairs of 0-9, A-F)';
-  if (!Number.isFinite(start.value) || start.value < 0) return 'Start must be 0 or more';
-  if (start.value >= size.value) return `Start must be below ${size.value}`;
-  if (start.value + typed.value.length > size.value) return `Too long: ${typed.value.length} bytes from ${start.value} exceed ${size.value}`;
+  if (!size.value) return 'Size unknown';
+  if (typed.value === null) return 'Invalid hex';
+  if (!Number.isFinite(start.value) || start.value < 0) return 'Offset < 0';
+  if (start.value >= size.value) return `Offset ≥ ${size.value}`;
+  if (start.value + typed.value.length > size.value) return `Too long: ${start.value} + ${typed.value.length} > ${size.value}`;
   if (!payload.value || !payload.value.length) return 'Nothing to write';
   return null;
 });
@@ -108,7 +109,7 @@ async function write() {
   error.value = null;
   try {
     await holdTag(() => call(() => api.fileWrite(props.fileNo, start.value, bytesToHex(p))));
-    toast('ok', `${view.value.meta.title} saved`, `${p.length} bytes`);
+    toast('ok', `${fileName(props.fileNo)} written`, `${p.length} bytes`);
     confirmOpen.value = false;
     emit('done');
   } catch (e) {
@@ -126,8 +127,8 @@ const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
 <template>
   <div class="editor">
     <div class="flex items-center gap-2">
-      <FilePen :size="15" class="text-muted" />
-      <p class="flex-1 text-[13px] font-semibold">{{ fileNo === 2 ? 'Edit raw bytes' : 'Edit content' }}</p>
+      <FilePen :size="14" class="text-muted" />
+      <p class="flex-1 text-[12.5px] font-semibold">{{ fileNo === 2 ? 'Raw bytes' : 'Content' }}</p>
       <div class="seg" role="group" aria-label="Type as">
         <button type="button" :aria-pressed="mode === 'text'" @click="setMode('text')"><Type :size="12" class="mr-1 inline" />Text</button>
         <button type="button" :aria-pressed="mode === 'hex'" @click="setMode('hex')"><Binary :size="12" class="mr-1 inline" />Hex</button>
@@ -135,10 +136,10 @@ const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
       <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close editor" @click="emit('cancel')"><X :size="14" /></button>
     </div>
 
-    <p v-if="fileNo === 1" class="note warn"><TriangleAlert :size="14" class="mt-0.5 shrink-0" /> Wrong bytes hide the link from phones.</p>
+    <p v-if="fileNo === 1" class="note warn"><TriangleAlert :size="14" class="mt-0.5 shrink-0" /> Must stay a valid CC.</p>
     <p v-else-if="fileNo === 2" class="note warn">
       <TriangleAlert :size="14" class="mt-0.5 shrink-0" />
-      <span>Must be valid NDEF.<template v-if="secureLink"> Moving the link breaks the secure link offsets.</template></span>
+      <span>Must stay valid NDEF.<template v-if="secureLink"> SDM offsets are fixed.</template></span>
     </p>
 
     <label class="sr-only" :for="`ce-${uid}`">{{ mode === 'text' ? 'Text to write' : 'Bytes to write, in hex' }}</label>
@@ -154,20 +155,20 @@ const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
 
     <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px]">
       <label class="inline-flex items-center gap-2">
-        <span class="text-muted">Start at byte</span>
+        <span class="text-muted">Offset</span>
         <input v-model.number="offset" type="number" min="0" :max="Math.max(0, size - 1)" class="input h-7 w-[72px] px-2 font-mono text-[12px]" />
       </label>
       <label class="inline-flex items-center gap-2" title="Zero-fill to end of file">
         <input v-model="clearRest" type="checkbox" class="checkbox" />
-        <span>Zero the rest</span>
+        <span>Zero-fill</span>
       </label>
-      <span class="ml-auto tabular-nums text-subtle">{{ typed?.length ?? 0 }} / {{ size - (Number.isFinite(start) ? start : 0) }} bytes</span>
+      <span class="ml-auto tabular-nums text-subtle">{{ typed?.length ?? 0 }} / {{ size - (Number.isFinite(start) ? start : 0) }} B</span>
     </div>
 
     <p v-if="input && problem" class="field-error">{{ problem }}</p>
     <div v-else-if="payload && !problem" class="mt-2.5">
       <p class="mb-1 text-[11.5px] text-subtle">
-        Bytes {{ start }}–{{ lastByte }}<template v-if="fill"> ({{ fill }} zeros)</template>
+        {{ start }}–{{ lastByte }}<template v-if="fill"> · {{ fill }} × 00</template>
       </p>
       <HexViewer v-if="previewHex" :hex="previewHex" :base-offset="start" max-height="8rem" />
     </div>
@@ -183,26 +184,21 @@ const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
 
     <ConfirmDialog
       :open="confirmOpen"
-      :title="`Save to ${view.meta.title}`"
+      :title="`Write ${fileName(fileNo)}`"
       confirm-label="Write"
       :busy="busy"
       @close="confirmOpen = false"
       @confirm="write"
     >
-      <p>Overwrites bytes <span class="mono">{{ start }}</span>–<span class="mono">{{ lastByte }}</span>.</p>
+      <p>Bytes <span class="mono">{{ start }}</span>–<span class="mono">{{ lastByte }}</span></p>
       <div v-if="previewHex" class="mt-3"><HexViewer :hex="previewHex" :base-offset="start" max-height="8rem" /></div>
-      <p v-if="fill" class="mt-2 text-muted">+ {{ fill }} zero bytes</p>
+      <p v-if="fill" class="mt-2 text-muted">+ {{ fill }} × 00</p>
     </ConfirmDialog>
   </div>
 </template>
 
 <style scoped>
 .editor {
-  margin-top: 8px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--c-border-strong);
-  background: var(--c-surface-2);
   animation: open 0.2s ease-out;
 }
 .note {

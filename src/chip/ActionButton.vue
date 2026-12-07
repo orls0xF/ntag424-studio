@@ -1,208 +1,202 @@
 <script setup lang="ts">
-// An action in the inspector. It shows a small padlock in the colour of the
-// key it needs (green "Anyone" when no key is needed, a grey dashed "…" while
-// the rules are not read) and is enabled only when that key is unlocked (or
-// anyone may do it). Otherwise its card footer says why, e.g. "Unlock Key 2 to
-// do this →" (a shortcut to that key), "Nobody can do this any more", or
-// "Place a tag on the reader". An action that opens a guided dialog which asks
-// for the key itself stays enabled. An action that needs no tag shows no padlock.
-// It takes part in the key traces.
+// An action in the ACTIONS zone of the inspector: a real button (border, fill,
+// hover, pointer). It is enabled only when the key it needs is unlocked (or
+// anyone may do it). When it is not available it is a disabled button with a
+// small padlock in the colour of the key it needs (a red seal for Never, a grey
+// padlock while the rules are not read); the reason is only in its tooltip.
+// An enabled action that uses a key shows a small open padlock in that key's
+// colour. `edit` draws it as an editable value instead (input look: border,
+// recessed fill, pencil at the right). An action that opens a guided dialog
+// which asks for the key itself stays enabled. It takes part in the key traces.
 //
 // Props
-//   label:            string
-//   description?:     string                 one plain line under the label
+//   label:            string                 one or two words
 //   icon?:            Component              lucide icon
 //   needs?:           AccessCond | AccessCond[] | null
 //                     what allows it (any of them); omitted = no key needed;
 //                     null = the rules are not known yet (never treated as free)
-//   asksForKey?:      boolean   the action opens a guided task that asks for the key itself:
+//   asksForKey?:      boolean   opens a guided task that asks for the key itself:
 //                               enabled even while the key is locked (default false)
 //   needsTag?:        boolean   needs a tag on the reader (default true)
-//   danger?:          boolean   red style, for irreversible actions (default false)
+//   danger?:          boolean   red, for irreversible actions (default false)
+//   edit?:            boolean   looks like an editable value (default false)
+//   pressed?:         boolean   its editor is open (default false)
 //   busy?:            boolean   spinner, disabled (default false)
-//   disabledReason?:  string | null   disables it with this reason (checked after the key rules)
+//   disabledReason?:  string | null   disables it with this reason (tooltip; checked after the key rules)
 //   traceId?:         string    data-trace id (default: none)
 // Events
 //   click   the action was pressed (only when enabled)
 import { computed, type Component } from 'vue';
-import { LoaderCircle, Lock, LockOpen } from '@lucide/vue';
+import { LoaderCircle, Lock, LockOpen, Pencil } from '@lucide/vue';
 import type { AccessCond } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
-import { allowFor, present, select, type KeyNo } from './chipState';
+import { allowFor, present } from './chipState';
 import { accessColor, accessInk, effectiveCond, keyShort, keysOf, opensAttr, whoLabel } from './keys';
 import SealIcon from './SealIcon.vue';
 
 const props = withDefaults(
   defineProps<{
     label: string;
-    description?: string;
     icon?: Component;
     needs?: AccessCond | AccessCond[] | null;
     asksForKey?: boolean;
     needsTag?: boolean;
     danger?: boolean;
+    edit?: boolean;
+    pressed?: boolean;
     busy?: boolean;
     disabledReason?: string | null;
     traceId?: string;
   }>(),
-  { description: undefined, icon: undefined, needs: undefined, asksForKey: false, needsTag: true, danger: false, busy: false, disabledReason: null, traceId: undefined },
+  { icon: undefined, needs: undefined, asksForKey: false, needsTag: true, danger: false, edit: false, pressed: false, busy: false, disabledReason: null, traceId: undefined },
 );
 const emit = defineEmits<{ click: [] }>();
 
 const free = computed(() => props.needs === undefined);
-/** The rules this action depends on are not read yet (or there is no tag). */
 const unknown = computed(() => props.needs === null);
 const allow = computed(() => (free.value ? 'free' : allowFor(props.needs)));
 const cond = computed<AccessCond>(() => (free.value || props.needs === null ? FREE : effectiveCond(props.needs!)));
 const keys = computed(() => (free.value || props.needs === null ? [] : keysOf(props.needs!)));
 
-const blocked = computed<{ text: string; key: number | null } | null>(() => {
-  if (props.needsTag && !present.value) return { text: 'No tag', key: null };
-  if (allow.value === 'never') return { text: props.disabledReason ?? 'Never allowed', key: null };
-  if (allow.value === 'unknown') return { text: 'Reading rules…', key: null };
-  if (allow.value === 'locked' && !props.asksForKey) {
-    const k = keys.value;
-    return { text: `Unlock ${k.map(keyShort).join(' or ')}`, key: k[0] ?? null };
-  }
-  if (props.disabledReason) return { text: props.disabledReason, key: null };
+/** Why it is disabled (tooltip only), or null. */
+const blocked = computed<string | null>(() => {
+  if (props.needsTag && !present.value) return 'No tag';
+  if (allow.value === 'never') return props.disabledReason ?? 'Never';
+  if (allow.value === 'unknown') return 'Reading rules…';
+  if (allow.value === 'locked' && !props.asksForKey) return `Needs ${keys.value.map(keyShort).join(' or ')}`;
+  if (props.disabledReason) return props.disabledReason;
   return null;
 });
 const enabled = computed(() => !blocked.value && !props.busy);
-const lockText = computed(() => {
-  if (unknown.value) return '…';
-  if (free.value || cond.value === FREE) return 'Anyone';
-  if (cond.value === NEVER) return 'Never';
-  return whoLabel(props.needs!);
+/** Which mark sits at the right: a key padlock (closed / open), the Never seal, or nothing. */
+const mark = computed<'seal' | 'lock' | 'open' | 'unknown' | null>(() => {
+  if (!props.needsTag) return null;
+  if (unknown.value) return 'unknown';
+  if (free.value || cond.value === FREE) return null;
+  if (cond.value === NEVER) return 'seal';
+  return allow.value === 'unlocked' ? 'open' : 'lock';
 });
-const open = computed(() => allow.value === 'free' || allow.value === 'unlocked');
-
-/** Shows that key in the inspector, where it can be unlocked. */
-function goUnlock(k: number) {
-  select(`key:${k as KeyNo}`);
-}
-
-function press() {
-  if (enabled.value) emit('click');
-}
+const tip = computed(() => {
+  if (blocked.value) return blocked.value;
+  if (!free.value && !unknown.value && cond.value !== FREE) return whoLabel(props.needs!);
+  return undefined;
+});
 </script>
 
 <template>
-  <div
-    class="action cx-dimmable"
-    :class="{ danger: danger && enabled, off: !enabled }"
+  <button
+    type="button"
+    class="act cx-dimmable"
+    :class="{ danger, edit, pressed }"
+    :disabled="!enabled"
+    :aria-pressed="edit ? pressed : undefined"
+    :title="tip"
     :data-opens="free || unknown ? undefined : opensAttr(needs)"
     :data-trace="traceId"
-    :style="{ '--hit-color': accessColor(cond) }"
+    :style="{ '--hit-color': accessColor(cond), '--mk': accessInk(cond) }"
+    @click="enabled && emit('click')"
   >
-    <button type="button" class="act-btn" :disabled="!enabled" @click="press">
-      <span class="ic" :class="{ danger }">
-        <LoaderCircle v-if="busy" :size="15" class="spin" />
-        <component :is="icon" v-else-if="icon" :size="15" />
-      </span>
-      <span class="min-w-0 flex-1 text-left">
-        <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span class="line-clamp-2 min-w-0 flex-1 basis-[120px] text-[13px] font-semibold">{{ label }}</span>
-          <span v-if="unknown" class="lock unknown" title="Rules not read yet">
-            <Lock :size="11" :stroke-width="2.6" /> …
-          </span>
-          <span v-else-if="needsTag" class="lock" :style="{ '--lc': accessColor(cond), color: accessInk(cond) }" :title="free ? 'No key needed' : `Needs ${lockText}`">
-            <SealIcon v-if="cond === NEVER" :size="12" />
-            <LockOpen v-else-if="open" :size="11" :stroke-width="2.6" />
-            <Lock v-else :size="11" :stroke-width="2.6" />
-            {{ lockText }}
-          </span>
-        </span>
-        <span v-if="description" class="mt-0.5 block text-[11.5px] leading-snug text-muted">{{ description }}</span>
-      </span>
-    </button>
-    <div v-if="blocked" class="why">
-      <button v-if="blocked && blocked.key !== null" type="button" class="unlock-link" :style="{ color: accessInk(blocked.key) }" @click="goUnlock(blocked.key)">
-        {{ blocked.text }} →
-      </button>
-      <span v-else>{{ blocked.text }}</span>
-    </div>
-  </div>
+    <LoaderCircle v-if="busy" :size="14" class="spin ic" />
+    <component :is="icon" v-else-if="icon && !edit" :size="14" class="ic" />
+    <span class="lbl">{{ label }}</span>
+    <span v-if="mark" class="mk" :class="mark" :aria-label="tip">
+      <SealIcon v-if="mark === 'seal'" :size="12" />
+      <LockOpen v-else-if="mark === 'open'" :size="12" :stroke-width="2.6" />
+      <Lock v-else :size="12" :stroke-width="2.6" />
+    </span>
+    <Pencil v-if="edit && enabled" :size="13" class="pen" aria-hidden="true" />
+  </button>
 </template>
 
 <style scoped>
-.action {
-  border-radius: 10px;
-  border: 1px solid var(--c-border);
-  background: var(--c-surface-2);
-  overflow: hidden;
-  transition: border-color 0.15s;
-}
-.action:hover:not(.off) {
-  border-color: var(--c-border-strong);
-}
-.action.danger {
-  border-color: color-mix(in srgb, var(--c-danger) 40%, transparent);
-}
-.act-btn {
+/* Action: a real button. */
+.act {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  align-items: center;
+  gap: 7px;
   width: 100%;
-  padding: 8px 10px;
-  color: var(--c-fg);
-  cursor: pointer;
-  transition: background 0.15s;
-}
-.act-btn:hover:not(:disabled) {
-  background: var(--c-surface-3);
-}
-.act-btn:disabled {
-  cursor: not-allowed;
-}
-.off .act-btn {
-  opacity: 0.6;
-}
-.ic {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
   border-radius: 8px;
-  color: var(--c-muted);
+  border: 1px solid var(--c-border-strong);
   background: var(--c-surface-3);
-}
-.ic.danger {
-  color: var(--c-danger);
-  background: var(--c-danger-soft);
-}
-.lock {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  padding: 2px 7px;
-  border-radius: 99px;
-  font-size: 10.5px;
-  font-weight: 650;
-  white-space: nowrap;
-  background: color-mix(in srgb, var(--lc) 13%, transparent);
-  border: 1px solid color-mix(in srgb, var(--lc) 35%, transparent);
-}
-.lock.unknown {
-  color: var(--c-muted);
-  background: transparent;
-  border: 1px dashed var(--region-border-hover);
-}
-.why {
-  padding: 5px 10px 6px 48px;
-  border-top: 1px solid var(--c-border);
-  font-size: 11.5px;
-  color: var(--c-subtle);
-}
-.unlock-link {
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--c-fg);
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
 }
-.unlock-link:hover {
-  text-decoration: underline;
+.act:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--c-fg) 35%, transparent);
+  background: color-mix(in srgb, var(--c-fg) 9%, var(--c-surface-3));
+}
+.act:disabled {
+  cursor: not-allowed;
+  background: transparent;
+  border-color: var(--c-border);
+}
+.act:disabled .lbl,
+.act:disabled .ic {
+  opacity: 0.5;
+}
+.ic {
+  flex-shrink: 0;
+  color: var(--c-muted);
+}
+.lbl {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.act.danger {
+  color: var(--c-danger);
+  border-color: color-mix(in srgb, var(--c-danger) 45%, transparent);
+  background: var(--c-danger-soft);
+}
+.act.danger .ic {
+  color: var(--c-danger);
+}
+.act.danger:hover:not(:disabled) {
+  border-color: var(--c-danger);
+  background: color-mix(in srgb, var(--c-danger) 18%, var(--c-surface));
+}
+.act.danger:disabled {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--c-danger) 25%, transparent);
+}
+/* Editable value: input look (recessed fill, thin border, pencil at the right). */
+.act.edit {
+  font-weight: 500;
+  background: var(--c-surface);
+  border-color: var(--c-border-strong);
+  cursor: text;
+}
+.act.edit:hover:not(:disabled) {
+  background: var(--c-surface);
+  border-color: var(--c-accent);
+}
+.act.edit.pressed {
+  border-color: var(--c-accent);
+  box-shadow: 0 0 0 2px var(--c-ring);
+}
+.act.edit:disabled {
+  cursor: not-allowed;
+  background: transparent;
+}
+.pen {
+  flex-shrink: 0;
+  color: var(--c-muted);
+}
+.mk {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--mk);
+}
+.mk.unknown {
+  color: var(--c-subtle);
 }
 </style>

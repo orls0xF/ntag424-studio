@@ -1,28 +1,24 @@
 <script setup lang="ts">
-// What is inside a file, for the file inspector.
-//   open     the content as text (card info in plain words, the link with its
-//            per-tap codes as tiles, text, or a note for raw data) or as hex
-//            with offsets (the whole file on request); shared text / hex choice
-//            with the drawer on the chip (chip.view)
-//   locked   an opaque hatched plate with a big padlock ("Read needs Key 2 or Key 3")
-//            and the Unlock control, preset to the key that grants reading; when it
-//            is unlocked the padlock opens, the plate fades and the content appears
+// The content of a file, for the INFO zone of the file inspector. Plain text,
+// no boxes; the only control is the Text / Hex segmented toggle (shared with
+// the drawer on the chip, chip.view).
+//   open     CC fields, the URI (SDM codes coloured by the key that makes them),
+//            text, or hex with offsets
+//   locked   a padlock in the colour of the key that can read it (unlocking is an
+//            action: the file inspector's ACTIONS zone)
 //   never    nobody can read it
 //   loading / error / absent
 //
 // Props
 //   fileNo: 1 | 2 | 3
-import { computed, ref, watch } from 'vue';
-import { Binary, Globe, Lock, LockOpen, RefreshCw, Type } from '@lucide/vue';
-import { NEVER, sdmRanges, type HexRange } from '../../lib/fileSettings';
+import { computed, ref } from 'vue';
+import { Lock } from '@lucide/vue';
+import { sdmRanges, type HexRange } from '../../lib/fileSettings';
 import { normalizeHex } from '../../lib/hex';
-import CopyButton from '../../components/CopyButton.vue';
 import HexViewer from '../../components/HexViewer.vue';
-import { activeKey, chip, fileViews, keyStates, present, reread, summary, type FileNo, type KeyNo } from '../chipState';
-import { accessColor, effectiveCond, keyColor, keyInk, keyShort, keysOf, opensAttr } from '../keys';
-import LinkTiles from '../LinkTiles.vue';
+import { chip, fileViews, summary, type FileNo } from '../chipState';
+import { keyColor, keyInk, keyShort, keysOf, opensAttr } from '../keys';
 import SealIcon from '../SealIcon.vue';
-import UnlockKey from '../UnlockKey.vue';
 
 const props = defineProps<{ fileNo: FileNo }>();
 const view = computed(() => fileViews.value[props.fileNo]);
@@ -32,19 +28,7 @@ function setMode(m: 'text' | 'hex') {
   chip.view[props.fileNo] = m;
 }
 
-// ---- locked: which key to unlock
-const readKeys = computed<KeyNo[]>(() => (view.value.readConds ? keysOf(view.value.readConds) : []));
-/** The key offered first: one not known to be someone else's, else the first. */
-function bestKey(): KeyNo | null {
-  const ks = readKeys.value;
-  if (!ks.length) return null;
-  return ks.find((k) => keyStates.value[k] !== 'unknown') ?? ks[0];
-}
-const unlockKey = ref<KeyNo | null>(bestKey());
-watch(readKeys, () => {
-  if (unlockKey.value === null || !readKeys.value.includes(unlockKey.value)) unlockKey.value = bestKey();
-});
-const readColor = computed(() => (view.value.readConds ? accessColor(effectiveCond(view.value.readConds)) : 'var(--c-subtle)'));
+const readKeys = computed(() => (view.value.readConds ? keysOf(view.value.readConds) : []));
 
 // ---- hex
 const showAll = ref(false);
@@ -61,329 +45,90 @@ const totalBytes = computed(() => (view.value.snapshot.data ? normalizeHex(view.
 const ranges = computed<HexRange[]>(() => {
   const fs = view.value.settings;
   if (props.fileNo !== 2 || !fs?.sdmEnabled || !summary.link.dynamic) return [];
-  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'p= encrypted UID + count' : r.name === 'SDMMAC' ? 'c= signature' : r.name }));
+  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'p= PICCData' : r.name === 'SDMMAC' ? 'c= SDMMAC' : r.name }));
 });
-
-const rereading = ref(false);
-async function readAgain() {
-  rereading.value = true;
-  try {
-    await reread();
-  } finally {
-    rereading.value = false;
-  }
-}
 </script>
 
 <template>
   <div>
-    <Transition name="ifrost" mode="out-in">
-      <!-- Locked: an opaque plate (the content is not rendered), then the Unlock control -->
-      <div v-if="view.contentState === 'locked'" key="locked">
-        <div
-          class="frost cx-dimmable"
-          :style="{ '--lc': readColor, '--hit-color': readColor }"
-          :data-opens="opensAttr(view.readConds)"
-        >
-          <div class="frost-msg cx-locked">
-            <span class="padlock">
-              <Lock :size="24" :stroke-width="2.1" class="pl-closed" /><LockOpen :size="24" :stroke-width="2.1" class="pl-open" />
-              <span v-if="readKeys.length > 1" class="key-dots" aria-hidden="true"><i v-for="k in readKeys" :key="k" :style="{ background: keyColor(k) }" /></span>
-            </span>
-            <span class="min-w-0">
-              <span class="block text-[14px] font-semibold">
-                Read needs
-                <template v-for="(k, i) in readKeys" :key="k"><template v-if="i"> or </template><span :style="{ color: keyInk(k) }">{{ keyShort(k) }}</span></template>
-              </span>
-              <span v-if="activeKey === 0" class="block text-[12px] text-muted">Key 0 cannot read it.</span>
-            </span>
-          </div>
-        </div>
-        <div v-if="unlockKey !== null" class="unlock-box">
-          <div v-if="readKeys.length > 1" class="mb-2.5 flex items-center gap-2">
-            <span class="text-[12px] text-muted">Unlock</span>
-            <div class="seg" role="group" aria-label="Key to unlock">
-              <button
-                v-for="k in readKeys"
-                :key="k"
-                type="button"
-                :aria-pressed="unlockKey === k"
-                :style="unlockKey === k ? { color: keyInk(k) } : undefined"
-                @click="unlockKey = k"
-              >
-                <span class="dot" :style="{ background: keyColor(k) }" /> {{ keyShort(k) }}
-              </button>
-            </div>
-          </div>
-          <UnlockKey :key-no="unlockKey" />
-        </div>
+    <div class="head">
+      <p class="info-title m-0!">Content</p>
+      <div v-if="view.contentState === 'open' && content" class="seg seg-xs" role="group" aria-label="Show as">
+        <button type="button" :aria-pressed="mode === 'text'" @click="setMode('text')">Text</button>
+        <button type="button" :aria-pressed="mode === 'hex' && !showAll" @click="setMode('hex'); showAll = false">Hex</button>
+        <button v-if="totalBytes > (content.used ?? 0)" type="button" :aria-pressed="mode === 'hex' && showAll" :title="`All ${totalBytes} bytes`" @click="setMode('hex'); showAll = true">Hex all</button>
       </div>
+    </div>
 
-      <!-- Nobody can read it -->
-      <div v-else-if="view.contentState === 'never'" key="never" class="msg never">
-        <SealIcon :size="18" />
-        <span>{{ view.sealed || view.rights.change === NEVER ? 'Never readable' : 'Not readable under these rules' }}</span>
-      </div>
+    <!-- Locked: who can read it -->
+    <p v-if="view.contentState === 'locked'" class="line cx-dimmable" :data-opens="opensAttr(view.readConds)" :style="{ '--hit-color': keyColor(readKeys[0] ?? 0) }">
+      <Lock :size="14" :stroke-width="2.4" :style="{ color: keyInk(readKeys[0] ?? 0) }" />
+      <span v-for="k in readKeys" :key="k" class="badge" :style="{ '--bc': keyColor(k), '--bi': keyInk(k) }">{{ keyShort(k) }}</span>
+    </p>
 
-      <!-- Open -->
-      <div v-else-if="view.contentState === 'open' && content" key="open" class="open">
-        <div class="bar">
-          <span v-if="view.openedWith !== null" class="opened" :style="{ color: keyInk(view.openedWith) }">
-            <LockOpen :size="13" :stroke-width="2.4" class="pop" /> Opened with {{ keyShort(view.openedWith) }}
-          </span>
-          <span v-else class="opened" style="color: var(--access-free-ink)"><Globe :size="12" :stroke-width="2.4" /> Readable by anyone</span>
-          <span class="flex-1" />
-          <div class="seg seg-sm" role="group" aria-label="Show as">
-            <button type="button" :aria-pressed="mode === 'text'" @click="setMode('text')"><Type :size="12" /> Text</button>
-            <button type="button" :aria-pressed="mode === 'hex'" @click="setMode('hex')"><Binary :size="12" /> Hex</button>
-          </div>
-        </div>
+    <!-- Nobody can read it -->
+    <p v-else-if="view.contentState === 'never'" class="line" style="color: var(--access-never-ink)"><SealIcon :size="14" /> Never</p>
 
-        <!-- Hex with offsets -->
-        <template v-if="mode === 'hex'">
-          <HexViewer :hex="hexData" :ranges="ranges" max-height="15rem" />
-          <div class="mt-1.5 flex items-center justify-between text-[11.5px] text-subtle">
-            <span>{{ content.used }} / {{ view.size ?? totalBytes }} bytes</span>
-            <button v-if="totalBytes > hexData.length / 2 || showAll" type="button" class="link" @click="showAll = !showAll">
-              {{ showAll ? 'Used bytes only' : `Whole file (${totalBytes} bytes)` }}
-            </button>
-          </div>
-        </template>
+    <!-- Open -->
+    <template v-else-if="view.contentState === 'open' && content">
+      <template v-if="mode === 'hex'">
+        <HexViewer :hex="hexData" :ranges="ranges" max-height="15rem" />
 
-        <!-- Text -->
-        <template v-else>
-          <div v-if="content.kind === 'cc'" class="box">
-            <p class="mb-2 text-[13px] font-medium">{{ content.text }}</p>
-            <dl class="dl text-[12.5px]">
-              <template v-for="f in content.facts" :key="f.label"><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></template>
-            </dl>
-          </div>
-          <div v-else-if="content.kind === 'link'" class="box">
-            <LinkTiles v-if="content.parts && content.parts.some((p) => p.kind === 'code')" :parts="content.parts" :template="content.template" :legend="false" />
-            <p v-else class="link-text">{{ content.text }}</p>
-            <div class="mt-2 flex items-center gap-2">
-              <span class="flex-1" />
-              <CopyButton :value="content.text" label="Copy link" />
-            </div>
-          </div>
-          <div v-else-if="content.kind === 'text'" class="box">
-            <p class="text-body">{{ content.text }}</p>
-          </div>
-          <p v-else class="msg muted">
-            {{ content.text }}
-          </p>
-        </template>
-      </div>
+      </template>
+      <dl v-else-if="content.kind === 'cc'" class="info-dl">
+        <template v-for="f in content.facts" :key="f.label"><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></template>
+      </dl>
+      <p v-else-if="content.kind === 'link'" class="mono-text">
+        <template v-if="content.parts"
+          ><template v-for="(p, i) in content.parts" :key="i"
+            ><span v-if="p.kind === 'text'">{{ p.value }}</span
+            ><span v-else class="code" :style="{ color: p.key !== null ? keyInk(p.key) : 'var(--access-free-ink)' }" :title="p.key !== null ? keyShort(p.key) : undefined">{{ p.value }}</span></template
+          ></template
+        ><template v-else>{{ content.text }}</template>
+      </p>
+      <p v-else-if="content.kind === 'text'" class="mono-text pre">{{ content.text }}</p>
+      <p v-else class="text-[12.5px] text-muted">{{ content.text }}</p>
+    </template>
 
-      <!-- Error -->
-      <div v-else-if="view.contentState === 'error'" key="error" class="msg warn">
-        <span class="flex-1">{{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'Unreadable' }}</span>
-        <button type="button" class="btn btn-sm" :disabled="rereading || !present" @click="readAgain"><RefreshCw :size="13" :class="{ spin: rereading }" /> Read again</button>
-      </div>
-
-      <!-- No tag -->
-      <p v-else-if="view.contentState === 'absent'" key="absent" class="msg muted">No tag</p>
-
-      <!-- Loading -->
-      <div v-else key="loading" class="skeleton" aria-label="Reading…"><span /><span /><span /></div>
-    </Transition>
+    <p v-else-if="view.contentState === 'error'" class="text-[12.5px] text-warn">{{ view.snapshot.dataNote ?? view.snapshot.settingsNote ?? 'Unreadable' }}</p>
+    <p v-else-if="view.contentState === 'absent'" class="text-[12.5px] text-muted">No tag</p>
+    <p v-else class="text-[12.5px] text-muted">Reading…</p>
   </div>
 </template>
 
 <style scoped>
-.frost {
-  position: relative;
-  min-height: 92px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--lc) 35%, var(--region-border, var(--c-border)));
-  background: var(--drawer-inset, var(--c-surface-2));
-}
-.frost-msg {
-  position: relative;
+.head {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 92px;
-  padding: 12px 16px;
-}
-.padlock {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  flex-shrink: 0;
-  border-radius: 15px;
-  color: var(--lc);
-  background: color-mix(in srgb, var(--lc) 15%, transparent);
-  border: 1px solid color-mix(in srgb, var(--lc) 50%, transparent);
-  box-shadow: 0 0 24px -6px color-mix(in srgb, var(--lc) 70%, transparent);
-}
-.pl-open {
-  display: none;
-}
-.padlock {
-  position: relative;
-}
-.key-dots {
-  position: absolute;
-  bottom: -5px;
-  left: 50%;
-  display: flex;
-  gap: 3px;
-  transform: translateX(-50%);
-}
-.key-dots i {
-  width: 8px;
-  height: 8px;
-  border-radius: 99px;
-  box-shadow: 0 0 0 1.5px var(--c-surface);
-}
-.unlock-box {
-  margin-top: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--c-border);
-  background: var(--c-surface-2);
-}
-.dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 3px;
-  border-radius: 99px;
-}
-.seg-sm > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11.5px;
-}
-.bar {
-  display: flex;
-  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  min-height: 24px;
+  margin-bottom: 6px;
 }
-.opened {
-  display: inline-flex;
+.seg-xs > button {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.line {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 650;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
 }
-.pop {
-  animation: unlock-pop 0.6s ease-out;
-}
-.box {
-  padding: 10px 12px;
-  border-radius: 11px;
-  border: 1px solid var(--c-border);
-  background: var(--drawer-inset, var(--c-surface-2));
-}
-.link-text {
-  font: 500 13px/1.6 var(--font-mono);
+.mono-text {
+  font: 500 12.5px/1.6 var(--font-mono);
   word-break: break-all;
   color: var(--c-fg);
 }
-.text-body {
-  font: 500 13px/1.6 var(--font-mono);
+.mono-text.pre {
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 14rem;
   overflow: auto;
 }
-.msg {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--c-border);
-  background: var(--c-surface-2);
-  font-size: 12.5px;
-}
-.msg.never {
-  color: var(--access-never-ink);
-  border-color: color-mix(in srgb, var(--access-never) 35%, transparent);
-  background: color-mix(in srgb, var(--access-never) 8%, transparent);
-}
-.msg.warn {
-  color: var(--c-warn);
-}
-.msg.muted {
-  color: var(--c-muted);
-}
-.link {
-  font-weight: 600;
-  color: var(--c-accent);
-  cursor: pointer;
-}
-.link:hover {
-  text-decoration: underline;
-}
-.skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 16px 14px;
-  border-radius: 11px;
-  border: 1px solid var(--c-border);
-}
-.skeleton span {
-  height: 9px;
-  border-radius: 5px;
-  background: var(--c-border-strong);
-}
-.skeleton span:nth-child(1) { width: 72%; }
-.skeleton span:nth-child(2) { width: 54%; }
-.skeleton span:nth-child(3) { width: 38%; }
-
-/* Unlock: the padlock opens and lifts, then the plate fades out (opacity only) */
-.ifrost-leave-active .pl-open {
-  display: block;
-}
-.ifrost-leave-active .pl-closed {
-  display: none;
-}
-.ifrost-leave-active {
-  transition: opacity 0.3s ease 0.25s;
-}
-.ifrost-leave-active .padlock {
-  animation: padlock-open 0.65s ease-in 0.1s forwards;
-}
-.ifrost-leave-active .unlock-box {
-  transition: opacity 0.2s ease;
-  opacity: 0;
-}
-.ifrost-leave-to {
-  opacity: 0;
-}
-.ifrost-enter-active {
-  transition: opacity 0.2s ease;
-}
-.ifrost-enter-from {
-  opacity: 0;
-}
-@keyframes padlock-open {
-  0% { transform: scale(1.12); }
-  45% { transform: translateY(-3px) rotate(-6deg) scale(1.12); }
-  100% { transform: translateY(-12px) rotate(-14deg) scale(0.9); opacity: 0; }
-}
-@keyframes unlock-pop {
-  0% { transform: scale(1.6) rotate(-12deg); }
-  100% { transform: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ifrost-leave-active,
-  .ifrost-enter-active,
-  .ifrost-leave-active .unlock-box {
-    transition: none;
-  }
-  .ifrost-leave-active .padlock,
-  .pop {
-    animation: none;
-  }
+.code {
+  font-weight: 700;
 }
 </style>

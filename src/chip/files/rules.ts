@@ -12,7 +12,8 @@ import type { AccessCond, AccessRights, FileSettings, FileSettingsInput } from '
 import { CONFIRM } from '../../lib/api';
 import { FREE, NEVER, settingsToInput } from '../../lib/fileSettings';
 import type { KeysState } from '../../state/summary';
-import { RIGHTS, RIGHT_LABELS, accessLabel, isKeyNo, keyShort, whoLabel, type KeyNo, type Right } from '../keys';
+import { RIGHTS, accessLabel, isKeyNo, keyShort, whoLabel, type KeyNo, type Right } from '../keys';
+import { RIGHT_SHORT } from '../panel/names';
 
 /** The access conditions a rule can take, in menu order. */
 export const RULE_CHOICES: readonly AccessCond[] = [FREE, 0, 1, 2, 3, 4, NEVER];
@@ -29,7 +30,7 @@ const VERB: Record<Right, string> = {
   read: 'Read',
   write: 'Write',
   readWrite: 'Read & write',
-  change: 'Change rules',
+  change: 'Change',
 };
 
 /**
@@ -113,30 +114,30 @@ export function planRuleChange(fileNo: number, before: AccessRights, after: Acce
     if (irreversible && before.change !== NEVER) {
       notes.push({
         tone: 'danger',
-        text: sealed ? 'Rules and content can never change again.' : `Rules can never change again. Write stays: ${wa}.`,
+        text: sealed ? 'Settings and content frozen forever.' : `Settings frozen forever. Write stays: ${wa}.`,
       });
     }
     if (after.change === FREE) {
-      notes.push({ tone: 'danger', text: 'Anyone can change or lock these rules.' });
+      notes.push({ tone: 'danger', text: 'Anyone can change or lock the settings.' });
     } else if (isKeyNo(after.change) && after.change !== before.change) {
       const k = after.change;
-      if (ctx.activeKey !== k) notes.push({ tone: 'warn', text: `Rules then change only with ${keyShort(k)}.` });
+      if (ctx.activeKey !== k) notes.push({ tone: 'warn', text: `C needs ${keyShort(k)} afterwards.` });
     }
     if (isKeyNo(after.change) && ctx.keyStates[after.change] === 'factory') {
-      notes.push({ tone: 'warn', text: `${keyShort(after.change)} is the factory key.` });
+      notes.push({ tone: 'warn', text: `${keyShort(after.change)} is factory.` });
     }
     if (readIsFree(before) && !readIsFree(after)) {
-      if (fileNo === 1) notes.push({ tone: 'danger', text: 'Phones will no longer find the link.' });
-      if (fileNo === 2) notes.push({ tone: 'danger', text: 'Phones will no longer open the link.' });
+      if (fileNo === 1) notes.push({ tone: 'danger', text: 'CC no longer readable without a key: NDEF not found.' });
+      if (fileNo === 2) notes.push({ tone: 'danger', text: 'NDEF no longer readable without a key.' });
     }
     if (!writeIsFree(before) && writeIsFree(after)) {
-      notes.push({ tone: 'warn', text: fileNo === 2 ? 'Link writable by anyone.' : 'File writable by anyone.' });
+      notes.push({ tone: 'warn', text: 'Writable by anyone.' });
     }
     if (ra === 'Nobody' && rb !== 'Nobody') {
-      notes.push({ tone: 'warn', text: irreversible ? 'Never readable again.' : 'Unreadable under these rules.' });
+      notes.push({ tone: 'warn', text: irreversible ? 'Never readable again.' : 'Unreadable.' });
     }
     if (ctx.secureLink && fileNo === 2) {
-      notes.push({ tone: 'info', text: 'Secure link stays on. Tap counter may reset to 0.' });
+      notes.push({ tone: 'info', text: 'SDM stays on. SDM read counter may reset to 0.' });
     }
   }
 
@@ -157,7 +158,7 @@ export function withRules(fs: FileSettings, access: AccessRights): FileSettingsI
   return { ...input, access: { ...access } };
 }
 
-/** "Read: Key 2 → Anyone" */
+/** "R: Key 2 → Anyone" */
 export function changeLine(c: RuleChange): string {
-  return `${RIGHT_LABELS[c.right].short}: ${accessLabel(c.from)} → ${accessLabel(c.to)}`;
+  return `${RIGHT_SHORT[c.right]}: ${accessLabel(c.from)} → ${accessLabel(c.to)}`;
 }

@@ -4,8 +4,9 @@
 //   Factory key   the key every new tag ships with (all zeros)
 //   Your keys     the key saved for this tag in the vault (unlocked in place when needed)
 //   Paste         typed or pasted by hand (32 hex characters; hidden unless shown, cleared after the try)
-// It says that failed attempts are counted by the tag, and which unlocked key
-// this locks. When this key is the unlocked one it shows "Lock again" instead.
+// The button's tooltip says that each press is one try counted by the tag, and
+// which unlocked key it locks. When this key is the unlocked one it shows
+// "Lock again" instead. It lives in an ACTIONS zone (or the unlock dialog).
 //
 // Props
 //   keyNo:  0..4
@@ -13,14 +14,13 @@
 //   unlocked   the tag accepted the key
 //   failed     the tag refused it (or the attempt failed)
 import { computed, ref, useId, watch } from 'vue';
-import { Eye, EyeOff, KeyRound, LoaderCircle, Lock, LockOpen } from '@lucide/vue';
+import { Eye, EyeOff, KeyRound, LoaderCircle, Lock } from '@lucide/vue';
 import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
 import { app, tagUid } from '../state/app';
-import Explain from '../components/Explain.vue';
 import VaultUnlock from '../components/VaultUnlock.vue';
 import { activeKey, keyStates, lockAgain, present, unlock, type KeyNo } from './chipState';
-import { keyColor, keyInk, keyLabel, keyShort } from './keys';
+import { keyColor, keyShort } from './keys';
 
 const props = defineProps<{ keyNo: KeyNo }>();
 const emit = defineEmits<{ unlocked: []; failed: [] }>();
@@ -67,6 +67,7 @@ const factoryWillFail = computed(() => source.value === 'factory' && (keyStates.
 /** An own key (not the factory one) is saved as in use for this slot. */
 const ownSaved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active' && k.version > 0) ?? false);
 const canTry = computed(() => present.value && !!keyRef.value && !busy.value);
+const tip = computed(() => `One try, counted by the tag${activeKey.value !== null ? `. Locks ${keyShort(activeKey.value)}` : ''}`);
 
 async function attempt() {
   if (!canTry.value || !keyRef.value) return;
@@ -99,39 +100,26 @@ async function relock() {
 </script>
 
 <template>
-  <div class="unlock" :style="{ '--kc': keyColor(keyNo), '--ki': keyInk(keyNo) }">
-    <!-- This key is unlocked -->
-    <div v-if="isActive" class="active-box">
-      <div class="flex items-center gap-2.5">
-        <span class="badge"><LockOpen :size="16" :stroke-width="2.4" /></span>
-        <p class="font-semibold" :style="{ color: keyInk(keyNo) }">{{ keyLabel(keyNo) }} unlocked</p>
-      </div>
-      <button type="button" class="btn btn-sm mt-2.5 w-full" :disabled="busy" @click="relock">
-        <LoaderCircle v-if="busy" :size="13" class="spin" /><Lock v-else :size="13" /> Lock again
-      </button>
-    </div>
+  <div class="unlock" :style="{ '--kc': keyColor(keyNo) }">
+    <button v-if="isActive" type="button" class="btn w-full" :disabled="busy" @click="relock">
+      <LoaderCircle v-if="busy" :size="13" class="spin" /><Lock v-else :size="13" /> Lock {{ keyShort(keyNo) }}
+    </button>
 
     <template v-else>
-      <div class="seg w-full" role="group" aria-label="Where the key comes from">
-        <button type="button" class="flex-1" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory key</button>
+      <div class="seg w-full" role="group" aria-label="Key source">
+        <button type="button" class="flex-1" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
         <button type="button" class="flex-1" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
         <button type="button" class="flex-1" :aria-pressed="source === 'paste'" @click="source = 'paste'">Paste</button>
       </div>
 
-      <div class="mt-2.5 text-[12.5px]">
-        <p v-if="factoryWillFail" class="text-warn" role="note">
-          {{ ownSaved ? 'Saved key is not the factory key.' : 'Factory key already refused.' }}
-        </p>
-        <p v-else-if="source === 'factory'" class="text-muted">
-          <Explain term="factory keys">Factory key</Explain>
-        </p>
+      <div class="mt-2 text-[12.5px]">
+        <p v-if="factoryWillFail" class="text-warn" role="note">{{ ownSaved ? 'Saved key is not factory' : 'Factory key refused before' }}</p>
         <template v-else-if="source === 'vault'">
-          <VaultUnlock v-if="!app.vault?.unlocked" reason="Unlock to use the saved key." boxed />
-          <p v-else-if="!tagUid" class="text-warn">Random ID: saved keys not found. Paste instead.</p>
-          <p v-else-if="!saved" class="text-muted">No saved {{ keyShort(keyNo) }} for this tag.</p>
-          <p v-else class="text-muted">Saved {{ keyShort(keyNo) }}</p>
+          <VaultUnlock v-if="!app.vault?.unlocked" />
+          <p v-else-if="!tagUid" class="text-warn">Random ID: UID hidden</p>
+          <p v-else-if="!saved" class="text-muted">Not in Your keys</p>
         </template>
-        <div v-else>
+        <div v-else-if="source === 'paste'">
           <label class="sr-only" :for="inputId">{{ keyShort(keyNo) }}, 32 hex characters</label>
           <div class="relative">
             <input
@@ -140,7 +128,7 @@ async function relock() {
               :type="reveal ? 'text' : 'password'"
               class="input pr-9 font-mono text-[12px]"
               :class="{ invalid: hex.length > 0 && !hexValid }"
-              placeholder="32 hex characters"
+              placeholder="32 hex"
               autocomplete="off"
               spellcheck="false"
               @keydown.enter.prevent="attempt"
@@ -149,88 +137,43 @@ async function relock() {
               <EyeOff v-if="reveal" :size="13" /><Eye v-else :size="13" />
             </button>
           </div>
-          <p v-if="hex.length > 0 && !hexValid" class="field-error">32 hex characters (0-9, A-F).</p>
+          <p v-if="hex.length > 0 && !hexValid" class="field-error">32 hex characters</p>
         </div>
       </div>
 
-      <button type="button" class="unlock-btn mt-3" :disabled="!canTry" @click="attempt">
+      <button type="button" class="unlock-btn mt-2" :disabled="!canTry" :title="tip" @click="attempt">
         <LoaderCircle v-if="busy" :size="14" class="spin" />
         <KeyRound v-else :size="14" :stroke-width="2.4" />
-        {{ factoryWillFail ? 'Try factory key anyway' : `Unlock ${keyLabel(keyNo)}` }}
+        {{ factoryWillFail ? 'Unlock anyway' : `Unlock ${keyShort(keyNo)}` }}
       </button>
 
       <p v-if="message" class="mt-2 text-[12.5px]" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>
-
-      <ul class="notes">
-        <li>One try per press. Failed attempts are counted by the tag.</li>
-        <li v-if="activeKey !== null">Locks {{ keyShort(activeKey) }}.</li>
-      </ul>
     </template>
   </div>
 </template>
 
 <style scoped>
-.active-box {
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--kc) 45%, transparent);
-  background: color-mix(in srgb, var(--kc) 10%, transparent);
-  box-shadow: 0 0 22px -10px var(--kc);
-}
-.badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  color: #11151b;
-  background: var(--kc);
-  flex-shrink: 0;
-}
 .unlock-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   width: 100%;
-  height: 34px;
-  border-radius: 10px;
-  font-size: 13px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--kc) 70%, black 10%);
+  font-size: 12.5px;
   font-weight: 650;
   color: #11151b;
   background: var(--kc);
-  box-shadow: 0 6px 18px -8px var(--kc), inset 0 1px 0 rgb(255 255 255 / 0.35);
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity 0.12s;
 }
 .unlock-btn:hover:not(:disabled) {
-  opacity: 0.9;
+  opacity: 0.88;
 }
 .unlock-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-}
-.notes {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 11.5px;
-  color: var(--c-subtle);
-}
-.notes li {
-  padding-left: 12px;
-  position: relative;
-}
-.notes li::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 7px;
-  width: 4px;
-  height: 4px;
-  border-radius: 9px;
-  background: currentColor;
 }
 </style>

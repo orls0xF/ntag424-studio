@@ -1,8 +1,9 @@
 // Inspector registry: which component shows each kind of chip part in the
 // inspector panel (src/chip/Inspector.vue), its props, and the panel's title.
-// Inspector.vue draws the header (icon, title, subtitle, close); the component
-// draws the body. Replace a component here (one file each) to change what the
-// inspector shows; keep the props:
+// Inspector.vue draws the header (icon, title, optional tag, close); the
+// component draws the body as two zones (../panel/PanelZones.vue): INFO (plain
+// labels, values, badges) above and ACTIONS (real controls) below. Replace a
+// component here (one file each) to change what the inspector shows; keep the props:
 //
 //   kind        component            props
 //   'file'      FileInspector        { fileNo: 1 | 2 | 3 }
@@ -14,8 +15,9 @@
 
 import type { Component } from 'vue';
 import { CircleGauge, Cpu, FileText, Fingerprint, KeyRound } from '@lucide/vue';
-import { FILE_META, partFile, partKey, partKind, type ChipPart, type PartKind } from '../chipState';
-import { keyLabel } from '../keys';
+import { partFile, partKey, partKind, type ChipPart, type PartKind } from '../chipState';
+import { keyShort } from '../keys';
+import { fileName } from '../panel/names';
 import FileInspector from './FileInspector.vue';
 import KeyInspector from './KeyInspector.vue';
 import IdentityInspector from './IdentityInspector.vue';
@@ -27,7 +29,8 @@ export interface InspectorDef {
   component: Component;
   props: (part: ChipPart) => Record<string, unknown>;
   title: (part: ChipPart) => string;
-  subtitle: (part: ChipPart) => string;
+  /** A small tag after the title ('master' for Key 0), or null. */
+  tag: (part: ChipPart) => string | null;
   icon: Component;
 }
 
@@ -35,39 +38,36 @@ export const INSPECTORS: Record<PartKind, InspectorDef> = {
   file: {
     component: FileInspector,
     props: (p) => ({ fileNo: partFile(p) }),
-    title: (p) => FILE_META[partFile(p) ?? 1].title,
-    subtitle: (p) => FILE_META[partFile(p) ?? 1].purpose,
+    title: (p) => fileName(partFile(p) ?? 1),
+    tag: () => null,
     icon: FileText,
   },
   key: {
     component: KeyInspector,
     props: (p) => ({ keyNo: partKey(p) }),
-    title: (p) => {
-      const k = partKey(p) ?? 0;
-      return k === 0 ? 'Master key (key 0)' : keyLabel(k);
-    },
-    subtitle: (p) => ((partKey(p) ?? 0) === 0 ? 'Changes keys and settings' : 'AES-128'),
+    title: (p) => keyShort(partKey(p) ?? 0),
+    tag: (p) => ((partKey(p) ?? 0) === 0 ? 'master' : null),
     icon: KeyRound,
   },
   identity: {
     component: IdentityInspector,
     props: () => ({}),
     title: () => 'Identity',
-    subtitle: () => 'UID, version, originality',
+    tag: () => null,
     icon: Fingerprint,
   },
   counter: {
     component: CounterInspector,
     props: () => ({}),
-    title: () => 'Tap counter',
-    subtitle: () => 'SDM read counter',
+    title: () => 'SDM read counter',
+    tag: () => null,
     icon: CircleGauge,
   },
   settings: {
     component: SettingsInspector,
     props: () => ({}),
-    title: () => 'Chip settings',
-    subtitle: () => 'Random ID, LRP, failed tries',
+    title: () => 'Configuration',
+    tag: () => null,
     icon: Cpu,
   },
 };
