@@ -102,6 +102,7 @@ const TONE_CLASS: Record<string, string> = {
   amber: 'bg-warn-soft text-warn',
   emerald: 'bg-ok-soft text-ok',
 };
+const SWATCH: Record<string, string> = { sky: 'bg-info', violet: 'bg-violet', amber: 'bg-warn', emerald: 'bg-ok' };
 const ranges = computed<HexRange[]>(() =>
   (template.value?.offsets ?? []).filter((o) => TONE[o.name]).map((o) => ({ name: o.name, start: o.offset, len: o.length, tone: TONE[o.name] })),
 );
@@ -302,7 +303,7 @@ const canRun = computed(() => !running.value && !finished.value && (!lockForever
                 <tbody>
                   <tr v-for="o in template.offsets" :key="o.name">
                     <td class="font-medium">
-                      <span v-if="TONE[o.name]" class="mr-1.5 inline-block size-2.5 rounded-sm" :class="TONE_CLASS[TONE[o.name]]" />{{ o.name }}
+                      <span v-if="TONE[o.name]" class="mr-1.5 inline-block size-2.5 rounded-sm" :class="SWATCH[TONE[o.name]]" />{{ o.name }}
                     </td>
                     <td class="mono">{{ o.offset }} <span class="text-subtle">0x{{ o.offset.toString(16).toUpperCase() }}</span></td>
                     <td class="mono">{{ o.length }}</td>

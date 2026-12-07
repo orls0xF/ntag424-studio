@@ -20,6 +20,15 @@ const TONES: Record<string, string> = {
   danger: 'bg-danger-soft text-danger',
 };
 
+const SWATCH: Record<string, string> = {
+  sky: 'bg-info',
+  violet: 'bg-violet',
+  amber: 'bg-warn',
+  emerald: 'bg-ok',
+  accent: 'bg-accent',
+  danger: 'bg-danger',
+};
+
 const bytes = computed(() => (isHex(props.hex) ? hexToBytes(props.hex) : new Uint8Array()));
 const rows = computed(() => {
   const out: { offset: number; cells: number[] }[] = [];
@@ -79,7 +88,7 @@ const hoverInfo = computed(() => {
     <div class="flex min-h-8 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-xs text-muted">
       <div class="flex flex-wrap items-center gap-2">
         <span v-for="r in ranges" :key="r.name + r.start" class="inline-flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-sm" :class="TONES[r.tone] ?? TONES.accent" />
+          <span class="inline-block size-2.5 rounded-sm" :class="SWATCH[r.tone] ?? SWATCH.accent" />
           {{ r.name }} <span class="mono text-subtle">@{{ r.start }}+{{ r.len }}</span>
         </span>
       </div>

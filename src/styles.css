@@ -121,7 +121,7 @@
     @apply rounded-xl border border-line bg-surface;
   }
   .card-header {
-    @apply flex items-center justify-between gap-3 border-b border-line px-4 py-3;
+    @apply flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2;
   }
   .card-title {
     @apply flex items-center gap-2 text-[13px] font-semibold text-fg;

@@ -82,22 +82,17 @@ export interface RunOptions {
   noSessionSync?: boolean;
 }
 
-/** Last error from {@link run}, for callers that need to inspect it. */
-export let lastError: AppError | null = null;
-
 /**
  * Runs a backend call: shows an error toast on failure, resyncs the session
  * (any error inside secure messaging drops it) and returns `undefined` on error.
  */
 export async function run<T>(fn: () => Promise<T>, opts: RunOptions = {}): Promise<T | undefined> {
-  lastError = null;
   try {
     const result = await fn();
     if (opts.success) toast('ok', opts.success);
     return result;
   } catch (e) {
     const err = toAppError(e);
-    lastError = err;
     if (!opts.silent) toastError(err, opts.context);
     if (isCardGone(err)) void refreshReader();
     return undefined;

@@ -334,7 +334,7 @@ async function applySettings(phrase: string | null) {
       <p class="mb-3">The following fields of file {{ fileNo }} will change:</p>
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
       <p v-if="lockForever" class="mt-3 font-medium text-danger">
-        Change access becomes Never: after this, nobody (including key {{ accessLabel(changeKey) }}) can ever change the settings of file {{ fileNo }} again.
+        Change access becomes Never: after this, nobody (not even with {{ accessLabel(changeKey).toLowerCase() }}) can ever change the settings of file {{ fileNo }} again.
       </p>
       <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">Enabling or re-enabling SDM resets SDMReadCtr to 0.</p>
     </ConfirmDialog>

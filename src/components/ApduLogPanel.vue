@@ -130,7 +130,7 @@ function onListKey(e: KeyboardEvent) {
   <section class="shrink-0 border-t border-line bg-surface" aria-label="APDU log">
     <div v-if="app.logOpen" class="h-1 cursor-row-resize hover:bg-accent/40" title="Drag to resize" @mousedown.prevent="startResize" />
     <div class="flex h-9 items-center gap-2 px-3">
-      <button class="flex cursor-pointer items-center gap-2 text-[13px] font-semibold" :aria-expanded="app.logOpen" @click="setLogOpen(!app.logOpen)">
+      <button class="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] font-semibold whitespace-nowrap" :aria-expanded="app.logOpen" @click="setLogOpen(!app.logOpen)">
         <ChevronDown v-if="app.logOpen" :size="14" />
         <ChevronUp v-else :size="14" />
         APDU log

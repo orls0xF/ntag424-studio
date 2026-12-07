@@ -47,7 +47,7 @@ async function toggleDemoCard() {
 </script>
 
 <template>
-  <header class="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4">
+  <header class="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4 whitespace-nowrap">
     <!-- Reader -->
     <div ref="menuRoot" class="relative">
       <button
@@ -59,7 +59,7 @@ async function toggleDemoCard() {
       >
         <span class="size-2 rounded-full" :class="app.reader?.connected ? 'bg-ok' : 'bg-subtle'" />
         <Usb :size="14" class="text-muted" />
-        <span class="max-w-[240px] truncate">{{ readerName }}</span>
+        <span class="max-w-[90px] truncate xl:max-w-[150px] 2xl:max-w-[260px]">{{ readerName }}</span>
         <ChevronDown :size="13" class="text-subtle" />
       </button>
       <div v-if="readerMenu" role="menu" class="absolute top-10 left-0 z-40 w-[380px] rounded-xl border border-line bg-surface p-2 shadow-pop">
@@ -95,7 +95,7 @@ async function toggleDemoCard() {
       <template v-else-if="app.tag">
         <span class="mono">{{ tagUid ?? app.tag.anticollisionUid }}</span>
         <span v-if="app.tag.randomIdLikely && !app.realUid" class="chip chip-warn h-5">Random ID</span>
-        <span class="text-xs text-subtle">{{ app.tag.version.productName }}</span>
+        <span class="hidden text-xs text-subtle 2xl:inline">{{ app.tag.version.productName }}</span>
       </template>
       <template v-else><span class="text-muted">Tag present</span></template>
       <button v-if="cardReady" class="btn btn-ghost btn-sm btn-icon -mr-1.5" title="Re-read tag info" aria-label="Re-read tag info" :disabled="app.tagLoading" @click="loadTag">
@@ -105,9 +105,9 @@ async function toggleDemoCard() {
 
     <!-- Session -->
     <div class="flex h-8 items-center rounded-lg border" :class="app.session ? 'border-ok/30 bg-ok-soft' : 'border-line bg-surface-2'">
-      <button class="flex h-full cursor-pointer items-center gap-2 px-2.5 disabled:cursor-not-allowed" :disabled="!cardReady" title="Authenticate" @click="openAuth(app.session?.keyNo ?? 0)">
+      <button class="flex h-full cursor-pointer items-center gap-2 px-2.5 disabled:cursor-not-allowed" :disabled="!cardReady" :title="app.session ? `Session key ${app.session.keyNo} · TI ${app.session.ti} · CmdCtr ${app.session.cmdCtr}` : 'Authenticate'" @click="openAuth(app.session?.keyNo ?? 0)">
         <KeyRound :size="14" :class="app.session ? 'text-ok' : 'text-muted'" />
-        <span v-if="app.session">Key {{ app.session.keyNo }} <span class="mono text-xs text-subtle">TI {{ app.session.ti }} · ctr {{ app.session.cmdCtr }}</span></span>
+        <span v-if="app.session">Key {{ app.session.keyNo }} <span class="mono hidden text-xs text-subtle 2xl:inline">TI {{ app.session.ti }} · ctr {{ app.session.cmdCtr }}</span></span>
         <span v-else class="text-muted">No session</span>
       </button>
       <button v-if="app.session" class="btn btn-ghost btn-sm btn-icon mr-0.5" title="End session" aria-label="End session" @click="logout">
@@ -120,7 +120,7 @@ async function toggleDemoCard() {
       <button class="flex h-full cursor-pointer items-center gap-2 px-2.5" title="Open the vault view" @click="goTo('vault')">
         <LockOpen v-if="app.vault?.unlocked" :size="14" class="text-ok" />
         <Lock v-else :size="14" class="text-muted" />
-        <span :class="app.vault?.unlocked ? '' : 'text-muted'">Vault {{ app.vault?.unlocked ? 'unlocked' : app.vault?.exists ? 'locked' : 'not set' }}</span>
+        <span :class="app.vault?.unlocked ? '' : 'text-muted'" :title="app.vault?.path ?? undefined">Vault {{ app.vault?.unlocked ? 'unlocked' : app.vault?.exists ? 'locked' : 'not set' }}</span>
       </button>
       <button v-if="app.vault?.unlocked" class="btn btn-ghost btn-sm btn-icon mr-0.5" title="Lock the vault" aria-label="Lock the vault" @click="lockVault">
         <Lock :size="13" />
@@ -129,11 +129,11 @@ async function toggleDemoCard() {
 
     <div class="flex-1" />
 
-    <template v-if="isDemo">
-      <span class="chip chip-violet" title="Not running inside Tauri: commands go to an in-memory simulation">Demo mode</span>
-      <button class="btn btn-sm" :disabled="!app.reader?.connected" @click="toggleDemoCard">
+    <div v-if="isDemo" class="flex h-8 items-center gap-1 rounded-lg bg-violet-soft text-violet 2xl:pl-2.5" title="Not running inside Tauri: commands go to an in-memory simulation">
+      <span class="hidden text-xs font-medium 2xl:inline">Demo mode</span>
+      <button class="btn btn-ghost btn-sm text-violet" :disabled="!app.reader?.connected" @click="toggleDemoCard">
         {{ demoCard ? 'Remove tag' : 'Place tag' }}
       </button>
-    </template>
+    </div>
   </header>
 </template>

@@ -193,7 +193,9 @@ const VERDICT = {
             <component :is="VERDICT[result.verdict].icon" :size="26" />
             <div>
               <p class="text-lg font-semibold">{{ VERDICT[result.verdict].label }}</p>
-              <p class="text-xs opacity-90">{{ VERDICT[result.verdict].text }}</p>
+              <p class="text-xs opacity-90">
+                {{ result.verdict === 'valid' && result.counterFresh === null ? 'MAC verified. No last counter given, so replay was not checked.' : VERDICT[result.verdict].text }}
+              </p>
             </div>
           </div>
           <dl class="dl">
