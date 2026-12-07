@@ -16,7 +16,7 @@ import SettingsDiff from '../../components/SettingsDiff.vue';
 import Modal from '../../components/Modal.vue';
 import SessionGate from '../../components/SessionGate.vue';
 import CopyButton from '../../components/CopyButton.vue';
-import { lastTemplate } from './shared';
+import { builderSeed, lastTemplate } from './shared';
 
 const KEYS: AccessCond[] = [0, 1, 2, 3, 4];
 
@@ -55,6 +55,24 @@ function insertToken(tok: string) {
     el?.setSelectionRange(a + tok.length, a + tok.length);
   });
 }
+
+// Settings handed over by another view (e.g. "Customize" in the secure link task).
+watch(
+  builderSeed,
+  (seed) => {
+    if (!seed) return;
+    builderSeed.value = null;
+    urlTemplate.value = seed.urlTemplate;
+    metaReadKey.value = seed.metaReadKey;
+    fileReadKey.value = seed.fileReadKey;
+    ctrRetKey.value = seed.ctrRetKey;
+    limitOn.value = seed.readCtrLimit !== null;
+    if (seed.readCtrLimit !== null) limit.value = seed.readCtrLimit;
+    access.value = { ...seed.access };
+    commMode.value = seed.commMode;
+  },
+  { immediate: true },
+);
 
 const request = computed<SunTemplateInput>(() => ({
   urlTemplate: urlTemplate.value,

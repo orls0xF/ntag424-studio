@@ -843,10 +843,17 @@ export async function mockInvoke<T>(cmd: string, args: Args): Promise<T> {
   const h = handlers[cmd];
   if (!h) fail('io', `Unknown command: ${cmd}`);
   await delay(cmd.startsWith('vault_') || cmd.startsWith('sun_') ? 30 : 60 + Math.random() * 90);
+  if (failNext.delete(cmd)) {
+    state.session = null;
+    fail('reader', 'The connection to the tag was lost (simulated)');
+  }
   return (await h(args)) as T;
 }
 
 // ---------------------------------------------------------------- demo controls
+
+/** Commands whose next call fails as if the tag moved away (see demoControls.failNext). */
+const failNext = new Set<string>();
 
 /** Controls exposed to the UI in demo mode only. */
 export const demoControls = {
@@ -862,6 +869,13 @@ export const demoControls = {
   async tap(): Promise<string | null> {
     const info = ndefInfoFrom(await mirroredImage(2));
     return info.records.find((r) => r.uri)?.uri ?? null;
+  },
+  /**
+   * Makes the next call of `cmd` (e.g. 'file_change_settings') fail as if the tag
+   * moved away, before the command reaches the simulated tag. For checking recovery messages.
+   */
+  failNext(cmd: string) {
+    failNext.add(cmd);
   },
   /** Current simulated SDM read counter (the tap counter). */
   counter: () => state.sdmCounter,
