@@ -1,0 +1,238 @@
+<script setup lang="ts">
+// Offline SUN verifier: paste a URL, pick the SDM settings source and keys,
+// and see the decrypted UID, counter, MAC check and verdict.
+import { computed, onActivated, ref, watch } from 'vue';
+import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, Radio, ShieldCheck } from '@lucide/vue';
+import * as api from '../../lib/api';
+import type { KeyRef, SdmSettings, SunVerifyResult } from '../../lib/types';
+import { FREE, NEVER, accessLabel } from '../../lib/fileSettings';
+import { isDemo, loadMock } from '../../lib/bridge';
+import { app, cardReady, loadFileSettings, run } from '../../state/app';
+import KeyRefPicker from '../../components/KeyRefPicker.vue';
+import CopyButton from '../../components/CopyButton.vue';
+import { lastTemplate } from './shared';
+
+const url = ref('');
+const source = ref<'tag' | 'builder'>('tag');
+const metaKey = ref<KeyRef | null>({ kind: 'default' });
+const metaValid = ref(true);
+const fileKey = ref<KeyRef | null>({ kind: 'default' });
+const fileValid = ref(true);
+const lastCounter = ref<number | null>(null);
+const result = ref<SunVerifyResult | null>(null);
+const verifying = ref(false);
+const reading = ref(false);
+
+function takeHandoff() {
+  if (app.verifyUrl) {
+    url.value = app.verifyUrl;
+    app.verifyUrl = '';
+  }
+}
+takeHandoff();
+onActivated(takeHandoff);
+watch(() => app.verifyUrl, takeHandoff);
+
+const sdm = computed<SdmSettings | null>(() => {
+  if (source.value === 'builder') return lastTemplate.value?.settings.sdm ?? null;
+  return app.fileSettings[2]?.sdm ?? null;
+});
+const metaKeyNo = computed(() => (sdm.value && sdm.value.metaRead <= 4 ? sdm.value.metaRead : null));
+const fileKeyNo = computed(() => (sdm.value && sdm.value.fileRead <= 4 ? sdm.value.fileRead : null));
+
+async function loadTagSettings() {
+  if (cardReady.value) await loadFileSettings(2);
+}
+watch(
+  source,
+  (s) => {
+    if (s === 'tag' && !app.fileSettings[2] && cardReady.value) void loadFileSettings(2, true);
+  },
+  { immediate: true },
+);
+
+async function readFromTag() {
+  reading.value = true;
+  try {
+    const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
+    const uri = info?.records.find((r) => r.uri)?.uri;
+    if (uri) url.value = uri;
+    if (!app.fileSettings[2]) await loadTagSettings();
+  } finally {
+    reading.value = false;
+  }
+}
+
+async function simulateTap() {
+  const m = await loadMock();
+  const u = await m.demoControls.tap();
+  if (u) url.value = u;
+}
+
+const canVerify = computed(
+  () => !!url.value.trim() && !!sdm.value && (metaKeyNo.value === null || metaValid.value) && (fileKeyNo.value === null || fileValid.value),
+);
+
+async function verify() {
+  if (!sdm.value || !canVerify.value) return;
+  verifying.value = true;
+  try {
+    const input = {
+      url: url.value.trim(),
+      sdm: JSON.parse(JSON.stringify(sdm.value)) as SdmSettings,
+      metaReadKey: metaKeyNo.value !== null ? metaKey.value : null,
+      fileReadKey: fileKeyNo.value !== null ? fileKey.value : null,
+      lastCounter: lastCounter.value,
+    };
+    result.value = (await run(() => api.sunVerify(input), { context: 'SUN verify', noSessionSync: true })) ?? null;
+  } finally {
+    verifying.value = false;
+  }
+}
+
+function acceptCounter() {
+  if (result.value?.counter != null) lastCounter.value = result.value.counter;
+}
+
+const VERDICT = {
+  valid: { label: 'Valid', text: 'MAC verified and the counter is fresh.', cls: 'border-ok/40 bg-ok-soft text-ok', icon: CircleCheck },
+  invalid: { label: 'Invalid', text: 'The link does not authenticate with these keys and settings.', cls: 'border-danger/40 bg-danger-soft text-danger', icon: CircleX },
+  replay: { label: 'Replay', text: 'The MAC is valid but the counter is not newer than the last accepted one.', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
+  incomplete: { label: 'Incomplete', text: 'Not enough data or keys to reach a verdict.', cls: 'border-line bg-surface-2 text-muted', icon: CircleHelp },
+} as const;
+</script>
+
+<template>
+  <div class="grid grid-cols-1 gap-4 2xl:grid-cols-[1fr_1fr]">
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title"><ShieldCheck :size="15" /> Verify a SUN link</h2>
+        <div class="flex gap-2">
+          <button v-if="isDemo" class="btn btn-sm" title="Demo: read the tag like a phone would" @click="simulateTap"><Hand :size="13" /> Simulate tap</button>
+          <button class="btn btn-sm" :disabled="!cardReady || reading" @click="readFromTag">
+            <LoaderCircle v-if="reading" :size="13" class="spin" /><Radio v-else :size="13" /> Read from tag
+          </button>
+        </div>
+      </div>
+      <form class="card-body space-y-4" @submit.prevent="verify">
+        <div>
+          <label class="label" for="sv-url">URL</label>
+          <textarea id="sv-url" v-model="url" rows="3" class="textarea mono" placeholder="https://…?p=…&m=…" spellcheck="false" />
+        </div>
+        <div>
+          <div class="mb-1 flex items-center justify-between">
+            <span class="label mb-0">SDM settings</span>
+            <div class="seg" role="group" aria-label="SDM settings source">
+              <button type="button" :aria-pressed="source === 'tag'" @click="source = 'tag'">Tag file 02</button>
+              <button type="button" :aria-pressed="source === 'builder'" @click="source = 'builder'">Builder template</button>
+            </div>
+          </div>
+          <div v-if="sdm" class="flex flex-wrap gap-1.5 text-xs">
+            <span class="chip chip-neutral">MetaRead {{ accessLabel(sdm.metaRead) }}</span>
+            <span class="chip chip-neutral">FileRead {{ accessLabel(sdm.fileRead) }}</span>
+            <span v-if="sdm.piccDataOffset !== null" class="chip chip-info">PICCData @{{ sdm.piccDataOffset }}</span>
+            <span v-if="sdm.uidOffset !== null" class="chip chip-info">UID @{{ sdm.uidOffset }}</span>
+            <span v-if="sdm.readCtrOffset !== null && sdm.readCtrOffset !== 0xffffff" class="chip chip-violet">Ctr @{{ sdm.readCtrOffset }}</span>
+            <span v-if="sdm.macInputOffset !== null" class="chip chip-neutral">MAC input @{{ sdm.macInputOffset }}</span>
+            <span v-if="sdm.macOffset !== null" class="chip chip-ok">MAC @{{ sdm.macOffset }}</span>
+          </div>
+          <p v-else-if="source === 'tag'" class="help mt-0">
+            {{ app.fileSettings[2] ? 'SDM is disabled on file 02.' : 'File 02 settings not loaded.' }}
+            <button v-if="!app.fileSettings[2] && cardReady" type="button" class="text-accent hover:underline" @click="loadTagSettings">Load them</button>
+          </p>
+          <p v-else class="help mt-0">No template built yet, or the template has no dynamic tokens.</p>
+        </div>
+        <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <KeyRefPicker
+            v-if="metaKeyNo !== null"
+            :key="`m${metaKeyNo}`"
+            v-model="metaKey"
+            v-model:valid="metaValid"
+            :key-no="metaKeyNo"
+            :label="`MetaRead key (key ${metaKeyNo})`"
+            id-prefix="sv-meta"
+          />
+          <p v-else-if="sdm" class="help mt-0">{{ sdm.metaRead === FREE ? 'UID and counter are mirrored in plain text.' : 'No PICC data is mirrored.' }}</p>
+          <KeyRefPicker
+            v-if="fileKeyNo !== null"
+            :key="`f${fileKeyNo}`"
+            v-model="fileKey"
+            v-model:valid="fileValid"
+            :key-no="fileKeyNo"
+            :label="`FileRead key (key ${fileKeyNo})`"
+            id-prefix="sv-file"
+          />
+          <p v-else-if="sdm && sdm.fileRead === NEVER" class="help mt-0">No SDMMAC configured: links cannot be authenticated.</p>
+        </div>
+        <div class="flex items-end gap-3">
+          <div class="w-48">
+            <label class="label" for="sv-last">Last accepted counter</label>
+            <input
+              id="sv-last"
+              class="input mono"
+              :value="lastCounter ?? ''"
+              placeholder="none"
+              inputmode="numeric"
+              @input="lastCounter = ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value)"
+            />
+          </div>
+          <div class="flex-1" />
+          <button type="submit" class="btn btn-primary" :disabled="!canVerify || verifying">
+            <LoaderCircle v-if="verifying" :size="14" class="spin" /> Verify
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">Result</h2></div>
+      <div class="card-body">
+        <p v-if="!result" class="text-muted">Paste a link and press Verify. Nothing is sent to the tag: verification is done offline.</p>
+        <div v-else class="space-y-4">
+          <div class="flex items-center gap-3 rounded-xl border px-4 py-3" :class="VERDICT[result.verdict].cls">
+            <component :is="VERDICT[result.verdict].icon" :size="26" />
+            <div>
+              <p class="text-lg font-semibold">{{ VERDICT[result.verdict].label }}</p>
+              <p class="text-xs opacity-90">{{ VERDICT[result.verdict].text }}</p>
+            </div>
+          </div>
+          <dl class="dl">
+            <dt>UID</dt>
+            <dd class="flex items-center gap-1">
+              <span class="mono font-semibold">{{ result.uid ?? '—' }}</span>
+              <CopyButton v-if="result.uid" :value="result.uid" />
+            </dd>
+            <dt>Counter</dt>
+            <dd class="flex items-center gap-2">
+              <span class="mono font-semibold">{{ result.counter ?? '—' }}</span>
+              <span v-if="result.counterFresh === true" class="chip chip-ok">fresh</span>
+              <span v-else-if="result.counterFresh === false" class="chip chip-warn">not fresh</span>
+              <button v-if="result.counter !== null" type="button" class="btn btn-ghost btn-sm" @click="acceptCounter">Remember as last accepted</button>
+            </dd>
+            <dt>PICCDataTag</dt>
+            <dd class="mono">{{ result.piccDataTag === null ? '—' : '0x' + result.piccDataTag.toString(16).toUpperCase().padStart(2, '0') }}</dd>
+            <dt>MAC received</dt>
+            <dd class="mono">{{ result.macReceived ?? '—' }}</dd>
+            <dt>MAC expected</dt>
+            <dd class="mono">{{ result.macExpected ?? '—' }}</dd>
+            <dt>MAC check</dt>
+            <dd>
+              <span v-if="result.macValid === true" class="chip chip-ok"><CircleCheck :size="12" /> match</span>
+              <span v-else-if="result.macValid === false" class="chip chip-danger"><CircleX :size="12" /> mismatch</span>
+              <span v-else class="text-muted">not checked</span>
+            </dd>
+            <dt>MAC input</dt>
+            <dd class="font-mono text-[12px] break-all">{{ result.macInput || '(empty)' }}</dd>
+            <template v-if="result.encPlainHex">
+              <dt>Decrypted file data</dt>
+              <dd class="hex">{{ result.encPlainHex }}</dd>
+            </template>
+          </dl>
+          <ul v-if="result.notes.length" class="space-y-1 border-t border-line pt-3">
+            <li v-for="n in result.notes" :key="n" class="text-xs text-muted">• {{ n }}</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

@@ -1,0 +1,803 @@
+// In-memory simulation of the Tauri backend for the browser demo mode.
+// It emulates a PC/SC reader holding an NTAG 424 DNA (UID 04AB374AB41790) with
+// SDM enabled on the NDEF file, a key vault, and the APDU log events, so the UI
+// can be developed and previewed with `pnpm dev` in a normal browser.
+// Nothing here talks to real hardware. It is loaded only when not running in Tauri.
+
+import type {
+  AccessCond, AppError, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData, FileSettings,
+  FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefRecord, NdefRecordInput, OriginalityResult, RawApduResult,
+  ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, VaultEntry, VaultStatus,
+  VersionInfo,
+} from './types';
+import { CONFIRM } from './api';
+import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSettingsRaw, needsLockForever } from './fileSettings';
+import { bytesToAscii, bytesToHex, hexToBytes, isHex, leBytes, normalizeHex } from './hex';
+import { randomBytes } from './mockCrypto';
+import { buildSunTemplate, mirrorSdm, verifySun } from './mockSun';
+import { URI_PREFIXES, encodeNdefFile, parseNdef, uriFile } from './ndef';
+
+// ---------------------------------------------------------------- events
+
+type Listener = (payload: unknown) => void;
+const listeners = new Map<string, Set<Listener>>();
+
+function emit(event: string, payload: unknown) {
+  for (const l of listeners.get(event) ?? []) l(payload);
+}
+
+/** Subscribes to a simulated backend event. Returns the unsubscribe function. */
+export function mockListen<T>(event: string, cb: (payload: T) => void): () => void {
+  const set = listeners.get(event) ?? new Set<Listener>();
+  listeners.set(event, set);
+  const l = cb as Listener;
+  set.add(l);
+  return () => set.delete(l);
+}
+
+// ---------------------------------------------------------------- state
+
+const PICC_READER = 'ACS ACR1252 1S CL Reader [ACR1252U] PICC 0';
+const SAM_READER = 'ACS ACR1252 1S CL Reader [ACR1252U] SAM 0';
+const REAL_UID = '04AB374AB41790';
+const ATR = '3B8180018080';
+
+interface MockFile {
+  fileType: number;
+  size: number;
+  settings: FileSettingsInput;
+  data: Uint8Array;
+}
+
+interface VaultKeyRow {
+  keyNo: number;
+  keyHex: string;
+  version: number;
+  status: KeyStatus;
+  createdAt: string;
+  note: string | null;
+}
+interface VaultRow {
+  uid: string;
+  label: string;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+  keys: VaultKeyRow[];
+}
+interface VaultFile {
+  password: string;
+  entries: VaultRow[];
+}
+
+function initialFiles(): Map<number, MockFile> {
+  const cc = hexToBytes('001720010000FF0406E10401000000' + '0506E105008082830000');
+  const ccData = new Uint8Array(32);
+  ccData.set(cc);
+  const ndef = new Uint8Array(256);
+  ndef.set(uriFile(`https://google.it/?p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`).file);
+  const f2 = decodeFileSettings(2, '0040E0EE000100C1FE01140000370000370000');
+  return new Map<number, MockFile>([
+    [1, { fileType: 0, size: 32, settings: { commMode: 'plain', access: { read: FREE, write: 0, readWrite: 0, change: 0 }, sdmEnabled: false, sdm: null }, data: ccData }],
+    [2, { fileType: 0, size: 256, settings: { commMode: f2.commMode, access: f2.access, sdmEnabled: f2.sdmEnabled, sdm: f2.sdm }, data: ndef }],
+    [3, { fileType: 0, size: 128, settings: { commMode: 'full', access: { read: 2, write: 3, readWrite: 3, change: 0 }, sdmEnabled: false, sdm: null }, data: new Uint8Array(128) }],
+  ]);
+}
+
+const now = () => new Date().toISOString();
+
+const state = {
+  connected: null as string | null,
+  cardPresent: true,
+  keys: Array.from({ length: 5 }, () => ({ key: new Uint8Array(16) as Uint8Array, version: 0 })),
+  files: initialFiles(),
+  sdmCounter: 6,
+  session: null as SessionInfo | null,
+  randomId: false,
+  lrp: false,
+  failedCtr: { enabled: false, limit: 1000, decrement: 10 },
+  versionFrame: 0,
+  vaultFiles: new Map<string, VaultFile>([
+    [
+      '/Users/demo/Documents/ntag424.vault',
+      {
+        password: 'demo-password',
+        entries: [
+          {
+            uid: REAL_UID,
+            label: 'Demo tag',
+            notes: 'Factory keys, used by the browser demo.',
+            createdAt: '2026-11-30T09:00:00.000Z',
+            updatedAt: '2026-11-30T09:00:00.000Z',
+            keys: [0, 1, 2, 3, 4].map((n) => ({
+              keyNo: n,
+              keyHex: '00'.repeat(16),
+              version: 0,
+              status: 'active' as KeyStatus,
+              createdAt: '2026-11-30T09:00:00.000Z',
+              note: 'Factory default',
+            })),
+          },
+        ],
+      },
+    ],
+  ]),
+  vaultPath: '/Users/demo/Documents/ntag424.vault' as string | null,
+  vaultOpen: null as VaultFile | null,
+  logId: 0,
+};
+
+/** Password of the pre-made demo vault, shown in the UI in demo mode only. */
+export const DEMO_VAULT_PASSWORD = 'demo-password';
+
+// ---------------------------------------------------------------- helpers
+
+function fail(code: AppError['code'], message: string, sw: number | null = null): never {
+  const err: AppError = { code, message: sw !== null ? `${message} (SW ${sw.toString(16).toUpperCase().padStart(4, '0')})` : message, sw };
+  throw err;
+}
+
+const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function readers(): ReaderInfo[] {
+  return [
+    { name: PICC_READER, cardPresent: state.cardPresent, atr: state.cardPresent ? ATR : null },
+    { name: SAM_READER, cardPresent: false, atr: null },
+  ];
+}
+
+function status(): ReaderStatus {
+  const present = state.connected === PICC_READER && state.cardPresent;
+  return { readers: readers(), connected: state.connected, cardPresent: present, atr: present ? ATR : null };
+}
+
+function log(direction: 'out' | 'in', hex: string, label: string | null, sw: number | null = null, durationMs: number | null = null) {
+  const e: ApduLogEntry = { id: ++state.logId, timestampMs: Date.now(), direction, hex, sw, label, durationMs };
+  emit('apdu-log', e);
+}
+
+/** Logs one command/response pair. */
+function exchange(cmd: string, resp: string, sw: number, label: string) {
+  log('out', normalizeHex(cmd), label);
+  log('in', normalizeHex(resp) + sw.toString(16).toUpperCase().padStart(4, '0'), label, sw, 3 + Math.round(Math.random() * 12));
+}
+
+function wrap(ins: number, data: string): string {
+  const d = normalizeHex(data);
+  return `90${ins.toString(16).padStart(2, '0')}0000${d ? (d.length / 2).toString(16).padStart(2, '0') + d : ''}00`.toUpperCase();
+}
+
+function requireCard() {
+  if (!state.connected) fail('reader', 'Not connected to a reader');
+  if (!state.cardPresent) fail('reader', 'No card on the reader');
+}
+
+function requireSession(keyNo?: number): SessionInfo {
+  if (!state.session) fail('input', 'This command needs an authenticated session');
+  if (keyNo !== undefined && state.session.keyNo !== keyNo) {
+    fail('card', `Permission denied: authenticate with key ${keyNo}`, 0x919d);
+  }
+  return state.session;
+}
+
+function tick() {
+  if (state.session) state.session.cmdCtr += 1;
+}
+
+function uidBytes(): Uint8Array {
+  return hexToBytes(REAL_UID);
+}
+
+function parseKeyHex(hex: string): Uint8Array {
+  const h = normalizeHex(hex);
+  if (!/^[0-9A-F]{32}$/.test(h)) fail('input', 'A key must be exactly 32 hex characters (16 bytes)');
+  return hexToBytes(h);
+}
+
+function resolveKey(ref: KeyRef): Uint8Array {
+  if (ref.kind === 'default') return new Uint8Array(16);
+  if (ref.kind === 'hex') return parseKeyHex(ref.hex);
+  const v = requireVault();
+  const entry = v.entries.find((e) => e.uid === normalizeHex(ref.uid));
+  const k = entry?.keys.find((x) => x.keyNo === ref.keyNo && x.status === 'active');
+  if (!k) fail('vault', `No active key ${ref.keyNo} for UID ${ref.uid} in the vault`);
+  return hexToBytes(k.keyHex);
+}
+
+function sameKey(a: Uint8Array, b: Uint8Array) {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+function file(fileNo: number): MockFile {
+  const f = state.files.get(fileNo);
+  if (!f) fail('card', 'File not found', 0x91f0);
+  return f;
+}
+
+function settingsOf(fileNo: number): FileSettings {
+  const f = file(fileNo);
+  const raw = encodeFileSettingsRaw(f.fileType, f.size, f.settings);
+  return decodeFileSettings(fileNo, raw);
+}
+
+function canAccess(conds: AccessCond[]): boolean {
+  if (conds.includes(FREE)) return true;
+  return !!state.session && conds.includes(state.session.keyNo);
+}
+
+/** Static image with SDM mirroring applied, as a reader would see it. Bumps the counter. */
+async function mirroredImage(fileNo: number): Promise<Uint8Array> {
+  const f = file(fileNo);
+  if (!f.settings.sdmEnabled || !f.settings.sdm) return f.data.slice();
+  state.sdmCounter += 1;
+  return mirrorSdm(f.data, f.settings.sdm, uidBytes(), state.sdmCounter, (n) => state.keys[n]?.key ?? new Uint8Array(16));
+}
+
+// ---------------------------------------------------------------- vault helpers
+
+function requireVault(): VaultFile {
+  if (!state.vaultOpen) fail('vault', 'The vault is locked');
+  return state.vaultOpen;
+}
+
+function vaultStatus(): VaultStatus {
+  return {
+    path: state.vaultPath,
+    exists: !!state.vaultPath && state.vaultFiles.has(state.vaultPath),
+    unlocked: !!state.vaultOpen,
+    entryCount: state.vaultOpen?.entries.length ?? 0,
+    autoLockMinutes: 15,
+  };
+}
+
+function toEntry(r: VaultRow): VaultEntry {
+  return {
+    uid: r.uid,
+    label: r.label,
+    notes: r.notes,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    keys: r.keys.map((k) => ({ keyNo: k.keyNo, version: k.version, status: k.status, createdAt: k.createdAt, note: k.note })),
+  };
+}
+
+function vaultRow(uid: string): VaultRow {
+  const v = requireVault();
+  let row = v.entries.find((e) => e.uid === uid);
+  if (!row) {
+    row = { uid, label: '', notes: '', createdAt: now(), updatedAt: now(), keys: [] };
+    v.entries.push(row);
+  }
+  return row;
+}
+
+function putKey(uid: string, keyNo: number, keyHex: string, version: number, status: KeyStatus, note: string | null): VaultRow {
+  const row = vaultRow(uid);
+  if (status === 'active') {
+    for (const k of row.keys) if (k.keyNo === keyNo && k.status === 'active') k.status = 'retired';
+  }
+  row.keys.push({ keyNo, keyHex, version, status, createdAt: now(), note });
+  row.updatedAt = now();
+  return row;
+}
+
+// ---------------------------------------------------------------- tag pieces
+
+function versionInfo(): VersionInfo {
+  const uid = state.randomId ? null : REAL_UID;
+  const raw = '0404023000110504' + '04020102110504' + (uid ?? '00000000000000') + 'CF39D4498004' + '2323';
+  return {
+    vendorId: 4,
+    hwType: 4,
+    hwSubType: 2,
+    hwMajor: 0x30,
+    hwMinor: 0,
+    hwStorageSize: 0x11,
+    hwProtocol: 5,
+    swType: 4,
+    swSubType: 2,
+    swMajor: 1,
+    swMinor: 2,
+    swStorageSize: 0x11,
+    swProtocol: 5,
+    uid,
+    batchNo: 'CF39D44980',
+    fabKey: 0x04,
+    productionWeek: 23,
+    productionYear: 2023,
+    productName: 'NTAG 424 DNA',
+    raw,
+  };
+}
+
+function ndefInfoFrom(image: Uint8Array): NdefInfo {
+  const nlen = (image[0] << 8) | image[1];
+  const msg = image.slice(2, 2 + nlen);
+  const records: NdefRecord[] = parseNdef(msg).map((r) => {
+    const type = bytesToAscii(r.type);
+    let uri: string | null = null;
+    let text: string | null = null;
+    if (r.tnf === 1 && type === 'U' && r.payload.length) {
+      uri = (URI_PREFIXES[r.payload[0]] ?? '') + new TextDecoder().decode(r.payload.slice(1));
+    } else if (r.tnf === 1 && type === 'T' && r.payload.length) {
+      const langLen = r.payload[0] & 0x3f;
+      text = new TextDecoder().decode(r.payload.slice(1 + langLen));
+    }
+    return { tnf: r.tnf, typeHex: bytesToHex(r.type), payloadHex: bytesToHex(r.payload), uri, text };
+  });
+  return { nlen, fileHex: bytesToHex(image.slice(0, 2 + nlen)), records };
+}
+
+function encodeRecords(records: NdefRecordInput[]): Uint8Array {
+  try {
+    return encodeNdefFile(records);
+  } catch (e) {
+    fail('input', e instanceof Error ? e.message : 'Invalid NDEF records');
+  }
+}
+
+// ---------------------------------------------------------------- commands
+
+type Args = Record<string, unknown>;
+type Handler = (a: Args) => unknown | Promise<unknown>;
+
+const str = (a: Args, k: string) => (typeof a[k] === 'string' ? (a[k] as string) : '');
+const num = (a: Args, k: string) => (typeof a[k] === 'number' ? (a[k] as number) : NaN);
+
+function checkFileNo(n: number) {
+  if (![1, 2, 3].includes(n)) fail('input', `File ${n} does not exist on NTAG 424 DNA (files 1, 2, 3)`);
+}
+
+const handlers: Record<string, Handler> = {
+  // reader
+  reader_list: () => readers(),
+  reader_status: () => status(),
+  reader_connect: (a) => {
+    const name = (a.name as string | null) ?? PICC_READER;
+    if (!readers().some((r) => r.name === name)) fail('reader', `Reader not found: ${name}`);
+    state.connected = name;
+    state.session = null;
+    const s = status();
+    emit('reader-status', s);
+    return s;
+  },
+  reader_disconnect: () => {
+    state.connected = null;
+    state.session = null;
+    const s = status();
+    emit('reader-status', s);
+    return s;
+  },
+
+  // tag
+  tag_info: (): TagInfo => {
+    requireCard();
+    state.session = null;
+    const v = versionInfo();
+    exchange('FFCA000000', state.randomId ? '08' + bytesToHex(randomBytes(3)) : REAL_UID, 0x9000, 'GetData UID');
+    exchange('00A4040007D276000085010100', '', 0x9000, 'ISOSelect NDEF app');
+    exchange('9060000000', v.raw.slice(0, 14), 0x91af, 'GetVersion 1/3');
+    exchange('90AF000000', v.raw.slice(14, 28), 0x91af, 'GetVersion 2/3');
+    exchange('90AF000000', v.raw.slice(28), 0x9100, 'GetVersion 3/3');
+    return {
+      anticollisionUid: state.randomId ? '08' + bytesToHex(randomBytes(3)) : REAL_UID,
+      ats: '0675778102',
+      version: v,
+      randomIdLikely: state.randomId,
+      ndefAppSelected: true,
+    };
+  },
+  auth: (a): SessionInfo => {
+    requireCard();
+    const keyNo = num(a, 'keyNo');
+    if (!(keyNo >= 0 && keyNo <= 4)) fail('input', 'Key number must be between 0 and 4');
+    const key = resolveKey(a.key as KeyRef);
+    state.session = null;
+    const k = keyNo.toString(16).padStart(2, '0');
+    if (state.lrp) {
+      exchange(wrap(0x71, k + '00'), '', 0x919e, 'AuthenticateEV2First 1/2');
+      fail('card', 'Parameter error: the tag is in LRP mode and AES authentication is not available', 0x919e);
+    }
+    exchange(wrap(0x71, k + '00'), bytesToHex(randomBytes(16)), 0x91af, 'AuthenticateEV2First 1/2');
+    if (!sameKey(key, state.keys[keyNo].key)) {
+      exchange(wrap(0xaf, bytesToHex(randomBytes(32))), '', 0x91ae, 'AuthenticateEV2First 2/2');
+      fail('card', `Authentication with key ${keyNo} failed: wrong key`, 0x91ae);
+    }
+    exchange(wrap(0xaf, bytesToHex(randomBytes(32))), bytesToHex(randomBytes(32)), 0x9100, 'AuthenticateEV2First 2/2');
+    state.session = { keyNo, ti: bytesToHex(randomBytes(4)), cmdCtr: 0 };
+    return { ...state.session };
+  },
+  auth_logout: () => {
+    state.session = null;
+  },
+  session_info: () => (state.session ? { ...state.session } : null),
+  tag_get_card_uid: () => {
+    requireCard();
+    requireSession();
+    exchange(wrap(0x51, bytesToHex(randomBytes(8))), bytesToHex(randomBytes(24)), 0x9100, 'GetCardUID');
+    tick();
+    return REAL_UID;
+  },
+  originality_check: (): OriginalityResult => {
+    requireCard();
+    if (state.randomId && !state.session) {
+      exchange(wrap(0x3c, '00'), '', 0x919d, 'Read_Sig');
+      return { uid: REAL_UID, signature: null, valid: null, message: 'Random ID is enabled: authenticate first to read the signature.' };
+    }
+    const sig = bytesToHex(randomBytes(56));
+    exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
+    if (state.session) tick();
+    return { uid: REAL_UID, signature: sig, valid: true, message: 'Signature valid for the NXP originality key (simulated).' };
+  },
+
+  // files
+  file_get_settings: (a): FileSettings => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const s = settingsOf(n);
+    exchange(wrap(0xf5, n.toString(16).padStart(2, '0')), s.raw, 0x9100, 'GetFileSettings');
+    if (state.session) tick();
+    return s;
+  },
+  file_read: async (a): Promise<FileData> => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const f = file(n);
+    const offset = num(a, 'offset') || 0;
+    let length = num(a, 'length') || 0;
+    if (length === 0) length = f.size - offset;
+    if (offset < 0 || offset + length > f.size) fail('card', 'Boundary error: read beyond the end of the file', 0x91be);
+    const cmd = wrap(0xad, bytesToHex([n, ...leBytes(offset, 3), ...leBytes(length, 3)]));
+    if (!canAccess([f.settings.access.read, f.settings.access.readWrite])) {
+      exchange(cmd, '', 0x919d, 'ReadData');
+      fail('card', 'Permission denied: the read access condition is not satisfied', 0x919d);
+    }
+    const image = offset === 0 ? await mirroredImage(n) : f.data;
+    const data = image.slice(offset, offset + length);
+    const free = f.settings.access.read === FREE || f.settings.access.readWrite === FREE;
+    const used: CommMode = free && !state.session ? 'plain' : ((a.commMode as CommMode | null) ?? f.settings.commMode);
+    exchange(cmd, bytesToHex(data), 0x9100, 'ReadData');
+    if (state.session) tick();
+    return { fileNo: n, offset, data: bytesToHex(data), ascii: bytesToAscii(data), commModeUsed: used };
+  },
+  file_write: (a) => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const f = file(n);
+    const offset = num(a, 'offset') || 0;
+    const hex = str(a, 'dataHex');
+    if (!isHex(hex) || !hex.length) fail('input', 'Data must be non-empty hex');
+    const data = hexToBytes(hex);
+    if (offset < 0 || offset + data.length > f.size) fail('card', 'Boundary error: write beyond the end of the file', 0x91be);
+    const cmd = wrap(0x8d, bytesToHex([n, ...leBytes(offset, 3), ...leBytes(data.length, 3), ...data]));
+    if (!canAccess([f.settings.access.write, f.settings.access.readWrite])) {
+      exchange(cmd, '', 0x919d, 'WriteData');
+      fail('card', 'Permission denied: the write access condition is not satisfied', 0x919d);
+    }
+    f.data.set(data, offset);
+    exchange(cmd, '', 0x9100, 'WriteData');
+    if (state.session) tick();
+  },
+  file_change_settings: (a): FileSettings => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const input = a.input as FileSettingsInput;
+    const confirm = (a.confirm as string | null) ?? null;
+    if (needsLockForever(input) && confirm !== CONFIRM.lockForever) {
+      fail('confirmation_required', `Setting Change access to Never is permanent. Type "${CONFIRM.lockForever}" to confirm.`);
+    }
+    const enc = encodeChangeFileSettings(input);
+    if (enc.errors.length) fail('input', enc.errors.join(' '));
+    const f = file(n);
+    const change = f.settings.access.change;
+    const cmd = wrap(0x5f, n.toString(16).padStart(2, '0') + bytesToHex(randomBytes(Math.ceil((enc.hex.length / 2 + 1) / 16) * 16 + 8)));
+    if (change === NEVER) {
+      exchange(cmd, '', 0x919d, 'ChangeFileSettings');
+      fail('card', 'Permission denied: the settings of this file are locked forever', 0x919d);
+    }
+    if (change !== FREE) {
+      if (!state.session) fail('input', `ChangeFileSettings on file ${n} needs a session with key ${change}`);
+      if (state.session.keyNo !== change) {
+        exchange(cmd, '', 0x919d, 'ChangeFileSettings');
+        fail('card', `Permission denied: authenticate with key ${change}`, 0x919d);
+      }
+    }
+    const wasSdm = f.settings.sdmEnabled;
+    f.settings = JSON.parse(JSON.stringify({ commMode: input.commMode, access: input.access, sdmEnabled: input.sdmEnabled, sdm: input.sdmEnabled ? input.sdm : null }));
+    if (input.sdmEnabled && (!wasSdm || n === 2)) state.sdmCounter = 0;
+    exchange(cmd, bytesToHex(randomBytes(8)), 0x9100, 'ChangeFileSettings');
+    tick();
+    return settingsOf(n);
+  },
+  file_get_counters: (a) => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const f = file(n);
+    if (!f.settings.sdmEnabled || !f.settings.sdm) fail('card', 'Parameter error: SDM is not enabled on this file', 0x919e);
+    const cmd = wrap(0xf6, n.toString(16).padStart(2, '0'));
+    if (!canAccess([f.settings.sdm.ctrRet])) {
+      exchange(cmd, '', 0x919d, 'GetFileCounters');
+      fail('card', `Permission denied: needs key ${f.settings.sdm.ctrRet}`, 0x919d);
+    }
+    exchange(cmd, bytesToHex(randomBytes(16)), 0x9100, 'GetFileCounters');
+    if (state.session) tick();
+    return state.sdmCounter;
+  },
+  ndef_read: async (): Promise<NdefInfo> => {
+    requireCard();
+    const f = file(2);
+    if (!canAccess([f.settings.access.read, f.settings.access.readWrite])) fail('card', 'Permission denied: NDEF file is not freely readable', 0x919d);
+    const image = await mirroredImage(2);
+    const nlen = (image[0] << 8) | image[1];
+    exchange('00A4000C02E10400', '', 0x9000, 'ISOSelect NDEF file');
+    exchange('00B0000002', bytesToHex(image.slice(0, 2)), 0x9000, 'ISOReadBinary NLEN');
+    exchange(`00B00002${Math.min(nlen, 255).toString(16).padStart(2, '0')}`, bytesToHex(image.slice(2, 2 + nlen)), 0x9000, 'ISOReadBinary');
+    return ndefInfoFrom(image);
+  },
+  ndef_write: (a): NdefInfo => {
+    requireCard();
+    const fileBytes = encodeRecords((a.records as NdefRecordInput[]) ?? []);
+    const f = file(2);
+    if (fileBytes.length > f.size) fail('input', `NDEF message too large: ${fileBytes.length} bytes, file holds ${f.size}`);
+    if (!canAccess([f.settings.access.write, f.settings.access.readWrite])) fail('card', 'Permission denied: the NDEF file is not writable with the current session', 0x919d);
+    f.data.set([0, 0], 0);
+    exchange(wrap(0x8d, '02000000020000' + '0000'), '', 0x9100, 'WriteData NLEN=0');
+    f.data.set(fileBytes.slice(2), 2);
+    exchange(wrap(0x8d, bytesToHex([2, 2, 0, 0, ...leBytes(fileBytes.length - 2, 3), ...fileBytes.slice(2)])), '', 0x9100, 'WriteData body');
+    f.data.set(fileBytes.slice(0, 2), 0);
+    exchange(wrap(0x8d, '02000000020000' + bytesToHex(fileBytes.slice(0, 2))), '', 0x9100, 'WriteData NLEN');
+    return ndefInfoFrom(f.data);
+  },
+
+  // keys
+  key_get_version: (a) => {
+    requireCard();
+    const n = num(a, 'keyNo');
+    if (!(n >= 0 && n <= 4)) fail('card', 'No such key', 0x9140);
+    exchange(wrap(0x64, n.toString(16).padStart(2, '0')), state.keys[n].version.toString(16).padStart(2, '0'), 0x9100, 'GetKeyVersion');
+    if (state.session) tick();
+    return state.keys[n].version;
+  },
+  key_generate: () => bytesToHex(randomBytes(16)),
+  key_change: (a): ChangeKeyResult => {
+    requireCard();
+    const req = a.req as ChangeKeyRequest;
+    const confirm = (a.confirm as string | null) ?? null;
+    const n = req.keyNo;
+    if (!(n >= 0 && n <= 4)) fail('input', 'Key number must be between 0 and 4');
+    if (!(req.newKeyVersion >= 0 && req.newKeyVersion <= 255)) fail('input', 'Key version must be between 0 and 255');
+    if (req.masterKey) {
+      handlers.auth({ keyNo: 0, key: req.masterKey });
+    }
+    requireSession(0);
+    const newKey = req.newKey.kind === 'random' ? randomBytes(16) : parseKeyHex(req.newKey.hex);
+    if (n !== 0) {
+      if (!req.oldKey) fail('input', `The current value of key ${n} is required`);
+      const old = resolveKey(req.oldKey);
+      if (!sameKey(old, state.keys[n].key)) {
+        exchange(wrap(0xc4, n.toString(16).padStart(2, '0') + bytesToHex(randomBytes(40))), '', 0x911e, 'ChangeKey');
+        state.session = null;
+        fail('card', `Integrity error: the old value of key ${n} is wrong`, 0x911e);
+      }
+    }
+    const saved = !!state.vaultOpen;
+    if (saved) {
+      putKey(REAL_UID, n, bytesToHex(newKey), req.newKeyVersion, 'pending', req.note);
+    } else if (confirm !== CONFIRM.noBackup) {
+      fail('confirmation_required', `The vault is locked, so the new key cannot be backed up. Unlock the vault or type "${CONFIRM.noBackup}".`);
+    }
+    exchange(wrap(0xc4, n.toString(16).padStart(2, '0') + bytesToHex(randomBytes(40))), n === 0 ? '' : bytesToHex(randomBytes(8)), 0x9100, 'ChangeKey');
+    state.keys[n] = { key: newKey, version: req.newKeyVersion };
+    state.session = null;
+    let verified = false;
+    try {
+      handlers.auth({ keyNo: n, key: { kind: 'hex', hex: bytesToHex(newKey) } });
+      verified = true;
+    } catch {
+      verified = false;
+    }
+    if (saved && verified) {
+      const row = vaultRow(REAL_UID);
+      for (const k of row.keys) if (k.keyNo === n && k.status === 'active') k.status = 'retired';
+      const pending = [...row.keys].reverse().find((k) => k.keyNo === n && k.status === 'pending');
+      if (pending) pending.status = 'active';
+      row.updatedAt = now();
+    }
+    return {
+      keyNo: n,
+      newKeyVersion: req.newKeyVersion,
+      savedToVault: saved,
+      verified,
+      uid: REAL_UID,
+      message: verified
+        ? `Key ${n} changed and verified by authenticating with the new key.`
+        : `Key ${n} was sent but authentication with the new key failed. The pending vault entry was kept.`,
+    };
+  },
+
+  // configuration
+  config_set_random_id: (a) => {
+    requireCard();
+    if (a.confirm !== CONFIRM.randomId) fail('confirmation_required', `Type "${CONFIRM.randomId}" to enable Random ID.`);
+    requireSession(0);
+    exchange(wrap(0x5c, '00' + bytesToHex(randomBytes(24))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
+    tick();
+    state.randomId = true;
+  },
+  config_enable_lrp: (a) => {
+    requireCard();
+    if (a.confirm !== CONFIRM.lrp) fail('confirmation_required', `Type "${CONFIRM.lrp}" to enable LRP.`);
+    requireSession(0);
+    exchange(wrap(0x5c, '05' + bytesToHex(randomBytes(24))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
+    state.lrp = true;
+    state.session = null;
+  },
+  config_failed_ctr: (a) => {
+    requireCard();
+    requireSession(0);
+    const limit = num(a, 'limit');
+    const decrement = num(a, 'decrement');
+    if (!(limit >= 1 && limit <= 0xffff) || !(decrement >= 0 && decrement <= 0xffff)) fail('input', 'Limit must be 1..65535 and decrement 0..65535');
+    exchange(wrap(0x5c, '0A' + bytesToHex(randomBytes(16))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
+    tick();
+    state.failedCtr = { enabled: !!a.enabled, limit, decrement };
+  },
+
+  // SUN
+  sun_build_template: (a) => buildSunTemplate(a.input as SunTemplateInput),
+  sun_verify: async (a) => {
+    const input = a.input as SunVerifyInput;
+    const meta = input.metaReadKey ? resolveKey(input.metaReadKey) : null;
+    const fk = input.fileReadKey ? resolveKey(input.fileReadKey) : null;
+    return verifySun(input.url, input.sdm, meta, fk, input.lastCounter);
+  },
+
+  // console
+  apdu_raw: (a): RawApduResult => {
+    requireCard();
+    const hex = normalizeHex(str(a, 'hex'));
+    if (!isHex(hex) || hex.length < 8) fail('input', 'The APDU must be at least 4 bytes of hex');
+    const b = hexToBytes(hex);
+    if (b[0] === 0x90 && [0xc4, 0x5f, 0x5c].includes(b[1]) && a.confirm !== CONFIRM.console) {
+      fail('confirmation_required', `This command can permanently change the tag. Type "${CONFIRM.console}" to send it.`);
+    }
+    const dropped = !!state.session;
+    state.session = null;
+    let data = '';
+    let sw = 0x6d00;
+    const v = versionInfo().raw;
+    if (b[0] === 0x90 && b[1] === 0x60) {
+      data = v.slice(0, 14);
+      sw = 0x91af;
+      state.versionFrame = 1;
+    } else if (b[0] === 0x90 && b[1] === 0xaf && state.versionFrame > 0) {
+      data = state.versionFrame === 1 ? v.slice(14, 28) : v.slice(28);
+      sw = state.versionFrame === 1 ? 0x91af : 0x9100;
+      state.versionFrame = state.versionFrame === 1 ? 2 : 0;
+    } else if (b[0] === 0x00 && b[1] === 0xa4) {
+      sw = 0x9000;
+    } else if (b[0] === 0xff && b[1] === 0xca) {
+      data = REAL_UID;
+      sw = 0x9000;
+    } else if (b[0] === 0x90 && b[1] === 0xf5 && b.length >= 6) {
+      const n = b[5];
+      if ([1, 2, 3].includes(n)) {
+        data = settingsOf(n).raw;
+        sw = 0x9100;
+      } else sw = 0x91f0;
+    } else if (b[0] === 0x90 && b[1] === 0x64 && b.length >= 6) {
+      const n = b[5];
+      if (n <= 4) {
+        data = state.keys[n].version.toString(16).padStart(2, '0');
+        sw = 0x9100;
+      } else sw = 0x9140;
+    } else if (b[0] === 0x90) {
+      sw = 0x911c;
+    }
+    exchange(hex, data, sw, 'Raw APDU');
+    return { data: data.toUpperCase(), sw, sessionDropped: dropped };
+  },
+
+  // vault
+  vault_status: () => vaultStatus(),
+  vault_create: (a) => {
+    const path = str(a, 'path');
+    const password = str(a, 'password');
+    if (!path) fail('input', 'A file path is required');
+    if (password.length < 8) fail('input', 'The password must be at least 8 characters');
+    if (state.vaultFiles.has(path)) fail('vault', 'A vault already exists at this path');
+    const vf: VaultFile = { password, entries: [] };
+    state.vaultFiles.set(path, vf);
+    state.vaultPath = path;
+    state.vaultOpen = vf;
+    return vaultStatus();
+  },
+  vault_open: (a) => {
+    const path = str(a, 'path');
+    const vf = state.vaultFiles.get(path);
+    if (!vf) fail('io', `File not found: ${path}`);
+    if (vf.password !== str(a, 'password')) fail('vault', 'Wrong password or corrupted vault');
+    state.vaultPath = path;
+    state.vaultOpen = vf;
+    return vaultStatus();
+  },
+  vault_lock: () => {
+    state.vaultOpen = null;
+    return vaultStatus();
+  },
+  vault_list: () => requireVault().entries.map(toEntry),
+  vault_reveal_key: (a) => {
+    const v = requireVault();
+    const row = v.entries.find((e) => e.uid === normalizeHex(str(a, 'uid')));
+    const n = num(a, 'keyNo');
+    const keys = row?.keys.filter((k) => k.keyNo === n) ?? [];
+    const k = keys.find((x) => x.status === 'active') ?? [...keys].reverse().find((x) => x.status === 'pending');
+    if (!k) fail('vault', `No key ${n} stored for this UID`);
+    return k.keyHex;
+  },
+  vault_put_key: (a) => {
+    const uid = normalizeHex(str(a, 'uid'));
+    if (!/^[0-9A-F]{14}$/.test(uid)) fail('input', 'The UID must be 7 bytes (14 hex characters)');
+    const keyHex = bytesToHex(parseKeyHex(str(a, 'keyHex')));
+    const n = num(a, 'keyNo');
+    if (!(n >= 0 && n <= 4)) fail('input', 'Key number must be between 0 and 4');
+    const status = (a.status as KeyStatus) ?? 'active';
+    return toEntry(putKey(uid, n, keyHex, num(a, 'version') || 0, status, (a.note as string | null) ?? null));
+  },
+  vault_set_label: (a) => {
+    const row = vaultRow(normalizeHex(str(a, 'uid')));
+    row.label = str(a, 'label');
+    row.notes = str(a, 'notes');
+    row.updatedAt = now();
+    return toEntry(row);
+  },
+  vault_change_password: (a) => {
+    const v = requireVault();
+    if (v.password !== str(a, 'oldPassword')) fail('vault', 'The current password is wrong');
+    const np = str(a, 'newPassword');
+    if (np.length < 8) fail('input', 'The password must be at least 8 characters');
+    v.password = np;
+    return vaultStatus();
+  },
+  vault_backup: (a) => {
+    const v = requireVault();
+    const dest = str(a, 'destPath');
+    if (!dest) fail('input', 'A destination path is required');
+    if (dest === state.vaultPath) fail('input', 'The backup must not overwrite the vault itself');
+    state.vaultFiles.set(dest, JSON.parse(JSON.stringify(v)) as VaultFile);
+  },
+};
+
+/** Dispatches a command to the simulated backend. Rejects with an {@link AppError}. */
+export async function mockInvoke<T>(cmd: string, args: Args): Promise<T> {
+  const h = handlers[cmd];
+  if (!h) fail('io', `Unknown command: ${cmd}`);
+  await delay(cmd.startsWith('vault_') || cmd.startsWith('sun_') ? 30 : 60 + Math.random() * 90);
+  return (await h(args)) as T;
+}
+
+// ---------------------------------------------------------------- demo controls
+
+/** Controls exposed to the UI in demo mode only. */
+export const demoControls = {
+  /** Whether the simulated tag is on the reader. */
+  cardPresent: () => state.cardPresent,
+  /** Simulates removing or placing the tag. */
+  setCardPresent(present: boolean) {
+    state.cardPresent = present;
+    if (!present) state.session = null;
+    emit('reader-status', status());
+  },
+  /** Simulates a phone tapping the tag: returns the mirrored NDEF URL. */
+  async tap(): Promise<string | null> {
+    const info = ndefInfoFrom(await mirroredImage(2));
+    return info.records.find((r) => r.uri)?.uri ?? null;
+  },
+  /** Current simulated SDM read counter. */
+  counter: () => state.sdmCounter,
+};

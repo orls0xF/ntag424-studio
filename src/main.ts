@@ -1,4 +1,7 @@
-import { createApp } from "vue";
-import App from "./App.vue";
+import { createApp } from 'vue';
+import App from './App.vue';
+import './styles.css';
+import { initTheme } from './state/theme';
 
-createApp(App).mount("#app");
+initTheme();
+createApp(App).mount('#app');
