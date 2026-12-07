@@ -16,6 +16,7 @@ import ConfirmDialog from '../components/ConfirmDialog.vue';
 import CopyButton from '../components/CopyButton.vue';
 import EmptyState from '../components/EmptyState.vue';
 import PageHeader from '../components/PageHeader.vue';
+import { keyShort } from '../chip/keys';
 import SwBadge from '../components/SwBadge.vue';
 
 const EXAMPLES = [
@@ -77,11 +78,11 @@ async function send(phrase: string | null) {
   try {
     const r = await call(() => api.apduRaw(hex, phrase));
     entry.result = r;
-    if (r.sessionDropped) toast('warn', 'Session dropped', 'Raw APDUs invalidate the secure messaging session. Authenticate again.');
+    if (r.sessionDropped) toast('warn', 'Key locked again', 'A typed command ends the unlocked key’s session. Unlock the key again to go on.');
   } catch (e) {
     const err = toAppError(e);
     entry.error = err.message;
-    toastError(err, 'Raw APDU');
+    toastError(err, 'Typed command');
   } finally {
     sending.value = false;
   }
@@ -98,26 +99,26 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
 <template>
   <div>
-    <PageHeader title="Command console" subtitle="Send raw command APDUs to the tag through the reader." />
+    <PageHeader title="Raw console" subtitle="Type commands (APDUs) for the tag yourself." />
 
     <div class="banner banner-warn mb-4">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0 text-warn" />
       <div>
-        <p class="font-medium">Raw APDUs break the current session.</p>
+        <p class="font-medium">For experts. What you type goes straight to the tag, without the app’s safety checks.</p>
         <p class="text-muted">
-          The app cannot track command counters for raw commands, so any authenticated session is dropped after sending.
-          ChangeKey, ChangeFileSettings and SetConfiguration require typing {{ CONFIRM.console }} because they can permanently change the tag.
+          Sending anything locks the unlocked key again (the app cannot follow a session it did not drive). Commands that can change the tag for
+          good (keys, file rules, chip settings) ask you to type {{ CONFIRM.console }} first.
         </p>
       </div>
     </div>
 
-    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag on the reader" text="Place a tag on the reader to send APDUs." />
+    <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag on the reader" text="Place a tag on the reader to send it commands." />
 
     <div v-else class="grid grid-cols-1 gap-4 2xl:grid-cols-[1.2fr_1fr]">
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title"><SquareTerminal :size="15" /> Command</h2>
-          <span v-if="app.session" class="chip chip-warn">Session key {{ app.session.keyNo }} will be dropped</span>
+          <h2 class="card-title"><SquareTerminal :size="15" /> Type a command</h2>
+          <span v-if="app.session" class="chip chip-warn">Sending locks {{ keyShort(app.session.keyNo) }} again</span>
         </div>
         <div class="card-body space-y-3">
           <form class="flex gap-2" @submit.prevent="submit">
@@ -128,7 +129,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               placeholder="90 60 00 00 00"
               spellcheck="false"
               autocomplete="off"
-              aria-label="Command APDU in hex"
+              aria-label="Command in hex"
               autofocus
               @keydown="onKey"
             />
@@ -153,7 +154,7 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               <li v-for="d in hint.details" :key="d">• {{ d }}</li>
             </ul>
           </div>
-          <p v-else-if="validation.ok" class="text-xs text-subtle">Unknown command: no decoder hint.</p>
+          <p v-else-if="validation.ok" class="text-xs text-subtle">The app does not know this command, so it cannot describe it.</p>
           <div>
             <p class="section-label mb-1.5">Examples</p>
             <div class="flex flex-wrap gap-1.5">
@@ -179,25 +180,25 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Responses</h2>
+          <h2 class="card-title">Answers</h2>
           <button class="btn btn-ghost btn-sm" :disabled="!results.length" @click="results = []"><Trash2 :size="13" /> Clear</button>
         </div>
         <div class="card-body">
-          <p v-if="!results.length" class="text-muted">Responses appear here, newest first. Every exchange is also in the APDU log.</p>
+          <p v-if="!results.length" class="text-muted">The tag’s answers appear here, newest first. Everything is also in the command log.</p>
           <div class="space-y-2">
             <div v-for="r in results" :key="r.id" class="rounded-lg border border-line p-3">
               <div class="flex items-center gap-2 text-xs">
                 <span class="text-subtle">{{ r.at }}</span>
                 <span v-if="r.name" class="font-medium">{{ r.name }}</span>
                 <span class="flex-1" />
-                <span v-if="r.result?.sessionDropped" class="chip chip-warn h-5">session dropped</span>
+                <span v-if="r.result?.sessionDropped" class="chip chip-warn h-5">key locked again</span>
                 <SwBadge v-if="r.result" :sw="r.result.sw" show-text />
               </div>
               <button type="button" class="mt-1.5 block w-full cursor-pointer text-left font-mono text-[12px] text-accent hover:underline" title="Load into the input" @click="input = spacedHex(r.cmd)">
                 &gt; {{ spacedHex(r.cmd) }}
               </button>
               <div v-if="r.result" class="mt-1 flex items-start gap-1">
-                <p class="hex flex-1" :class="r.result.data ? 'text-fg' : 'text-subtle'">&lt; {{ r.result.data ? spacedHex(r.result.data) : '(no data)' }}</p>
+                <p class="hex flex-1" :class="r.result.data ? 'text-fg' : 'text-subtle'">&lt; {{ r.result.data ? spacedHex(r.result.data) : '(no data, status only)' }}</p>
                 <CopyButton v-if="r.result.data" :value="r.result.data" />
               </div>
               <p v-else-if="r.error" class="mt-1 text-xs text-danger">{{ r.error }}</p>
@@ -220,7 +221,8 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
       <p>{{ hint?.description }}</p>
       <p class="mt-2 font-mono text-[12px] break-all">{{ spacedHex(input) }}</p>
       <p class="mt-2 text-muted">
-        Sent raw, the command bypasses every check of this app (no save-first key backup, no settings diff). A wrong value can lock the tag permanently.
+        Typed here, the command skips every check of this app: no key is saved first, and there is no before-and-after of the rules. A wrong value
+        can lock the tag for good.
       </p>
     </ConfirmDialog>
   </div>

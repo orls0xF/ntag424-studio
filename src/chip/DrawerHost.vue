@@ -30,23 +30,33 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
         aria-modal="true"
         :aria-label="isLog ? 'Command log' : 'Your keys'"
       >
-        <header class="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
+        <header class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
           <template v-if="isLog">
-            <div class="seg" role="tablist" aria-label="Commands">
-              <button role="tab" :aria-selected="app.drawer === 'log'" :aria-pressed="app.drawer === 'log'" @click="openDrawer('log')"><ScrollText :size="13" class="mr-1 inline" /> Command log</button>
-              <button role="tab" :aria-selected="app.drawer === 'console'" :aria-pressed="app.drawer === 'console'" @click="openDrawer('console')"><SquareTerminal :size="13" class="mr-1 inline" /> Raw console</button>
+            <span class="ic" :class="app.drawer === 'console' ? 'warn' : 'accent'">
+              <SquareTerminal v-if="app.drawer === 'console'" :size="17" />
+              <ScrollText v-else :size="17" />
+            </span>
+            <div class="min-w-0">
+              <h2 class="text-[15px] font-semibold tracking-tight">{{ app.drawer === 'log' ? 'Command log' : 'Raw console' }}</h2>
+              <p class="truncate text-xs text-subtle">
+                {{ app.drawer === 'log' ? 'Every message between the app and the tag, in order.' : 'Type commands for the tag yourself. For experts.' }}
+              </p>
             </div>
-            <p class="truncate text-xs text-subtle">{{ app.drawer === 'log' ? 'Every command sent to the tag and its answer.' : 'Send raw commands. For experts.' }}</p>
+            <div class="flex-1" />
+            <div class="seg shrink-0" role="tablist" aria-label="Commands">
+              <button role="tab" :aria-selected="app.drawer === 'log'" :aria-pressed="app.drawer === 'log'" @click="openDrawer('log')"><ScrollText :size="13" class="mr-1 inline" /> Log</button>
+              <button role="tab" :aria-selected="app.drawer === 'console'" :aria-pressed="app.drawer === 'console'" @click="openDrawer('console')"><SquareTerminal :size="13" class="mr-1 inline" /> Console</button>
+            </div>
           </template>
           <template v-else>
-            <Vault :size="17" class="text-muted" />
+            <span class="ic gold"><Vault :size="17" /></span>
             <div class="min-w-0">
-              <h2 class="text-[15px] font-semibold">Your keys</h2>
-              <p class="truncate text-xs text-subtle">The keys of your tags, in an encrypted file on this computer.</p>
+              <h2 class="text-[15px] font-semibold tracking-tight">Your keys</h2>
+              <p class="truncate text-xs text-subtle">Your keys file: the keys of your tags, encrypted on this computer.</p>
             </div>
+            <div class="flex-1" />
           </template>
-          <div class="flex-1" />
-          <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close" title="Close (Esc)" @click="closeDrawer"><X :size="16" /></button>
+          <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" aria-label="Close" title="Close (Esc)" @click="closeDrawer"><X :size="16" /></button>
         </header>
         <div class="min-h-0 flex-1" :class="app.drawer === 'log' ? 'flex flex-col' : 'overflow-y-auto px-5 py-5'">
           <ApduLogPanel v-if="app.drawer === 'log'" embedded class="min-h-0 flex-1" />
@@ -59,6 +69,28 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
 </template>
 
 <style scoped>
+.ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  color: var(--ac);
+  background: color-mix(in srgb, var(--ac) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ac) 30%, transparent);
+}
+.ic.accent {
+  --ac: var(--c-accent);
+}
+.ic.warn {
+  --ac: var(--c-warn);
+}
+.ic.gold {
+  --ac: var(--key-0);
+  color: var(--key-0-ink);
+}
 .drawer-enter-active,
 .drawer-leave-active {
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);

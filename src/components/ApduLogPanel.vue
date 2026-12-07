@@ -6,7 +6,7 @@
 // Props
 //   embedded?: boolean   kept for clarity at the call site (the log is always shown in a drawer)
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { ArrowDownLeft, ArrowUpRight, Copy, Search, Trash2 } from '@lucide/vue';
+import { ArrowDownLeft, ArrowUpRight, Copy, Radio, Search, Trash2 } from '@lucide/vue';
 import type { ApduLogEntry } from '../lib/types';
 import { LOG_CAP, apduLog, clearApduLog } from '../state/apduLog';
 import { spacedHex, swHex } from '../lib/hex';
@@ -90,6 +90,12 @@ function tone(e: ApduLogEntry) {
   if (isMoreFramesSw(e.sw)) return 'text-warn';
   return e.sw === null ? 'text-muted' : 'text-danger';
 }
+/** The status of an answer in plain words. */
+function statusWords(sw: number): string {
+  if (isSuccessSw(sw)) return 'OK';
+  if (isMoreFramesSw(sw)) return 'OK, more to come';
+  return `Refused: ${describeSw(sw) ?? 'unknown reason'}`;
+}
 function line(e: ApduLogEntry) {
   return `${time(e.timestampMs)} ${e.direction === 'out' ? '>>' : '<<'} ${spacedHex(fullHex(e))}${e.label ? `  [${e.label}]` : ''}`;
 }
@@ -118,24 +124,37 @@ function onListKey(e: KeyboardEvent) {
 <template>
   <section class="flex min-h-0 flex-col bg-surface" aria-label="Command log">
     <div class="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-      <span class="chip chip-neutral h-5 font-normal">{{ apduLog.length }}{{ apduLog.length >= LOG_CAP ? ' (max)' : '' }}</span>
+      <span class="chip chip-neutral h-5 font-normal" :title="`The log keeps the last ${LOG_CAP} messages`">{{ apduLog.length }} {{ apduLog.length === 1 ? 'message' : 'messages' }}{{ apduLog.length >= LOG_CAP ? ' (full)' : '' }}</span>
       <div class="relative ml-1 w-56">
         <Search :size="13" class="absolute top-2 left-2 text-subtle" />
-        <input v-model="filter" class="input h-7 pl-7 text-xs" placeholder="Filter by hex or label" aria-label="Filter log" />
+        <input v-model="filter" class="input h-7 pl-7 text-xs" placeholder="Search a command or bytes" aria-label="Search the log" />
       </div>
       <div class="seg" role="group" aria-label="Direction">
         <button :aria-pressed="dir === 'all'" @click="dir = 'all'">All</button>
         <button :aria-pressed="dir === 'out'" @click="dir = 'out'">Sent</button>
-        <button :aria-pressed="dir === 'in'" @click="dir = 'in'">Received</button>
+        <button :aria-pressed="dir === 'in'" @click="dir = 'in'">Answers</button>
       </div>
-      <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Errors only</label>
+      <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted"><input v-model="errorsOnly" type="checkbox" class="checkbox" /> Only refusals</label>
       <div class="flex-1" />
       <button class="btn btn-ghost btn-sm" :disabled="!filtered.length" @click="copyAll"><Copy :size="13" /> Copy</button>
       <button class="btn btn-ghost btn-sm" :disabled="!apduLog.length" @click="clearApduLog(); selectedId = null"><Trash2 :size="13" /> Clear</button>
     </div>
+    <div class="flex h-8 shrink-0 items-center gap-4 border-b border-line px-4 text-[11.5px] text-subtle">
+      <span class="flex items-center gap-1"><ArrowUpRight :size="12" class="text-accent" /> sent to the tag</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-ok" /> the tag’s answer: OK</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-warn" /> more to come</span>
+      <span class="flex items-center gap-1"><ArrowDownLeft :size="12" class="text-danger" /> refused</span>
+      <span class="ml-auto">Click a row for details · <span class="kbd">↑</span> <span class="kbd">↓</span></span>
+    </div>
     <div class="flex min-h-0 flex-1">
       <div ref="scroller" class="relative min-w-0 flex-1 overflow-y-auto outline-none" tabindex="0" @scroll="onScroll" @keydown="onListKey">
-        <p v-if="!filtered.length" class="p-4 text-center text-muted">{{ apduLog.length ? 'No entries match the filter.' : 'No APDUs exchanged yet.' }}</p>
+        <div v-if="!filtered.length" class="flex flex-col items-center gap-2 px-6 py-12 text-center">
+          <span class="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-muted"><Radio :size="18" /></span>
+          <p class="font-semibold">{{ apduLog.length ? 'Nothing matches' : 'Nothing sent yet' }}</p>
+          <p class="max-w-sm text-[12.5px] text-muted">
+            {{ apduLog.length ? 'Try another search, or show all messages.' : 'Every command the app sends to the tag, and the tag’s answer, appears here as soon as they talk.' }}
+          </p>
+        </div>
         <div :style="{ height: filtered.length * ROW + 'px' }" class="relative">
           <div
             v-for="(e, i) in visible"
@@ -143,6 +162,7 @@ function onListKey(e: KeyboardEvent) {
             class="absolute right-0 left-0 flex cursor-pointer items-center gap-3 px-3 font-mono text-[12px]"
             :class="e.id === selectedId ? 'bg-accent-soft' : 'hover:bg-surface-2'"
             :style="{ top: (start + i) * ROW + 'px', height: ROW + 'px' }"
+            :title="e.direction === 'in' && e.sw !== null ? statusWords(e.sw) : undefined"
             @click="selectedId = e.id"
           >
             <span class="w-[92px] shrink-0 text-subtle">{{ time(e.timestampMs) }}</span>
@@ -156,7 +176,7 @@ function onListKey(e: KeyboardEvent) {
       </div>
       <aside v-if="selected" class="w-[340px] shrink-0 overflow-y-auto border-l border-line p-3">
         <div class="mb-2 flex items-center justify-between">
-          <span class="section-label">{{ selected.direction === 'out' ? 'Command' : 'Response' }} #{{ selected.id }}</span>
+          <span class="section-label">{{ selected.direction === 'out' ? 'Sent to the tag' : 'Answer from the tag' }} · #{{ selected.id }}</span>
           <CopyButton :value="fullHex(selected)" label="Copy hex" />
         </div>
         <p v-if="selected.label" class="mb-2 font-medium">{{ selected.label }}</p>
@@ -165,10 +185,13 @@ function onListKey(e: KeyboardEvent) {
           <dt>Time</dt>
           <dd class="mono">{{ time(selected.timestampMs) }}</dd>
           <dt>Length</dt>
-          <dd>{{ selected.hex.length / 2 }} bytes{{ selected.direction === 'in' && selected.sw !== null ? ' + 2-byte status word' : '' }}</dd>
+          <dd>{{ selected.hex.length / 2 }} bytes{{ selected.direction === 'in' && selected.sw !== null ? ' + 2 status bytes' : '' }}</dd>
           <template v-if="selected.sw !== null">
-            <dt>Status</dt>
-            <dd><span class="mono">{{ swHex(selected.sw) }}</span> {{ describeSw(selected.sw) ?? '' }}</dd>
+            <dt>Result</dt>
+            <dd>
+              <span class="font-medium" :class="tone(selected)">{{ statusWords(selected.sw) }}</span>
+              <span class="mono ml-1 text-subtle">{{ swHex(selected.sw) }}</span>
+            </dd>
           </template>
           <template v-if="selected.durationMs !== null">
             <dt>Duration</dt>

@@ -7,7 +7,7 @@
 // password and back up.
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import {
-  Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Plus, Search, Vault,
+  Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Plus, Search,
 } from '@lucide/vue';
 import * as api from '../lib/api';
 import type { KeyStatus, VaultEntry, VaultKeyMeta } from '../lib/types';
@@ -21,10 +21,9 @@ import CopyButton from '../components/CopyButton.vue';
 import Explain from '../components/Explain.vue';
 import EmptyState from '../components/EmptyState.vue';
 import Modal from '../components/Modal.vue';
-import PageHeader from '../components/PageHeader.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import Disclosure from './tasks/read-write-check/Disclosure.vue';
-import { keyLabel } from './tasks/protect/replaceKeys';
+import { keyColor, keyInk, keyLabel } from '../chip/keys';
 
 const REVEAL_SECONDS = 20;
 
@@ -166,7 +165,7 @@ function startEdit(e: VaultEntry) {
 async function saveEdit() {
   const uid = editUid.value;
   if (!uid) return;
-  const r = await run(() => api.vaultSetLabel(uid, editLabel.value.trim(), editNotes.value), { context: 'Vault', noSessionSync: true });
+  const r = await run(() => api.vaultSetLabel(uid, editLabel.value.trim(), editNotes.value), { context: 'Your keys', noSessionSync: true });
   if (r) {
     editUid.value = null;
     await refreshVault();
@@ -202,14 +201,14 @@ async function reveal(uid: string, k: VaultKeyMeta) {
     revealed.value = rest;
     return;
   }
-  const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Reveal key', noSessionSync: true });
+  const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Show key', noSessionSync: true });
   if (!hex) return;
   revealed.value = { ...revealed.value, [key]: { hex, left: REVEAL_SECONDS } };
   ensureTicker();
 }
 async function copyKey(uid: string, k: VaultKeyMeta) {
   const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Copy key', noSessionSync: true });
-  if (hex && (await copyText(hex))) toast('ok', `Key ${k.keyNo} (${k.status}) copied`, 'The clipboard now holds key material: clear it when done.');
+  if (hex && (await copyText(hex))) toast('ok', `${keyLabel(k.keyNo)} copied`, 'The clipboard now holds a secret key: clear it when you are done.');
 }
 
 // ---- Mark a record active
@@ -221,8 +220,8 @@ async function confirmPromote() {
   promoteBusy.value = true;
   try {
     const r = await run(() => api.vaultSetKeyStatus(p.uid, p.key.keyNo, p.key.id, 'active'), {
-      context: 'Vault',
-      success: `Key ${p.key.keyNo} record marked active`,
+      context: 'Your keys',
+      success: `The app now uses this saved ${keyLabel(p.key.keyNo).toLowerCase()}`,
       noSessionSync: true,
     });
     if (r) {
@@ -273,7 +272,7 @@ async function submitAdd() {
   try {
     const r = await run(
       () => api.vaultPutKey(normalizeHex(addUid.value), addKeyNo.value, normalizeHex(addHex.value), addVersion.value, addStatus.value, addNote.value.trim() || null),
-      { context: 'Your keys', success: 'Key saved in Your keys file', noSessionSync: true },
+      { context: 'Your keys', success: 'Key saved in your keys file', noSessionSync: true },
     );
     if (r) {
       addOpen.value = false;
@@ -302,148 +301,156 @@ function fmtDate(iso: string) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
+/** What is saved for each key slot of a tag: the record in use (or the newest not confirmed), in plain words. */
+function slots(e: VaultEntry): { keyNo: number; status: KeyStatus | null; text: string; title: string }[] {
+  return [0, 1, 2, 3, 4].map((n) => {
+    const ks = e.keys.filter((k) => k.keyNo === n);
+    const cur = ks.find((k) => k.status === 'active') ?? [...ks].filter((k) => k.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+    if (!cur) return { keyNo: n, status: null, text: 'Not saved', title: `${keyLabel(n)}: nothing saved` };
+    const factory = cur.version === 0 && cur.status === 'active';
+    const text = cur.status === 'pending' ? 'Not confirmed' : factory ? 'Factory' : 'Yours';
+    return { keyNo: n, status: cur.status, text, title: `${keyLabel(n)}: ${STATUS_TEXT[cur.status].toLowerCase()}, version ${cur.version}` };
+  });
+}
+
 const STATUS_CHIP: Record<KeyStatus, string> = { active: 'chip-ok', pending: 'chip-warn', retired: 'chip-neutral' };
 const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not confirmed', retired: 'Old' };
 </script>
 
 <template>
-  <div>
-    <PageHeader title="Your keys" subtitle="The keys of your tags, kept in an encrypted file on this computer and protected by your password. A key is shown only when you ask, and hidden again after 20 seconds.">
-      <template v-if="unlocked">
-        <button class="btn" @click="backup"><DatabaseBackup :size="14" /> Back up…</button>
-        <button class="btn" @click="cpOpen = true"><KeyRound :size="14" /> Change password</button>
-        <button class="btn btn-primary" @click="lock"><Lock :size="14" /> Lock</button>
-      </template>
-      <template v-else>
-        <button class="btn" @click="startCreate"><FilePlus :size="14" /> Create…</button>
-        <button class="btn btn-primary" @click="startOpen"><FolderOpen :size="14" /> Open…</button>
-      </template>
-    </PageHeader>
-
-    <section class="card mb-4">
-      <div class="card-body flex flex-wrap items-center gap-x-8 gap-y-3">
-        <div class="flex items-center gap-3">
-          <div class="flex size-10 items-center justify-center rounded-xl" :class="unlocked ? 'bg-ok-soft text-ok' : 'bg-surface-3 text-muted'">
-            <LockOpen v-if="unlocked" :size="18" />
-            <Lock v-else :size="18" />
-          </div>
-          <div>
-            <p class="font-semibold">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'No keys file yet' }}</p>
-            <p class="text-xs text-muted">{{ unlocked ? `Auto-locks after ${app.vault?.autoLockMinutes ?? 15} minutes idle` : 'Keys cannot be saved or used until it is unlocked' }}</p>
-          </div>
+  <div class="vault">
+    <!-- The keys file -->
+    <section class="hero" :class="unlocked ? 'open' : ''">
+      <div class="flex items-start gap-3.5">
+        <div class="safe" :class="unlocked ? 'open' : ''">
+          <LockOpen v-if="unlocked" :size="20" />
+          <Lock v-else :size="20" />
         </div>
-        <dl class="dl flex-1">
-          <dt>File</dt>
-          <dd class="mono truncate">{{ app.vault?.path ?? 'none selected' }}</dd>
-          <template v-if="unlocked">
-            <dt>Tags</dt>
-            <dd>{{ app.vault?.entryCount ?? 0 }}</dd>
-          </template>
-        </dl>
-        <button v-if="!unlocked && app.vault?.path && app.vault.exists" class="btn" @click="openWithPath(app.vault.path)">
-          <LockOpen :size="14" /> Unlock
-        </button>
+        <div class="min-w-0 flex-1">
+          <p class="text-[14px] font-semibold">
+            <Explain term="vault">Your keys file</Explain>
+            <span class="state" :class="unlocked ? 'on' : ''">{{ unlocked ? 'Unlocked' : app.vault?.exists ? 'Locked' : 'Not created yet' }}</span>
+          </p>
+          <p class="mt-1 text-[12.5px] text-muted">
+            The keys of your tags, encrypted with your password on this computer. The password is never stored. A key is shown only when you ask,
+            and hidden again after {{ REVEAL_SECONDS }} seconds.
+          </p>
+          <p v-if="app.vault?.path" class="mono mt-2 truncate text-[11.5px] text-subtle" :title="app.vault.path">{{ app.vault.path }}</p>
+          <p v-if="unlocked" class="mt-0.5 text-[11.5px] text-subtle">
+            {{ app.vault?.entryCount ?? 0 }} {{ (app.vault?.entryCount ?? 0) === 1 ? 'tag' : 'tags' }} · locks itself after {{ app.vault?.autoLockMinutes ?? 15 }} minutes without use
+          </p>
+        </div>
       </div>
-      <p v-if="isDemo && !unlocked" class="border-t border-line px-4 py-2 text-xs text-violet">
-        Demo mode: the sample password is <span class="mono font-semibold">demo-password</span>.
+      <div class="mt-3.5 flex flex-wrap items-center gap-2">
+        <template v-if="unlocked">
+          <button class="btn btn-sm" @click="backup"><DatabaseBackup :size="13" /> Back up…</button>
+          <button class="btn btn-sm" @click="cpOpen = true"><KeyRound :size="13" /> Change password</button>
+          <div class="flex-1" />
+          <button class="btn btn-sm btn-primary" @click="lock"><Lock :size="13" /> Lock</button>
+        </template>
+        <template v-else>
+          <button v-if="app.vault?.path && app.vault.exists" class="btn btn-sm btn-primary" @click="openWithPath(app.vault.path)"><LockOpen :size="13" /> Unlock…</button>
+          <button class="btn btn-sm" :class="app.vault?.exists ? '' : 'btn-primary'" @click="startOpen"><FolderOpen :size="13" /> Open a keys file…</button>
+          <button class="btn btn-sm" @click="startCreate"><FilePlus :size="13" /> Create a new one…</button>
+        </template>
+      </div>
+      <p v-if="isDemo && !unlocked" class="mt-3 text-[12px] text-violet">
+        Demo: the password of the sample keys file is <span class="mono font-semibold">demo-password</span>.
       </p>
     </section>
 
-    <EmptyState v-if="!unlocked" :icon="Vault" title="Your keys are locked" text="Open your keys file, or create a new one, to keep and use the keys of your tags. The password is never stored.">
-      <button class="btn" @click="startCreate"><FilePlus :size="14" /> Create…</button>
-      <button class="btn btn-primary" @click="startOpen"><FolderOpen :size="14" /> Open…</button>
-    </EmptyState>
-
-    <template v-else>
-      <div class="mb-3 flex items-center gap-3">
-        <div class="relative w-80">
+    <template v-if="unlocked">
+      <div class="mt-5 mb-3 flex items-center gap-2">
+        <div class="relative min-w-0 flex-1">
           <Search :size="14" class="absolute top-2.5 left-2.5 text-subtle" />
           <input v-model="query" class="input pl-8" placeholder="Search by name or serial number" aria-label="Search your tags" />
         </div>
-        <span class="text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }} tags</span>
-        <button class="btn btn-ghost btn-sm ml-auto" @click="startAdd()"><Plus :size="13" /> Add a key by hand (advanced)…</button>
+        <span class="shrink-0 text-xs text-subtle">{{ filtered.length }} of {{ app.vaultEntries.length }}</span>
       </div>
+
       <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags yet" text="A tag appears here when you protect it with your own keys (click a key on the chip, then “Protect with new keys”)." />
-      <div class="space-y-4">
-        <section v-for="e in filtered" :key="e.uid" class="card">
-          <div class="card-header">
-            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <span class="truncate text-[14px] font-semibold">{{ e.label || 'Tag' }}</span>
-              <span class="flex items-center gap-1 text-muted">
+
+      <div class="space-y-3">
+        <section v-for="e in filtered" :key="e.uid" class="tag" :class="{ here: e.uid === tagUid }">
+          <header class="flex flex-wrap items-start gap-x-3 gap-y-1">
+            <div class="min-w-0 flex-1">
+              <p class="flex flex-wrap items-center gap-2">
+                <span class="truncate text-[14px] font-semibold">{{ e.label || 'Tag' }}</span>
+                <span v-if="e.uid === tagUid" class="chip chip-accent h-5">On the reader</span>
+                <span class="chip h-5" :class="tagState(e).chip">{{ tagState(e).text }}</span>
+              </p>
+              <p class="mt-0.5 flex items-center gap-1 text-[12px] text-muted">
                 Serial number <span class="mono text-fg">{{ e.uid }}</span>
                 <CopyButton :value="e.uid" label="Copy serial number" />
-              </span>
-              <span class="chip" :class="tagState(e).chip">{{ tagState(e).text }}</span>
-              <span v-if="e.uid === tagUid" class="chip chip-accent">On the reader</span>
+              </p>
             </div>
             <button class="btn btn-ghost btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Name and notes</button>
-          </div>
-          <div class="card-body space-y-3">
-            <form v-if="editUid === e.uid" class="grid grid-cols-[1fr_2fr_auto] items-end gap-3" @submit.prevent="saveEdit">
-              <div>
-                <label class="label" :for="`lbl-${e.uid}`">Name</label>
-                <input :id="`lbl-${e.uid}`" v-model="editLabel" class="input" />
-              </div>
-              <div>
-                <label class="label" :for="`nts-${e.uid}`">Notes</label>
-                <input :id="`nts-${e.uid}`" v-model="editNotes" class="input" />
-              </div>
-              <div class="flex gap-2">
-                <button type="button" class="btn" @click="editUid = null">Cancel</button>
-                <button type="submit" class="btn btn-primary">Save</button>
-              </div>
-            </form>
-            <p v-else-if="e.notes" class="text-muted">{{ e.notes }}</p>
+          </header>
 
-            <Disclosure label="Show key history (advanced)">
-            <p class="mb-2 text-xs text-muted">
-              Every key ever saved for this tag. “In use” is the one the app uses; older ones are kept as history. Updated {{ fmtDate(e.updatedAt) }}.
-              <button class="ml-1 text-accent hover:underline" @click="startAdd(e.uid)">Add a key by hand…</button>
-            </p>
-            <div class="overflow-hidden rounded-lg border border-line">
-              <table class="tbl">
-                <thead>
-                  <tr class="bg-surface-2">
-                    <th class="w-24">Key</th>
-                    <th class="w-20">Version</th>
-                    <th class="w-24">Status</th>
-                    <th>Value</th>
-                    <th class="w-40">Created</th>
-                    <th>Note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-if="!e.keys.length"><td colspan="6" class="text-center text-muted">No keys stored.</td></tr>
-                  <tr v-for="k in keyRows(e)" :key="k.id">
-                    <td class="font-medium">{{ keyLabel(k.keyNo) }}</td>
-                    <td class="mono">{{ k.version }}</td>
-                    <td>
-                      <span class="chip" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
-                    </td>
-                    <td>
-                      <div class="flex items-center gap-1">
-                        <span class="hex min-w-[17rem]" :class="revealed[rk(e.uid, k.id)] ? 'text-fg' : 'text-muted'">
-                          {{ revealed[rk(e.uid, k.id)]?.hex ?? '•'.repeat(32) }}
-                        </span>
-                        <button class="btn btn-ghost btn-sm btn-icon" :aria-label="revealed[rk(e.uid, k.id)] ? `Hide key ${k.keyNo} (${k.status})` : `Reveal key ${k.keyNo} (${k.status})`" @click="reveal(e.uid, k)">
-                          <EyeOff v-if="revealed[rk(e.uid, k.id)]" :size="14" />
-                          <Eye v-else :size="14" />
-                        </button>
-                        <button class="btn btn-ghost btn-sm btn-icon" :aria-label="`Copy key ${k.keyNo} (${k.status})`" title="Copy key" @click="copyKey(e.uid, k)"><Copy :size="14" /></button>
-                        <span v-if="revealed[rk(e.uid, k.id)]" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
-                        <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm ml-1" @click="promote = { uid: e.uid, key: k }">Use this one</button>
-                      </div>
-                    </td>
-                    <td class="text-xs text-muted">{{ fmtDate(k.createdAt) }}</td>
-                    <td class="text-xs text-muted">{{ k.note ?? '' }}</td>
-                  </tr>
-                </tbody>
-              </table>
+          <form v-if="editUid === e.uid" class="mt-3 grid gap-2.5" @submit.prevent="saveEdit">
+            <div>
+              <label class="label" :for="`lbl-${e.uid}`">Name</label>
+              <input :id="`lbl-${e.uid}`" v-model="editLabel" class="input" />
             </div>
+            <div>
+              <label class="label" :for="`nts-${e.uid}`">Notes</label>
+              <input :id="`nts-${e.uid}`" v-model="editNotes" class="input" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" class="btn btn-sm" @click="editUid = null">Cancel</button>
+              <button type="submit" class="btn btn-sm btn-primary">Save</button>
+            </div>
+          </form>
+          <p v-else-if="e.notes" class="mt-2 text-[12.5px] text-muted">{{ e.notes }}</p>
+
+          <!-- One slot per key, in the key's colour -->
+          <ul class="slots mt-3">
+            <li v-for="s in slots(e)" :key="s.keyNo" class="slot" :class="s.status ?? 'none'" :style="{ '--kc': keyColor(s.keyNo) }" :title="s.title">
+              <span class="dot" />
+              <span class="min-w-0">
+                <span class="block truncate text-[11.5px] font-semibold" :style="{ color: s.status ? keyInk(s.keyNo) : undefined }">{{ keyLabel(s.keyNo) }}</span>
+                <span class="block truncate text-[10.5px] text-subtle">{{ s.text }}</span>
+              </span>
+            </li>
+          </ul>
+
+          <div class="mt-3">
+            <Disclosure label="Show saved keys (advanced)">
+              <p class="mb-2 text-[12px] text-muted">
+                Every key ever saved for this tag. “In use” is the one the app tries; older ones are kept as history. Updated {{ fmtDate(e.updatedAt) }}.
+              </p>
+              <p v-if="!e.keys.length" class="text-[12px] text-muted">No keys saved.</p>
+              <ul class="space-y-1.5">
+                <li v-for="k in keyRows(e)" :key="k.id" class="rec" :style="{ '--kc': keyColor(k.keyNo) }">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="dot" />
+                    <span class="text-[12.5px] font-semibold" :style="{ color: keyInk(k.keyNo) }">{{ keyLabel(k.keyNo) }}</span>
+                    <span class="chip h-5" :class="STATUS_CHIP[k.status]">{{ STATUS_TEXT[k.status] }}</span>
+                    <span class="text-[11px] text-subtle">version {{ k.version }} · {{ fmtDate(k.createdAt) }}</span>
+                    <div class="flex-1" />
+                    <button v-if="k.status !== 'active'" class="btn btn-ghost btn-sm" @click="promote = { uid: e.uid, key: k }">Use this one</button>
+                  </div>
+                  <div class="mt-1 flex items-center gap-1">
+                    <span class="hex min-w-0 flex-1 truncate" :class="revealed[rk(e.uid, k.id)] ? 'text-fg' : 'text-subtle'">
+                      {{ revealed[rk(e.uid, k.id)]?.hex ?? '•'.repeat(32) }}
+                    </span>
+                    <span v-if="revealed[rk(e.uid, k.id)]" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
+                    <button class="btn btn-ghost btn-sm btn-icon" :aria-label="revealed[rk(e.uid, k.id)] ? `Hide ${keyLabel(k.keyNo)}` : `Show ${keyLabel(k.keyNo)}`" :title="revealed[rk(e.uid, k.id)] ? 'Hide' : 'Show'" @click="reveal(e.uid, k)">
+                      <EyeOff v-if="revealed[rk(e.uid, k.id)]" :size="14" />
+                      <Eye v-else :size="14" />
+                    </button>
+                    <button class="btn btn-ghost btn-sm btn-icon" :aria-label="`Copy ${keyLabel(k.keyNo)}`" title="Copy" @click="copyKey(e.uid, k)"><Copy :size="14" /></button>
+                  </div>
+                  <p v-if="k.note" class="mt-0.5 text-[11.5px] text-muted">{{ k.note }}</p>
+                </li>
+              </ul>
+              <button class="btn btn-ghost btn-sm mt-2 -ml-2" @click="startAdd(e.uid)"><Plus :size="13" /> Add a key by hand…</button>
             </Disclosure>
           </div>
         </section>
       </div>
+
+      <button class="btn btn-ghost btn-sm mt-3 -ml-2" @click="startAdd()"><Plus :size="13" /> Add a key by hand, for another tag (advanced)…</button>
     </template>
 
     <ConfirmDialog
@@ -518,11 +525,11 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
     </Modal>
 
     <!-- Add key -->
-    <Modal :open="addOpen" title="Add a key by hand" subtitle="Stores a key you already know, e.g. from another system." size="md" :persistent="addBusy" @close="addOpen = false">
+    <Modal :open="addOpen" title="Add a key by hand" subtitle="Saves a key you already know, for example from another system. Nothing is sent to the tag." size="md" :persistent="addBusy" @close="addOpen = false">
       <form class="space-y-3" @submit.prevent="submitAdd">
         <div class="grid grid-cols-[1fr_120px] gap-3">
           <div>
-            <label class="label" for="add-uid">Serial number (UID)</label>
+            <label class="label" for="add-uid">Serial number of the tag</label>
             <input id="add-uid" v-model="addUid" class="input mono" placeholder="14 hex digits" spellcheck="false" />
           </div>
           <div>
@@ -547,11 +554,11 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
             <input id="add-ver" v-model.number="addVersion" type="number" min="0" max="255" class="input mono" />
           </div>
           <div>
-            <label class="label" for="add-status">Status</label>
+            <label class="label" for="add-status">State</label>
             <select id="add-status" v-model="addStatus" class="select">
-              <option value="active">active</option>
-              <option value="pending">pending</option>
-              <option value="retired">retired</option>
+              <option value="active">In use</option>
+              <option value="pending">Not confirmed</option>
+              <option value="retired">Old</option>
             </select>
           </div>
           <div>
@@ -560,19 +567,114 @@ const STATUS_TEXT: Record<KeyStatus, string> = { active: 'In use', pending: 'Not
           </div>
         </div>
         <p v-if="addReplacesActive" class="banner banner-warn py-2 text-xs">
-          The current active key {{ addKeyNo }} of this UID becomes retired, and this key becomes the default for authentication. Store it as
-          pending unless you are sure it is the key on the tag.
+          The {{ keyLabel(addKeyNo).toLowerCase() }} in use for this tag becomes an old key, and the app tries this one from now on. Save it as
+          not confirmed unless you are sure it is the key on the tag.
         </p>
-        <p v-else-if="addStatus === 'pending'" class="help">Pending keys are kept and can be tested and marked active later.</p>
+        <p v-else-if="addStatus === 'pending'" class="help">A key that is not confirmed is kept, and can be marked “In use” later.</p>
         <p v-if="(addUid || addHex) && addError" class="field-error">{{ addError }}</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
       <template #footer>
         <button class="btn" :disabled="addBusy" @click="addOpen = false">Cancel</button>
         <button class="btn btn-primary" :disabled="!!addError || addBusy" @click="submitAdd">
-          <LoaderCircle v-if="addBusy" :size="14" class="spin" /> Store key
+          <LoaderCircle v-if="addBusy" :size="14" class="spin" /> Save the key
         </button>
       </template>
     </Modal>
   </div>
 </template>
+
+<style scoped>
+.hero {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid var(--c-border);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--key-0) 9%, transparent), transparent 55%),
+    var(--c-surface);
+}
+.hero.open {
+  border-color: color-mix(in srgb, var(--c-ok) 30%, var(--c-border));
+}
+.safe {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  color: var(--key-0-ink);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--gold-1) 28%, transparent), color-mix(in srgb, var(--gold-2) 18%, transparent));
+  border: 1px solid color-mix(in srgb, var(--key-0) 40%, transparent);
+}
+.safe.open {
+  color: var(--c-ok);
+  background: var(--c-ok-soft);
+  border-color: color-mix(in srgb, var(--c-ok) 35%, transparent);
+}
+.state {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--c-muted);
+  border: 1px solid var(--c-border);
+  vertical-align: 1px;
+}
+.state.on {
+  color: var(--c-ok);
+  border-color: color-mix(in srgb, var(--c-ok) 35%, transparent);
+  background: var(--c-ok-soft);
+}
+.tag {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+.tag.here {
+  border-color: color-mix(in srgb, var(--c-accent) 45%, var(--c-border));
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--kc) 30%, transparent);
+  background: color-mix(in srgb, var(--kc) 8%, transparent);
+}
+.slot.pending {
+  border-style: dashed;
+}
+.slot.none {
+  border-color: var(--c-border);
+  background: transparent;
+}
+.slot.none .dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--c-border-strong);
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 99px;
+  background: var(--kc);
+}
+.rec {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--c-border);
+  border-left: 3px solid var(--kc);
+  background: var(--c-surface-2);
+}
+</style>
