@@ -15,9 +15,9 @@ withDefaults(defineProps<{ url: string; label?: string }>(), { label: 'After a t
   <figure class="w-full max-w-[300px] rounded-[26px] border-2 border-line-strong bg-surface-2 p-2.5 shadow-sm">
     <div class="mx-auto mb-2 h-1.5 w-14 rounded-full bg-line-strong" aria-hidden="true" />
     <div class="rounded-[18px] border border-line bg-surface p-3">
-      <figcaption class="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-subtle">
+      <p class="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-subtle">
         <Nfc :size="13" /> {{ label }}
-      </figcaption>
+      </p>
       <div class="rounded-lg bg-surface-2 px-2.5 py-2">
         <LinkText :url="url" />
       </div>
