@@ -32,6 +32,10 @@ export const GLOSSARY = {
     title: 'Tap counter',
     text: 'A number inside the tag that goes up by one each time the link is read, so an old link that is reused can be spotted.',
   },
+  'link settings': {
+    title: 'Link settings',
+    text: 'Who can read and rewrite the link, and how the secure link is built; they are stored on the tag next to the link.',
+  },
   'lock forever': {
     title: 'Lock forever',
     text: 'Freezes the tag’s settings for good: nobody, not even you, can change them again.',

@@ -13,7 +13,7 @@ import { goTo } from '../../../state/app';
 import { useTagSummary } from '../../../state/summary';
 import { openTask } from '../tasks';
 import type { KeysReadiness } from './keys';
-import VaultUnlock from './VaultUnlock.vue';
+import VaultUnlock from '../../../components/VaultUnlock.vue';
 
 defineProps<{ readiness: KeysReadiness }>();
 const factoryOk = defineModel<boolean>('factoryOk', { required: true });

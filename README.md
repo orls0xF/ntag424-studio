@@ -48,8 +48,10 @@ use it on tags you own or are authorised to manage.
 ## Features
 
 - **Home**: the tag on the reader in plain words (keys, link, rewrite
-  protection, genuine chip) and six guided tasks. The expert views below live in
-  the collapsible **Advanced** group of the sidebar.
+  protection, genuine chip) and six guided tasks: Read the tag, Write a simple
+  link, Set up a secure link, Protect with keys, Lock forever and Check a link.
+  The expert views below live in the collapsible **Advanced** group of the
+  sidebar.
 - **Tag details**: reader and tag status, UID, GetVersion decoding, NXP
   originality signature check, NDEF message.
 - **Files**: decoded settings of files 01/02/03 (access rights, communication

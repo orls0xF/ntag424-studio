@@ -18,7 +18,7 @@ import { normalizeHex } from '../../../lib/hex';
 import { app } from '../../../state/app';
 import Explain from '../../../components/Explain.vue';
 import ChoiceOption from './ChoiceOption.vue';
-import VaultUnlock from './VaultUnlock.vue';
+import VaultUnlock from '../../../components/VaultUnlock.vue';
 import { entryName, savedSlots, type KeyChoice } from './keyChoice';
 
 const props = withDefaults(
@@ -117,7 +117,11 @@ watch(
 <template>
   <div class="space-y-2" role="radiogroup">
     <ChoiceOption v-model="source" :name="name" value="vault" title="Saved in Your keys" description="Use the keys you saved on this computer when you set up the tag.">
-      <VaultUnlock v-if="!unlocked" />
+      <VaultUnlock v-if="!unlocked" reason="Your keys are locked. Type your password to use them.">
+        <template #missing>
+          <p class="text-muted">You have not saved any keys on this computer yet, so there is nothing to use here. Choose another option.</p>
+        </template>
+      </VaultUnlock>
       <template v-else>
         <div v-if="showPicker && entries.length" class="max-w-md">
           <label class="label" :for="`${name}-tag`">Which tag?</label>

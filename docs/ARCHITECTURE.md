@@ -259,8 +259,43 @@ Simple-UI building blocks: `components/wizard/WizardShell.vue` (stepper frame),
 `components/Explain.vue` + `lib/glossary.ts` ("?" with a one-sentence
 explanation), `components/RiskNotice.vue` (info / warning / irreversible),
 `components/TaskPage.vue` (task frame with "Back to Home"),
-`components/SummaryRow.vue`, `lib/plainErrors.ts` (`plainError()`). On the
+`components/SummaryRow.vue`, `components/VaultUnlock.vue` (unlock "Your keys"
+in place, without leaving a task), `lib/plainErrors.ts` (`plainError()`). On the
 main path the copy avoids chip jargon (SDM, SUN, APDU, PICC, …).
+
+The six guided tasks only orchestrate the existing commands in `lib/api.ts`;
+each keeps its helpers in a folder next to it:
+
+- **Read the tag** (`ReadTagTask.vue`): read-only; link, rewrite protection,
+  keys, genuine chip, serial number, with technical details on request.
+- **Write a simple link** (`WriteLinkTask.vue`, `read-write-check/`): writes one
+  URI record and reads it back; never changes settings or keys. On a tag that
+  keeps its secure-link settings it refuses an address that would reach the
+  first per-tap code (`lib/secureLink.ts` `mirrorStart()`).
+- **Set up a secure link** (`SecureLinkTask.vue`, `secure-link/`): base address
+  + `?p={PICC}&c={MAC}`; PICC with key 1, MAC with key 2, MAC input from the
+  start of the URL text; read free, write / read-write / change with key 0.
+  "Customize" opens the Advanced builder pre-filled (`views/sun/shared.ts`
+  `builderSeed`).
+- **Protect with keys** (`ProtectKeysTask.vue`, `protect/`): replaces keys 1–4
+  then the master key with random keys, each saved in the vault first, with
+  resume after an interruption.
+- **Lock forever** (`LockForeverTask.vue`, `lock/`): checklist, plan built
+  from a fresh read of the link file settings (write, read-write and change
+  become never; everything else copied), the `LOCK FOREVER` phrase, read-back.
+- **Check a link** (`CheckLinkTask.vue`, `read-write-check/checkLink.ts`):
+  offline `sunVerify` with the vault, factory or a typed key; remembers the last
+  accepted tap number per UID (localStorage) to spot reused links.
+
+After any write a task sets `refresh-on-back` on `TaskPage` (or uses
+`goHome({ refresh: true })`), so Home reads the tag again. After a key change it
+calls `useTagSummary().noteKeys()` instead of re-checking, because a check
+against a protected tag costs one failed attempt.
+
+The browser demo (`lib/mock.ts`) supports every flow: the "Demo tag" menu
+swaps the tag between presets (secure link, blank, simple link, own keys,
+locked); `demoControls.tap()`, `failNext(cmd)` and
+`liftTagDuringKeyChange(keyNo, moment)` simulate a phone tap and failures.
 
 Advanced views: **Tag details** (reader, tag info, version, UID, originality, quick actions),
 **Files** (per-file settings decoded into a readable grid, hex + ASCII viewer,

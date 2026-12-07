@@ -285,7 +285,7 @@ if (summary.present && !summary.fileSettings && !summary.loading) void refresh()
         <div class="space-y-4">
           <p class="max-w-2xl text-[14px]">
             Locking makes the tag’s link and its
-            <Explain text="Who can read and rewrite the link, and how the secure link is built. They are stored on the tag next to the link.">settings</Explain>
+            <Explain term="link settings">settings</Explain>
             permanent. After this, <span class="font-semibold">nobody, not even you,</span> can change them.
           </p>
           <div class="grid grid-cols-2 gap-3">

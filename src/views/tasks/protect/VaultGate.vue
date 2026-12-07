@@ -81,7 +81,6 @@ async function chooseExisting() {
 
 function vaultError(e: unknown): string {
   const err = toAppError(e);
-  if (err.code === 'vault' && /wrong password/i.test(err.message)) return 'That password is not right. Try again.';
   if (err.code === 'vault' && /exists/i.test(err.message)) return 'A file already exists there. Choose another name, or open that file instead.';
   if (err.code === 'io' && /not found/i.test(err.message)) return 'The file was not found. Choose it again.';
   return plainError(err);

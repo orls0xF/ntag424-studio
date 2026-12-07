@@ -32,6 +32,7 @@ export function plainError(e: unknown): string {
         ? 'No reader is connected. Plug in the reader and try again.'
         : 'The reader did not respond. Check the cable, put the tag back and try again.';
     case 'vault':
+      if (/wrong password/i.test(err.message)) return 'That password is not right. Try again.';
       return /locked/i.test(err.message)
         ? 'Your keys are locked. Unlock them in “Your keys” and try again.'
         : `There is a problem with your keys file: ${err.message}`;

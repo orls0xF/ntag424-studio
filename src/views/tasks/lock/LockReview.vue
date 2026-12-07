@@ -46,7 +46,7 @@ const before = computed(() => settingsToInput(props.current));
       </li>
       <li>
         <span class="font-semibold">
-          <Explain text="Who can read and rewrite the link, and how the secure link is built. They are stored on the tag next to the link.">Settings</Explain>:
+          <Explain term="link settings">Settings</Explain>:
         </span>
         they can never be changed. Reading and the secure link keep working as they do now.
       </li>

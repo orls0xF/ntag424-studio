@@ -7,7 +7,7 @@ import { KeyRound, OctagonAlert } from '@lucide/vue';
 import { CONFIRM } from '../../../lib/api';
 import Explain from '../../../components/Explain.vue';
 import RiskNotice from '../../../components/RiskNotice.vue';
-import UnlockKeys from './UnlockKeys.vue';
+import VaultUnlock from '../../../components/VaultUnlock.vue';
 import { keyName, type KeyPlan } from './lockPlan';
 
 const props = defineProps<{ keyPlan: KeyPlan; linkUrl: string | null; secure: boolean }>();
@@ -53,7 +53,7 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
         </template>
         <template v-else-if="keyPlan.kind === 'unlock'">
           <p class="font-medium">The app needs {{ keyLabel }} from your keys</p>
-          <div class="mt-2"><UnlockKeys reason="The tag only accepts this change from someone who knows the key." /></div>
+          <div class="mt-2"><VaultUnlock boxed reason="The tag only accepts this change from someone who knows the key." /></div>
         </template>
         <template v-else>
           <p class="font-medium text-danger">The app cannot find {{ keyLabel }} for this tag</p>

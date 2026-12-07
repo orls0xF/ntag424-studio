@@ -9,7 +9,7 @@ import { useTagSummary } from '../../../state/summary';
 import { openTask } from '../tasks';
 import Explain from '../../../components/Explain.vue';
 import ChecklistItem from './ChecklistItem.vue';
-import UnlockKeys from './UnlockKeys.vue';
+import VaultUnlock from '../../../components/VaultUnlock.vue';
 import type { LockChecklist } from './checklist';
 
 const props = defineProps<{ list: LockChecklist }>();
@@ -53,7 +53,7 @@ const backupValue = computed(() => ({ none: 'Not confirmed', made: 'Backup saved
       “continue anyway” on each item you want to leave as it is.
     </p>
 
-    <UnlockKeys v-if="!vaultUnlocked" reason="The secure link test and the backup below need them. Your keys are never shown." />
+    <VaultUnlock v-if="!vaultUnlocked" boxed title="Unlock Your keys" reason="The secure link test and the backup below need them. Your keys are never shown." />
 
     <ul class="divide-y divide-line overflow-hidden rounded-xl border border-line">
       <!-- Keys -->
