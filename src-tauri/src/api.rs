@@ -1116,8 +1116,13 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
 
     // 3. Save first.
     let pending_id = if plan.save_to_vault {
-        let entry =
-            lock(card.vault).mark_pending(&uid, key_no, &new_hex, plan.version, plan.note.clone())?;
+        let entry = lock(card.vault).mark_pending(
+            &uid,
+            key_no,
+            &new_hex,
+            plan.version,
+            plan.note.clone(),
+        )?;
         entry.keys.last().map(|k| k.id.clone())
     } else {
         None
@@ -2005,10 +2010,17 @@ mod tests {
         }
         assert!(s.is_some());
         let (r, _, _) = run_mock(&[], None, |c| {
-            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), Some(CONFIRM_LOCK_FOREVER))
+            op_file_change_settings(
+                c,
+                2,
+                &sdm_lock_input(ACCESS_FREE),
+                Some(CONFIRM_LOCK_FOREVER),
+            )
         });
         assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
-        assert!(check_settings_phrases(&sdm_lock_input(ACCESS_FREE), Some(CONFIRM_FREE_CHANGE)).is_ok());
+        assert!(
+            check_settings_phrases(&sdm_lock_input(ACCESS_FREE), Some(CONFIRM_FREE_CHANGE)).is_ok()
+        );
         assert!(check_settings_phrases(&sdm_lock_input(0), None).is_ok());
     }
 
@@ -2090,9 +2102,18 @@ mod tests {
             sdm: None,
             raw: String::new(),
         };
-        assert!(ndef_read_needs_unauthenticated(&fs(true, ACCESS_FREE), true));
-        assert!(!ndef_read_needs_unauthenticated(&fs(true, ACCESS_FREE), false));
-        assert!(!ndef_read_needs_unauthenticated(&fs(false, ACCESS_FREE), true));
+        assert!(ndef_read_needs_unauthenticated(
+            &fs(true, ACCESS_FREE),
+            true
+        ));
+        assert!(!ndef_read_needs_unauthenticated(
+            &fs(true, ACCESS_FREE),
+            false
+        ));
+        assert!(!ndef_read_needs_unauthenticated(
+            &fs(false, ACCESS_FREE),
+            true
+        ));
         // A keyed read: a phone cannot read it anyway, keep the session.
         assert!(!ndef_read_needs_unauthenticated(&fs(true, 1), true));
     }
@@ -2156,8 +2177,10 @@ mod tests {
         const NEW: [u8; 16] = [0xB1; 16];
         let dir = TempDir::new("lost-changekey");
         let mut v = Vault::new_for_tests();
-        v.create(&dir.0.join("v.json"), "correct horse battery").unwrap();
-        v.put_key(AN12196_UID, 1, OLD, 0, KeyStatus::Active, None).unwrap();
+        v.create(&dir.0.join("v.json"), "correct horse battery")
+            .unwrap();
+        v.put_key(AN12196_UID, 1, OLD, 0, KeyStatus::Active, None)
+            .unwrap();
         let vault = Mutex::new(v);
         let plan = KeyChangePlan {
             key_no: 1,
@@ -2186,8 +2209,12 @@ mod tests {
         assert_eq!(st, [KeyStatus::Active, KeyStatus::Pending]);
         let pending = entry.keys[1].id.clone();
         // The new key is reachable by id and can be promoted.
-        assert_eq!(*v.reveal_key_bytes(AN12196_UID, 1, Some(&pending)).unwrap(), NEW);
-        v.set_key_status(AN12196_UID, 1, &pending, KeyStatus::Active).unwrap();
+        assert_eq!(
+            *v.reveal_key_bytes(AN12196_UID, 1, Some(&pending)).unwrap(),
+            NEW
+        );
+        v.set_key_status(AN12196_UID, 1, &pending, KeyStatus::Active)
+            .unwrap();
         assert_eq!(*v.reveal_key_bytes(AN12196_UID, 1, None).unwrap(), NEW);
     }
 

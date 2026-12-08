@@ -34,7 +34,10 @@ impl AppError {
         AppError::Input(m.into())
     }
     pub fn card(sw: u16, m: impl Into<String>) -> Self {
-        AppError::Card { sw, message: m.into() }
+        AppError::Card {
+            sw,
+            message: m.into(),
+        }
     }
     pub fn code(&self) -> &'static str {
         match self {

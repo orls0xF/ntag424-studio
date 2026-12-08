@@ -1767,7 +1767,8 @@ mod tests {
         let mut k2 = [0u8; 16];
         hex::decode_to_slice(K2, &mut k2).expect("hex");
         assert_eq!(
-            *v.reveal_key_bytes(UID, 0, Some(&pending_id)).expect("bytes"),
+            *v.reveal_key_bytes(UID, 0, Some(&pending_id))
+                .expect("bytes"),
             k2
         );
         // Unknown ids or a record of another slot are errors.
@@ -1837,7 +1838,8 @@ mod tests {
             "the .bak must not open with the old password"
         );
         let mut b = test_vault();
-        b.open(&bak, "another password").expect("bak with new password");
+        b.open(&bak, "another password")
+            .expect("bak with new password");
         assert_eq!(&*b.reveal_key(UID, 2).expect("reveal"), K2);
     }
 

@@ -33,7 +33,10 @@ pub fn aes_ecb_decrypt_block(key: &Key16, block: &[u8; 16]) -> [u8; 16] {
 
 /// AES-128-CBC encryption without padding. `data.len()` must be a multiple of 16.
 pub fn aes_cbc_encrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
-    assert!(data.len().is_multiple_of(BLOCK), "CBC input must be block aligned");
+    assert!(
+        data.len().is_multiple_of(BLOCK),
+        "CBC input must be block aligned"
+    );
     let c = cipher(key);
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
@@ -52,7 +55,10 @@ pub fn aes_cbc_encrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
 
 /// AES-128-CBC decryption without padding. `data.len()` must be a multiple of 16.
 pub fn aes_cbc_decrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
-    assert!(data.len().is_multiple_of(BLOCK), "CBC input must be block aligned");
+    assert!(
+        data.len().is_multiple_of(BLOCK),
+        "CBC input must be block aligned"
+    );
     let c = cipher(key);
     let mut prev = *iv;
     let mut out = Vec::with_capacity(data.len());
@@ -88,7 +94,11 @@ pub fn cmac(key: &Key16, msg: &[u8]) -> [u8; 16] {
     let l = aes_ecb_encrypt_block(key, &[0u8; 16]);
     let k1 = dbl(&l);
     let k2 = dbl(&k1);
-    let n = if msg.is_empty() { 1 } else { msg.len().div_ceil(BLOCK) };
+    let n = if msg.is_empty() {
+        1
+    } else {
+        msg.len().div_ceil(BLOCK)
+    };
     let complete = !msg.is_empty() && msg.len().is_multiple_of(BLOCK);
     let mut last = [0u8; 16];
     let start = (n - 1) * BLOCK;
@@ -197,7 +207,10 @@ mod tests {
     #[test]
     fn cmac_rfc4493() {
         let key = k("2b7e151628aed2a6abf7158809cf4f3c");
-        assert_eq!(cmac(&key, &[]).to_vec(), h("bb1d6929e95937287fa37d129b756746"));
+        assert_eq!(
+            cmac(&key, &[]).to_vec(),
+            h("bb1d6929e95937287fa37d129b756746")
+        );
         assert_eq!(
             cmac(&key, &h("6bc1bee22e409f96e93d7e117393172a")).to_vec(),
             h("070a16b46b4d4144f79bdd9dd04a287c")

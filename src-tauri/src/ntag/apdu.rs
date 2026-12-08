@@ -26,7 +26,11 @@ impl Response {
             return Err(AppError::protocol("response shorter than status word"));
         }
         let n = raw.len();
-        Ok(Response { data: raw[..n - 2].to_vec(), sw1: raw[n - 2], sw2: raw[n - 1] })
+        Ok(Response {
+            data: raw[..n - 2].to_vec(),
+            sw1: raw[n - 2],
+            sw2: raw[n - 1],
+        })
     }
 }
 
@@ -58,9 +62,17 @@ impl MockTransport {
     pub fn new(pairs: &[(&str, &str)]) -> Self {
         let script = pairs
             .iter()
-            .map(|(c, r)| (hex::decode(c.replace(' ', "")).unwrap(), hex::decode(r.replace(' ', "")).unwrap()))
+            .map(|(c, r)| {
+                (
+                    hex::decode(c.replace(' ', "")).unwrap(),
+                    hex::decode(r.replace(' ', "")).unwrap(),
+                )
+            })
             .collect();
-        MockTransport { script, strict: true }
+        MockTransport {
+            script,
+            strict: true,
+        }
     }
 }
 
@@ -69,7 +81,11 @@ impl Transport for MockTransport {
     fn transmit(&mut self, apdu: &[u8]) -> Result<Response, AppError> {
         let (expect, resp) = self.script.pop_front().expect("unexpected extra APDU");
         if self.strict {
-            assert_eq!(hex::encode_upper(apdu), hex::encode_upper(&expect), "APDU mismatch");
+            assert_eq!(
+                hex::encode_upper(apdu),
+                hex::encode_upper(&expect),
+                "APDU mismatch"
+            );
         }
         Response::from_raw(&resp)
     }
