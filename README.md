@@ -96,11 +96,18 @@ UI only, with a simulated tag (no reader needed):
 pnpm dev              # then open http://localhost:1420 (the "Demo" menu swaps the simulated tag)
 ```
 
-Tests:
+Checks (the same ones CI runs on every push and pull request):
 
 ```sh
-cd src-tauri && cargo test --lib
+pnpm build                                   # type check + frontend build
+cd src-tauri
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
+
+Tests never talk to a real reader or tag: the protocol code runs against
+scripted APDUs. Security issues: see [SECURITY.md](SECURITY.md).
 
 ## How it works
 
