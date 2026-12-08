@@ -1,5 +1,7 @@
 # NTAG 424 Studio
 
+[![CI](https://github.com/orls0xF/ntag424-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/orls0xF/ntag424-studio/actions/workflows/ci.yml)
+
 A desktop developer tool to inspect and configure **NXP NTAG 424 DNA** NFC tags
 through a PC/SC reader: files and access rights, AES keys, SUN/SDM (Secure
 Unique NFC) links, tag configuration and raw APDUs, with an encrypted key vault.

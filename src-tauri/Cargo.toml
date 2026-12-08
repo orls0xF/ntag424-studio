@@ -2,7 +2,8 @@
 name = "ntag424-studio"
 version = "0.1.0"
 description = "NTAG 424 DNA developer studio"
-authors = []
+authors = ["orls0xF"]
+repository = "https://github.com/orls0xF/ntag424-studio"
 license = "Apache-2.0"
 edition = "2024"
 
@@ -20,7 +21,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
