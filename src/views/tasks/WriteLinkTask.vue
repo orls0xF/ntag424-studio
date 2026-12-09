@@ -2,6 +2,7 @@
 // Guided task "Write a simple link": 1) type a web address, 2) see what the
 // write changes (and give a key when rewriting needs one), 3) write one link
 // record, read it back to confirm. Never changes the tag's settings or keys.
+import { settings as prefs } from '../../state/settings';
 import { computed, ref, watch } from 'vue';
 import { CircleCheck, LoaderCircle, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -169,7 +170,7 @@ async function write() {
     await call(() => api.ndefWrite([{ kind: 'uri', uri: url }]));
     wrote.value = true;
     try {
-      const info = await call(() => api.ndefRead());
+      const info = await call(() => api.ndefRead(prefs.readInSession));
       readBack.value = info.records.find((r) => r.uri)?.uri ?? null;
       if (readBack.value !== url) {
         error.value = `Written, but read back ${readBack.value ? `“${readBack.value}”` : 'no link'}. Retry.`;

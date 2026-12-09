@@ -13,7 +13,7 @@ import type {
  * it in `allow` (Rust `Ack`, architecture rule 3). Rust refuses the command
  * before any APDU without it; how a person confirms it is the UI's job.
  */
-export type Ack = 'lock_forever' | 'free_change' | 'key_lockout' | 'random_id' | 'lrp' | 'no_backup' | 'raw_risk';
+export type Ack = 'lock_forever' | 'free_change' | 'key_lockout' | 'random_id' | 'lrp' | 'no_backup' | 'raw_risk' | 'chained_write_off';
 
 /** Phrases a person types in the UI to confirm an effect (UI only: Rust checks the Ack). */
 export const CONFIRM = {
@@ -24,6 +24,7 @@ export const CONFIRM = {
   lrp: 'LRP FOREVER',
   noBackup: 'NO BACKUP',
   console: 'RAW RISK',
+  chainedWriteOff: 'NO CHAINED WRITE',
 } as const;
 
 const PHRASE_ACK: Record<string, Ack> = {
@@ -34,6 +35,7 @@ const PHRASE_ACK: Record<string, Ack> = {
   [CONFIRM.lrp]: 'lrp',
   [CONFIRM.noBackup]: 'no_backup',
   [CONFIRM.console]: 'raw_risk',
+  [CONFIRM.chainedWriteOff]: 'chained_write_off',
 };
 
 /** The effect a typed phrase confirms: none unless it is exactly one of the phrases. */

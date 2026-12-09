@@ -64,6 +64,8 @@ watch(
   { immediate: true },
 );
 
+let tagFile: { url: string; hex: string } | null = null;
+
 async function readFromTag() {
   reading.value = true;
   try {
@@ -72,6 +74,7 @@ async function readFromTag() {
     const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
     if (info?.sessionDropped) toast('info', 'Session ended', 'SDM mirrors only outside a session.');
     const uri = info?.records.find((r) => r.uri)?.uri;
+    tagFile = uri && info ? { url: uri, hex: info.fileHex } : null;
     if (uri) url.value = uri;
     if (!app.fileSettings[2]) await loadTagSettings();
   } finally {
@@ -99,6 +102,8 @@ async function verify() {
       metaReadKey: metaKeyNo.value !== null ? metaKey.value : null,
       fileReadKey: fileKeyNo.value !== null ? fileKey.value : null,
       lastCounter: lastCounter.value,
+      // Offsets from the file read from the tag, while the link is still that one.
+      fileHex: tagFile && tagFile.url === url.value.trim() ? tagFile.hex : null,
     };
     result.value = (await run(() => api.sunVerify(input), { context: 'SUN verify', noSessionSync: true })) ?? null;
   } finally {

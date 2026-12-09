@@ -40,6 +40,7 @@ trigger it by default.
 | Enable LRP mode | `LRP FOREVER` |
 | Change a key without saving it to an unlocked vault | `NO BACKUP` (Key 0 only) |
 | Send ChangeKey / ChangeFileSettings / SetConfiguration from the raw console | `RAW RISK` |
+| Turn off chained WriteData in MAC/Full mode (SetConfiguration 04h) | `NO CHAINED WRITE` |
 
 Key changes are verified by authenticating with the new key. With "Your keys"
 unlocked they are also **save-first**: the new key is written to the vault as

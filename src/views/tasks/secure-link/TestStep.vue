@@ -72,6 +72,7 @@ async function read() {
         metaReadKey: piccNo.value === null ? null : choiceKeyRef(piccChoice.value, piccNo.value, props.uid),
         fileReadKey: macNo.value === null ? null : choiceKeyRef(same.value ? piccChoice.value : macChoice.value, macNo.value, props.uid),
         lastCounter: latest.value?.counter ?? null,
+        fileHex: info.fileHex,
       }),
     );
     reads.value = [...reads.value, { url, counter: res.counter, verdict: res.verdict }].slice(-5);

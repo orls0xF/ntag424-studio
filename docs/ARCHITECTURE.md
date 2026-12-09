@@ -30,6 +30,7 @@ UI. If you need to change it, change it here first and keep every side aligned.
    | `config_enable_lrp` | `lrp` · `LRP FOREVER` |
    | `key_change` when the new key cannot be saved to an unlocked vault (a random key is then returned once in `newKeyHex`) | `no_backup` · `NO BACKUP` (Key 0 only) |
    | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`); `native_in_session` with those codes | `raw_risk` · `RAW RISK` |
+   | `config_set` option `04` with bit 2 (chained WriteData in MAC/Full off, permanent) | `chained_write_off` · `NO CHAINED WRITE` |
 | `config_set`: option `00` UseRID / `05` LRP bit / risky `0A` values; `file_change_settings_raw`: Change `F` / `E` in the bytes | same Acks as the specific commands |
 
 4. **Key change is save-first when Your keys is unlocked**: before sending

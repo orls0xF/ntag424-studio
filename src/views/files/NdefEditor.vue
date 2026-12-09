@@ -2,6 +2,7 @@
 // NDEF message editor for file 02: URI, Text and raw records with optional
 // record ID, live T4T file preview
 // and a warning when SDM offsets would overlap the new content.
+import { settings } from '../../state/settings';
 import { computed, ref } from 'vue';
 import { Link, LoaderCircle, Plus, Trash2 } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -62,7 +63,7 @@ const sdmOverlap = computed(() => {
 async function readCurrent() {
   reading.value = true;
   try {
-    const info = await run(() => api.ndefRead(), { context: 'Read NDEF' });
+    const info = await run(() => api.ndefRead(settings.readInSession), { context: 'Read NDEF' });
     current.value = info ?? null;
     if (info?.sessionDropped) toast('info', 'Session ended', 'SDM mirrors only outside a session.');
   } finally {

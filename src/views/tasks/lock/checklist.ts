@@ -103,6 +103,7 @@ export function useLockChecklist() {
           metaReadKey: metaNo !== null ? keyRefFor(entries, uid, metaNo) : null,
           fileReadKey: fileNo !== null ? keyRefFor(entries, uid, fileNo) : null,
           lastCounter: null,
+          fileHex: info.fileHex,
         }),
       );
       if (gen !== app.cardGeneration) return;

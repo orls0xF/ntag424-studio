@@ -94,6 +94,8 @@ pub enum Ack {
     NoBackup,
     /// `apdu_raw` with native ChangeKey, ChangeFileSettings or SetConfiguration.
     RawRisk,
+    /// `config_set` option 04h bit 2: chained WriteData in MAC/Full mode off, for good.
+    ChainedWriteOff,
 }
 /// A failed-auth limit below this, with the counter enabled, needs [`Ack::KeyLockout`].
 const FAILED_CTR_SAFE_LIMIT: u16 = 10;
@@ -1394,6 +1396,13 @@ fn check_config_acks(option: u8, data: &[u8], allow: &[Ack], lrp_known: bool) ->
     }
     if config_sets_lrp(option, data) && !lrp_known {
         require_ack(allow, Ack::Lrp, "LRP mode cannot be disabled.")?;
+    }
+    if option == 0x04 && data.first().is_some_and(|b| b & 0x04 != 0) {
+        require_ack(
+            allow,
+            Ack::ChainedWriteOff,
+            "Chained WriteData in MAC/Full mode cannot be enabled again.",
+        )?;
     }
     if option == SET_CONFIG_FAILED_CTR
         && let Ok(d) = <[u8; 5]>::try_from(data)

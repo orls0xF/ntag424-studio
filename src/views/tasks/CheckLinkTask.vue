@@ -60,6 +60,9 @@ async function loadTagSettings() {
 // The tag's settings help recognise a link whose code is not in a usual place (read-only, the tap counter does not move).
 onMounted(loadTagSettings);
 
+/** The file read from the tag and its link: SUN offsets come from it when the link is unchanged. */
+const tagFile = ref<{ url: string; hex: string } | null>(null);
+
 async function readFromTag() {
   reading.value = true;
   readNote.value = null;
@@ -67,6 +70,7 @@ async function readFromTag() {
   try {
     const info = await call(() => api.ndefRead());
     const uri = info.records.find((r) => r.uri)?.uri ?? null;
+    tagFile.value = uri ? { url: uri, hex: info.fileHex } : null;
     if (uri) url.value = uri;
     else readNote.value = 'Tag has no link';
     await loadTagSettings();
@@ -101,6 +105,7 @@ async function runCheck() {
       tagUid: tagUid.value,
       choice: choice.value,
       entries: app.vaultEntries,
+      tagFile: tagFile.value,
     });
     detailsOpen.value = false;
     step.value = 2;

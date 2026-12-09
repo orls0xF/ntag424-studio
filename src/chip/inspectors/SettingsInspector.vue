@@ -111,6 +111,7 @@ async function confirmCtr(phrase: string | null) {
 // ---- Any option (raw): option byte + data; 05 composes PDCap2 with 2.5 / 2.6.
 const OPTIONS = [
   { v: 0x00, label: '00 · PICC config' },
+  { v: 0x04, label: '04 · Secure messaging config' },
   { v: 0x05, label: '05 · Capabilities (PDCap2)' },
   { v: 0x0a, label: '0A · Failed-auth counter' },
   { v: 0x0b, label: '0B · HW config' },
@@ -138,6 +139,7 @@ const optPhrase = computed<string | null>(() => {
   const d = optHex.value ?? '';
   const b = (i: number) => parseInt(d.slice(i * 2, i * 2 + 2) || '0', 16);
   if (optByte.value === 0x00 && b(0) & 0x02) return CONFIRM.randomId;
+  if (optByte.value === 0x04 && b(0) & 0x04) return CONFIRM.chainedWriteOff;
   if (optByte.value === 0x05 && b(4) & 0x02 && configFacts.value.lrp.state !== 'on') return CONFIRM.lrp;
   if (optByte.value === 0x0a && d.length === 10 && failedCtrRisky({ enabled: !!(b(0) & 1), limit: b(1) | (b(2) << 8), decrement: b(3) | (b(4) << 8) })) return CONFIRM.keyLockout;
   return null;

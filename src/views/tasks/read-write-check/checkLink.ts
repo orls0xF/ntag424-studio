@@ -136,6 +136,8 @@ export interface CheckInput {
   choice: KeyChoice;
   /** Saved tags (vault entries). */
   entries: VaultEntry[];
+  /** The NDEF file last read from the tag and the link it held (used when the link is that one). */
+  tagFile?: { url: string; hex: string } | null;
 }
 
 const lastKey = (uid: string) => `lastTap.${uid}`;
@@ -149,6 +151,8 @@ export function lastAccepted(uid: string): number | null {
 interface Layout {
   sdm: SdmSettings;
   source: LayoutSource;
+  /** The NDEF file as read from the tag, when the link came from it: offsets are taken from it. */
+  fileHex?: string | null;
 }
 /** A set of keys to try: fixed key references, or the saved keys of one tag. */
 type KeySet = { kind: 'fixed'; meta: KeyRef | null; file: KeyRef | null } | { kind: 'saved'; entry: VaultEntry };
@@ -167,8 +171,8 @@ interface Attempt {
 
 const isKeyNo = (c: number) => c >= 0 && c <= 4;
 
-function verify(url: string, sdm: SdmSettings, meta: KeyRef | null, file: KeyRef | null): Promise<SunVerifyResult> {
-  return api.sunVerify({ url, sdm, metaReadKey: meta, fileReadKey: file, lastCounter: null });
+function verify(url: string, sdm: SdmSettings, meta: KeyRef | null, file: KeyRef | null, fileHex: string | null = null): Promise<SunVerifyResult> {
+  return api.sunVerify({ url, sdm, metaReadKey: meta, fileReadKey: file, lastCounter: null, fileHex });
 }
 
 /**
@@ -177,14 +181,14 @@ function verify(url: string, sdm: SdmSettings, meta: KeyRef | null, file: KeyRef
  */
 async function decrypt(url: string, layout: Layout, meta: KeyRef): Promise<{ r: SunVerifyResult; sdm: SdmSettings }> {
   let sdm: SdmSettings = { ...layout.sdm, fileRead: NEVER, macInputOffset: null, macOffset: null };
-  let r = await verify(url, sdm, meta, null);
+  let r = await verify(url, sdm, meta, null, layout.fileHex);
   const tag = r.piccDataTag;
   if (layout.source === 'link' && tag !== null && (tag & 0x30) === 0) {
     const hasUid = (tag & 0x80) !== 0;
     const hasCtr = (tag & 0x40) !== 0;
     if ((tag & 0x0f) === (hasUid ? 7 : 0) && (hasUid !== sdm.uidMirror || hasCtr !== sdm.readCtrMirror)) {
       sdm = { ...sdm, uidMirror: hasUid, readCtrMirror: hasCtr, ctrRet: hasCtr ? FREE : NEVER };
-      r = await verify(url, sdm, meta, null);
+      r = await verify(url, sdm, meta, null, layout.fileHex);
     }
   }
   return { r, sdm: { ...layout.sdm, uidMirror: sdm.uidMirror, readCtrMirror: sdm.readCtrMirror, ctrRet: sdm.ctrRet } };
@@ -220,7 +224,7 @@ async function attempt(url: string, layout: Layout, keys: KeySet): Promise<Attem
 
   // A plain serial number: only the saved tag with that serial number can have made the link.
   if (!isKeyNo(s.metaRead) && entry && s.uidMirror) {
-    const r = await verify(url, { ...s, fileRead: NEVER, macInputOffset: null, macOffset: null }, null, null);
+    const r = await verify(url, { ...s, fileRead: NEVER, macInputOffset: null, macOffset: null }, null, null, layout.fileHex);
     if (r.uid !== entry.uid) return { ok: null, failure: 'no-tag', result: r };
   }
   if (!fileRefs.length) return { ok: null, failure: 'no-key', result: null };
@@ -240,7 +244,7 @@ async function attempt(url: string, layout: Layout, keys: KeySet): Promise<Attem
       sdm = d.sdm;
     }
     for (const ref of fileRefs) {
-      const r = await verify(url, sdm, meta, ref);
+      const r = await verify(url, sdm, meta, ref, layout.fileHex);
       last = r;
       if (r.macValid === true) return { ok: { result: r, entry, source: layout.source }, failure: null, result: r };
     }
@@ -259,7 +263,7 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
     if (!isKeyNo(input.tagSdm.fileRead)) {
       return { kind: 'cant', reason: 'No MAC in the tag URI', result: null, source: 'tag' };
     }
-    layouts.push({ sdm: input.tagSdm, source: 'tag' });
+    layouts.push({ sdm: input.tagSdm, source: 'tag', fileHex: input.tagFile && input.tagFile.url === url ? input.tagFile.hex : null });
   }
   const codes = findCodes(url);
   if (codes) layouts.push({ sdm: guessSettings(codes, 'none'), source: 'link' }, { sdm: guessSettings(codes, 'text'), source: 'link' });

@@ -9,6 +9,7 @@
 //
 // Only read access, the communication mode and the secure-link (SDM) settings
 // are kept; write, read-write and change become "never" (F). Keys are not touched.
+import { settings } from '../../state/settings';
 import { computed, ref, watch } from 'vue';
 import { CircleAlert, CircleCheck, CircleX, LoaderCircle, Lock, LockOpen, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -132,7 +133,7 @@ async function onContinue(at: number) {
 /** Reads the link on the tag (like a phone tap, it moves a secure link's tap counter on by one). */
 async function readPlanLink(fs: FileSettings): Promise<PlanLink> {
   try {
-    const info = await call(() => api.ndefRead());
+    const info = await call(() => api.ndefRead(settings.readInSession));
     const uri = info.records.find((r) => r.uri)?.uri ?? null;
     const dynamic = !!uri && linkIsDynamic(fs, info.nlen);
     return { url: uri ? linkTemplate(uri, dynamic) : null, dynamic, readable: true };
