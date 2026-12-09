@@ -2,15 +2,12 @@
 #
 #   1. bump     sets the version (tauri.conf.json, Cargo.toml/.lock, package.json),
 #               commits "Release vX.Y.Z" on main and tags vX.Y.Z
-#   2. build    macOS universal .dmg (not signed), Windows .msi + setup .exe,
+#   2. build    macOS universal .dmg (not signed), Windows setup .exe,
 #               Linux .AppImage, attached to a draft release
 #   3. publish  makes the release public once every build succeeded
 #   4. homebrew updates Casks/ntag424-studio.rb in orls0xF/homebrew-tap
 #               (needs secret TAP_DEPLOY_KEY: SSH deploy key with write access on the tap)
-#   5. winget   opens the PR on microsoft/winget-pkgs
-#               (needs secret WINGET_TOKEN: classic PAT, public_repo + workflow;
-#               the very first version is submitted by hand, see packaging/README.md)
-# Steps 4 and 5 are skipped while their secret is not set.
+# Step 4 is skipped while its secret is not set.
 name: Release
 
 on:
@@ -57,9 +54,9 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: --target universal-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
           - platform: windows-latest
-            args: ''
+            args: --bundles nsis
           - platform: ubuntu-22.04
             args: --bundles appimage
     runs-on: ${{ matrix.platform }}
@@ -92,7 +89,7 @@ jobs:
           releaseName: NTAG 424 Studio v__VERSION__
           releaseBody: |
             macOS (universal, not signed: first launch via System Settings > Privacy & Security > Open Anyway), Windows, Linux AppImage.
-            `brew install --cask orls0xF/tap/ntag424-studio` · `winget install orls0xF.NTAG424Studio`
+            `brew install --cask orls0xF/tap/ntag424-studio`
           releaseDraft: true
           args: ${{ matrix.args }}
 
@@ -132,18 +129,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/ntag424-studio.rb
           git commit -m "ntag424-studio $VERSION" && git push
-
-  winget:
-    needs: publish
-    runs-on: ubuntu-24.04
-    env:
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-    steps:
-      - uses: vedantmgoyal9/winget-releaser@main
-        if: env.WINGET_TOKEN != ''
-        with:
-          identifier: orls0xF.NTAG424Studio
-          version: ${{ inputs.version }}
-          release-tag: v${{ inputs.version }}
-          installers-regex: '_x64-setup\.exe$'
-          token: ${{ secrets.WINGET_TOKEN }}

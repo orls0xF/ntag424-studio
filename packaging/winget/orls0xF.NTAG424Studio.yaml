@@ -1,8 +1,0 @@
-# winget version manifest. Submit the three files of this folder to
-# microsoft/winget-pkgs under manifests/o/orls0xF/NTAG424Studio/<version>/
-# (packaging/update.sh fills version and hash after a release).
-PackageIdentifier: orls0xF.NTAG424Studio
-PackageVersion: 0.1.0
-DefaultLocale: en-US
-ManifestType: version
-ManifestVersion: 1.6.0

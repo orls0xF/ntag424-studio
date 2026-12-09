@@ -1,5 +1,5 @@
 # Homebrew cask. Lives in the tap repo orls0xF/homebrew-tap as Casks/ntag424-studio.rb.
-# Version and sha256 are filled by packaging/update.sh after a release.
+# Version and sha256 are filled by the release workflow (.github/workflows/release.yml).
 cask "ntag424-studio" do
   version "0.1.0"
   sha256 "__SHA256_DMG__"
