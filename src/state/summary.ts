@@ -25,7 +25,7 @@
 
 import { computed, effectScope, reactive, readonly, watch } from 'vue';
 import * as api from '../lib/api';
-import type { AccessCond, FileSettings, Hex, NdefReadInfo } from '../lib/types';
+import type { AccessCond, CryptoMode, FileSettings, Hex, NdefReadInfo } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
 import { linkIsDynamic } from '../lib/secureLink';
 import { hexToBytes } from '../lib/hex';
@@ -98,8 +98,8 @@ export interface TagSummary {
   keyStates: readonly KeysState[];
   /** Plain message when the last keys check was inconclusive. */
   keysNote: string | null;
-  /** True once any key was accepted on this tag: it works in the normal (AES) mode, so LRP is off. */
-  aesConfirmed: boolean;
+  /** Crypto mode told by an accepted key on this tag (null = not known yet). */
+  cryptoMode: CryptoMode | null;
   link: LinkSummary;
   /** Plain message when the link could not be read. */
   linkNote: string | null;
@@ -133,7 +133,7 @@ const state = reactive({
   loading: false,
   keyStates: ['unknown', 'unknown', 'unknown', 'unknown', 'unknown'] as KeysState[],
   keysNote: null as string | null,
-  aesConfirmed: false,
+  cryptoMode: null as CryptoMode | null,
   genuine: 'unknown' as GenuineState,
   checkingGenuine: false,
   genuineNote: null as string | null,
@@ -161,7 +161,7 @@ function reset(): void {
   state.loading = false;
   state.keyStates = ['unknown', 'unknown', 'unknown', 'unknown', 'unknown'];
   state.keysNote = null;
-  state.aesConfirmed = false;
+  state.cryptoMode = null;
   state.genuine = 'unknown';
   state.checkingGenuine = false;
   state.genuineNote = null;
@@ -472,7 +472,7 @@ function noteKeys(keys: Exclude<KeysState, 'checking'>, which: number | 'all' = 
 function learnFromAuth(o: api.AuthOutcome): void {
   if (!(o.keyNo >= 0 && o.keyNo <= 4) || !cardReady.value) return;
   if (o.ok) {
-    state.aesConfirmed = true;
+    state.cryptoMode = o.mode ?? state.cryptoMode;
     // A key from the vault: its bytes are not known here; it is "yours" unless it was already found to be the factory key.
     const next: KeysState = o.factory === true ? 'factory' : o.factory === false ? 'custom' : state.keyStates[o.keyNo] === 'factory' ? 'factory' : 'custom';
     state.keyStates[o.keyNo] = next;
@@ -542,7 +542,7 @@ const summary: Readonly<TagSummary> = readonly(
     keys: computed(() => state.keyStates[0]),
     keyStates: computed(() => state.keyStates),
     keysNote: computed(() => state.keysNote),
-    aesConfirmed: computed(() => state.aesConfirmed),
+    cryptoMode: computed(() => state.cryptoMode ?? app.tag?.cryptoMode ?? null),
     link,
     linkNote: computed(() => state.linkNote ?? (state.ndef ? null : state.files[2].settingsNote)),
     writeProtection: computed(() => writeProtectionOf(state.files[2].settings)),
@@ -573,7 +573,7 @@ function install(): void {
       else if (change === 'keys') {
         state.keyStates = state.keyStates.map(() => 'unknown');
         state.keysNote = null;
-        state.aesConfirmed = false;
+        state.cryptoMode = null;
       }
       scheduleAutoRefresh();
     });

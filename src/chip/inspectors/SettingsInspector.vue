@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Configuration inspector (SetConfiguration), in two zones.
-//   INFO     Random ID, LRP, failed-auth counter: state when known
+//   INFO     Random ID, crypto mode (AES / LRP), failed-auth counter: state when known
 //   ACTIONS  Random ID on, LRP on (both irreversible: exact phrase from api.ts
 //            CONFIRM, checked again by the backend), failed-auth counter (an
 //            editable value; a risky limit asks for CONFIRM.keyLockout).
@@ -26,8 +26,8 @@ const rid = computed<Pill>(() => {
 const lrp = computed<Pill>(() => {
   const f = configFacts.value.lrp;
   if (!present.value) return { text: '–', tone: '' };
-  if (f.state === 'on') return { text: 'on', tone: 'vbadge-warn' };
-  if (f.state === 'off') return { text: 'off', tone: '' };
+  if (f.state === 'on') return { text: 'LRP', tone: '' };
+  if (f.state === 'off') return { text: 'AES', tone: '' };
   return { text: 'unknown', tone: '' };
 });
 const ctr = computed<Pill>(() => {
@@ -124,7 +124,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
       <dl class="info-dl">
         <dt><Explain term="random UID">Random ID</Explain></dt>
         <dd><span class="vbadge" :class="rid.tone">{{ rid.text }}</span></dd>
-        <dt><Explain term="LRP">LRP</Explain></dt>
+        <dt><Explain term="LRP">Crypto mode</Explain></dt>
         <dd><span class="vbadge" :class="lrp.tone">{{ lrp.text }}</span></dd>
         <dt>Failed-auth counter</dt>
         <dd>
@@ -132,7 +132,6 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           <span v-if="!configFacts.failedCtr && present" class="text-[11.5px] text-subtle">factory {{ FAILED_CTR_FACTORY.limit }} / −{{ FAILED_CTR_FACTORY.decrement }}</span>
         </dd>
       </dl>
-      <p v-if="configFacts.lrp.state === 'on'" class="mt-3 text-[12px] text-warn">LRP · no auth in this app</p>
     </template>
 
     <template #actions>
@@ -203,7 +202,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     confirm-label="Turn on"
     :phrase="CONFIRM.lrp"
     irreversible
-    warning="Irreversible · no LRP auth in this app"
+    warning="Irreversible · AES auth off for good"
     :busy="lrpBusy"
     @close="lrpOpen = false"
     @confirm="confirmLrp"

@@ -47,8 +47,9 @@ UI. If you need to change it, change it here first and keep every side aligned.
 |---|---|---|
 | `error.rs` | done | `AppError` (serialises to `{code,message,sw}`), `AppResult` |
 | `ntag/crypto.rs` | done, tested | AES block/CBC/CMAC, `mac_truncate` (odd bytes), `pad_m2`, `crc32_nk`, `rotl1`, `xor16` |
+| `ntag/lrp.rs` | done, tested | LRP (AN12304): secret plaintexts, updated keys, eval, LRICB, CMAC-LRP; `LrpKey` (zeroized, no `Debug`) |
 | `ntag/apdu.rs` | done | `Transport` trait, `Response`, `wrap_native`, `MockTransport` (tests) |
-| `ntag/session.rs` | core-protocol | `Session`, EV2First/NonFirst auth, secure messaging Plain/MAC/Full, chaining |
+| `ntag/session.rs` | core-protocol | `Session` (mode AES or LRP), EV2/LRP First/NonFirst auth, secure messaging Plain/MAC/Full, chaining |
 | `ntag/commands.rs` | core-protocol | high-level tag commands (below) |
 | `ntag/model.rs` | core-model | `VersionInfo`, `FileSettings`, `AccessRights`, `SdmSettings`, `CommMode` + encode/decode |
 | `ntag/ndef.rs` | core-model | NDEF URI/Text records, T4T file (NLEN) encode/decode, URI prefix table |
@@ -104,6 +105,17 @@ snake_case Rust params.
   `SDMMAC = MACt(SesKey, file[MACInputOffset..MACOffset])` (the ASCII text, may be empty).
   SV1 (`C3 3C …`) gives the ENC key for SDMENCFileData, IV `E(SesENC, Ctr || 00×13)`.
 - Counter: `SDMReadCtr` resets to 0 when SDM is (re)enabled.
+- **LRP** (datasheet §9.2, §9.3, AN12304, AN12321): AuthenticateLRPFirst = `71`
+  with `KeyNo 06 020000000000`; part 1 answers `01 || RndB` (plain); part 2 sends
+  `RndA || MACLRP(SesAuthMAC, RndA || RndB)`, answer `ELRP(SesAuthENC, TI || PDCap2 || PCDCap2) ||
+  MACLRP(SesAuthMAC, RndB || RndA || enc)`. `SV = 00 01 00 80 || context || 96 69`,
+  master = `MACLRP(K, SV)`, MAC/ENC = its updated keys 0/1. NonFirst (`77`) answers
+  `PICCResp` only. EncCtr (32-bit, big-endian LRICB counter) starts at 1 after
+  First, 0 after NonFirst, advances per block; MAC/Full otherwise as AES. An AES
+  request to an LRP tag gets `919D`; an LRP request to an AES tag gets the AES
+  answer. SDM: PICCData = `PICCRand(8) || LRICB(MetaRead k0, ctr PICCRand)` (48
+  ASCII); `SV = 00 01 00 80 || [UID] [Ctr] [00…] || 1E E1`; SDMENCFileData counter
+  `Ctr(LE) || 000000`.
 
 ## Tauri commands
 
@@ -122,7 +134,7 @@ Reader
 
 Tag
 - `tag_info() -> TagInfo` (anticollision UID, ATS if available, GetVersion decoded, selects NDEF app)
-- `auth(keyNo: number, key: KeyRef) -> SessionInfo` (EV2First)
+- `auth(keyNo, key: KeyRef, mode: CryptoMode | null) -> SessionInfo` (null = mode known for the tag, else AES with an LRP retry on `919D`; `SessionInfo.mode`, `TagInfo.cryptoMode`)
 - `auth_logout() -> void`
 - `session_info() -> SessionInfo | null`
 - `tag_get_card_uid() -> string` (needs session)
@@ -148,7 +160,7 @@ Configuration
 
 SUN
 - `sun_build_template(input: SunTemplateInput) -> SunTemplate` (pure)
-- `sun_verify(input: SunVerifyInput) -> SunVerifyResult` (pure, works offline)
+- `sun_verify(input: SunVerifyInput) -> SunVerifyResult` (pure, works offline; `input.mode` aes | lrp, also on `SunTemplateInput`)
 
 Console
 - `apdu_raw(hex, confirm: string | null) -> RawApduResult`
@@ -208,9 +220,9 @@ Vault
   template has no counter.
 - SUN template `offsets[].name` is one of `URIText`, `PICCData`, `UID`,
   `SDMReadCtr`, `SDMENCFileData`, `SDMMACInput`, `SDMMAC` (`SunOffsetName`).
-- AuthenticateEV2First is always requested in AES mode (PCDCap2.1 = 00); a tag
-  in LRP mode rejects it, so part-1 card errors other than 91AE/91AD/9140 carry
-  an LRP hint.
+- The crypto mode learned per card connection (auth or LRP enable) is kept in
+  `AppState` and used by the next `auth` and `tag_info`; `lib/api.ts` passes the
+  last known mode to the SUN calls.
 - SUN `{MACSTART}` default: the MAC input starts at the first byte of the URL
   text after the abbreviated NDEF URI prefix (e.g. after `https://www.`).
 - `apdu-log` `in` entries carry the response data in `hex` and the status word

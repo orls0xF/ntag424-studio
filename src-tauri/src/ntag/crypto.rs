@@ -76,7 +76,7 @@ pub fn aes_cbc_decrypt(key: &Key16, iv: &[u8; 16], data: &[u8]) -> Vec<u8> {
     out
 }
 
-fn dbl(b: &[u8; 16]) -> [u8; 16] {
+pub(crate) fn dbl(b: &[u8; 16]) -> [u8; 16] {
     let mut out = [0u8; 16];
     let mut carry = 0u8;
     for i in (0..16).rev() {

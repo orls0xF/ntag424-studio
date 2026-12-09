@@ -2,7 +2,7 @@
 // the failed-try counter of the tag on the reader, and the three changes.
 //
 // The tag tells only part of this: Random ID shows from the outside, LRP is
-// known to be off once any key was accepted, and the failed-try counter can
+// told by any accepted key, and the failed-try counter can
 // never be read back. What this app itself set on a tag (in this run) is
 // remembered here, per tag, so the chip can show it.
 //
@@ -70,7 +70,7 @@ export const configFacts = computed<ConfigFacts>(() => {
   const l = summary.present ? (learned.get(tagKey.value) ?? {}) : {};
   const ridSeen = summary.present && summary.identified && summary.uidRandom;
   const randomId: Fact = !summary.present || !summary.identified ? { state: 'unknown', setHere: false } : ridSeen || l.randomId ? { state: 'on', setHere: !ridSeen } : { state: 'off', setHere: false };
-  const lrp: Fact = l.lrp ? { state: 'on', setHere: true } : summary.aesConfirmed ? { state: 'off', setHere: false } : { state: 'unknown', setHere: false };
+  const lrp: Fact = l.lrp ? { state: 'on', setHere: true } : summary.cryptoMode ? { state: summary.cryptoMode === 'lrp' ? 'on' : 'off', setHere: false } : { state: 'unknown', setHere: false };
   return { randomId, randomIdPending: !!l.randomId && !ridSeen, lrp, failedCtr: l.failedCtr ?? null };
 });
 

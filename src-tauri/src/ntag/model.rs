@@ -29,6 +29,9 @@ pub const UID_ASCII_LEN: u32 = 14;
 pub const READ_CTR_ASCII_LEN: u32 = 6;
 /// Length in the file of the ASCII-mirrored encrypted PICCData (16 bytes, AES mode).
 pub const PICC_DATA_ASCII_LEN: u32 = 32;
+/// Length in the file of the ASCII-mirrored PICCData in LRP mode
+/// (`PICCRand(8) || 16 encrypted bytes` as 48 hex characters).
+pub const PICC_DATA_ASCII_LEN_LRP: u32 = 48;
 /// Length in the file of the ASCII-mirrored SDMMAC (8 bytes).
 pub const MAC_ASCII_LEN: u32 = 16;
 
@@ -48,6 +51,16 @@ const SDM_OPT_ASCII: u8 = 0x01;
 // ---------------------------------------------------------------------------
 // Communication mode
 // ---------------------------------------------------------------------------
+
+/// Secure-messaging mode of the tag (datasheet §9, PDCap2.1 bit 1): AES
+/// (factory) or LRP (enabled for good with SetConfiguration option 05).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CryptoMode {
+    #[default]
+    Aes,
+    Lrp,
+}
 
 /// Communication mode of a file (datasheet Table 22 "CommunicationModes").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

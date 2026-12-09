@@ -2,7 +2,7 @@
 // docs/ARCHITECTURE.md. Arguments are camelCase (Tauri maps them to snake_case).
 import { invoke, listen, type UnlistenFn } from './bridge';
 import type {
-  AccessCond, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData,
+  AccessCond, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, CryptoMode, FileData,
   FileSettings, FileSettingsInput, Hex, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecordInput,
   OriginalityResult, RawApduResult, ReaderInfo, ReaderStatus, SessionInfo, SunTemplate,
   SunTemplateInput, SunVerifyInput, SunVerifyResult, TagInfo, VaultEntry, VaultStatus,
@@ -76,6 +76,8 @@ export interface AuthOutcome {
   factory: boolean | null;
   /** Status word of a failed attempt (0x91AE = wrong key), null otherwise. */
   sw: number | null;
+  /** Mode of the accepted session, null when not told. */
+  mode: CryptoMode | null;
 }
 const authListeners = new Set<(o: AuthOutcome) => void>();
 
@@ -106,16 +108,24 @@ export const onApduLog = (cb: (e: ApduLogEntry) => void): Promise<UnlistenFn> =>
   listen<ApduLogEntry>('apdu-log', (e) => cb(e.payload));
 
 // tag
-export const tagInfo = () => invoke<TagInfo>('tag_info');
-export const auth = (keyNo: number, key: KeyRef) =>
-  invoke<SessionInfo>('auth', { keyNo, key }).then(
+/** Crypto mode of the tag on the reader, as last told by tag_info or an accepted key; SUN calls default to it. */
+let tagMode: CryptoMode | null = null;
+export const tagInfo = () =>
+  invoke<TagInfo>('tag_info').then((t) => {
+    tagMode = t.cryptoMode;
+    return t;
+  });
+/** `mode` null: the mode known for the tag, else AES with an LRP retry. */
+export const auth = (keyNo: number, key: KeyRef, mode: CryptoMode | null = null) =>
+  invoke<SessionInfo>('auth', { keyNo, key, mode }).then(
     (s) => {
-      tellAuth({ keyNo, ok: true, factory: isFactoryRef(key), sw: null });
+      tagMode = s.mode;
+      tellAuth({ keyNo, ok: true, factory: isFactoryRef(key), sw: null, mode: s.mode });
       return s;
     },
     (e: unknown) => {
       const sw = typeof e === 'object' && e !== null && typeof (e as { sw?: unknown }).sw === 'number' ? (e as { sw: number }).sw : null;
-      tellAuth({ keyNo, ok: false, factory: isFactoryRef(key), sw });
+      tellAuth({ keyNo, ok: false, factory: isFactoryRef(key), sw, mode: null });
       throw e;
     },
   );
@@ -142,21 +152,24 @@ export const keyGenerate = () => invoke<Hex>('key_generate');
 export const keyChange = (req: ChangeKeyRequest, allow: Ack[] = []) =>
   changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, allow }), { keyNo: req.keyNo }).then((r) => {
     // The change ends by authenticating with the new key: when it worked, the slot holds that key.
-    if (r.verified) tellAuth({ keyNo: r.keyNo, ok: true, factory: req.newKey.kind === 'hex' ? ZERO_KEY.test(req.newKey.hex.replace(/\s+/g, '')) : false, sw: null });
+    if (r.verified) tellAuth({ keyNo: r.keyNo, ok: true, factory: req.newKey.kind === 'hex' ? ZERO_KEY.test(req.newKey.hex.replace(/\s+/g, '')) : false, sw: null, mode: null });
     return r;
   });
 
 // configuration
 export const configSetRandomId = (allow: Ack[]) => changing('content', invoke<void>('config_set_random_id', { allow }));
-export const configEnableLrp = (allow: Ack[]) => changing('keys', invoke<void>('config_enable_lrp', { allow }));
+export const configEnableLrp = (allow: Ack[]) =>
+  changing('keys', invoke<void>('config_enable_lrp', { allow }).then(() => void (tagMode = 'lrp')));
 export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, allow: Ack[] = []) =>
   changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, allow }));
 
 // SUN
-export const sunBuildTemplate = (input: SunTemplateInput) => invoke<SunTemplate>('sun_build_template', { input });
+export const sunBuildTemplate = (input: SunTemplateInput) =>
+  invoke<SunTemplate>('sun_build_template', { input: { mode: tagMode ?? 'aes', ...input } });
 /** ChangeFileSettings command data (hex) computed by the Rust encoder that sends it. */
 export const fileSettingsEncode = (input: FileSettingsInput) => invoke<string>('file_settings_encode', { input });
-export const sunVerify = (input: SunVerifyInput) => invoke<SunVerifyResult>('sun_verify', { input });
+export const sunVerify = (input: SunVerifyInput) =>
+  invoke<SunVerifyResult>('sun_verify', { input: { mode: tagMode ?? 'aes', ...input } });
 
 // console
 export const apduRaw = (hex: Hex, allow: Ack[] = []) => changing('keys', invoke<RawApduResult>('apdu_raw', { hex, allow }));

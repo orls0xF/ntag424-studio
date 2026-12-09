@@ -13,16 +13,20 @@
 //! ```
 //!
 //! so with a short record the URL text (after the abbreviated prefix such as
-//! `https://`) starts at file offset 7. Only AES mode is supported (not LRP).
+//! `https://`) starts at file offset 7. AES and LRP modes (§9.3.4–§9.3.9).
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppError, AppResult};
-use crate::ntag::crypto::{Key16, ZERO_IV, aes_cbc_decrypt, aes_ecb_encrypt_block, cmac, cmac_t};
+use crate::ntag::crypto::{
+    Key16, ZERO_IV, aes_cbc_decrypt, aes_ecb_encrypt_block, cmac, cmac_t, mac_truncate,
+};
+use crate::ntag::lrp::LrpKey;
 use crate::ntag::model::{
-    ACCESS_FREE, ACCESS_NEVER, AccessRights, CommMode, FileSettingsInput, MAC_ASCII_LEN,
-    MAX_KEY_NO, MAX_U24, NO_MIRROR_OFFSET, PICC_DATA_ASCII_LEN, READ_CTR_ASCII_LEN, SdmSettings,
-    UID_ASCII_LEN, validate_file_settings_input,
+    ACCESS_FREE, ACCESS_NEVER, AccessRights, CommMode, CryptoMode, FileSettingsInput,
+    MAC_ASCII_LEN, MAX_KEY_NO, MAX_U24, NO_MIRROR_OFFSET, PICC_DATA_ASCII_LEN,
+    PICC_DATA_ASCII_LEN_LRP, READ_CTR_ASCII_LEN, SdmSettings, UID_ASCII_LEN,
+    validate_file_settings_input,
 };
 use crate::ntag::ndef::{
     NDEF_FILE_SIZE, record_header_len, split_uri_prefix, t4t_wrap, uri_payload,
@@ -61,6 +65,9 @@ pub struct SunTemplateInput {
     pub access: AccessRights,
     /// Communication mode to apply to file 02.
     pub comm_mode: CommMode,
+    /// Crypto mode of the tag: LRP PICCData takes 48 characters (default AES).
+    #[serde(default)]
+    pub mode: CryptoMode,
 }
 
 /// [`SunOffset::name`] of the URL text after the abbreviated URI prefix.
@@ -122,6 +129,8 @@ pub struct SunVerifyRequest<'a> {
     pub file_read_key: Option<&'a Key16>,
     /// Last accepted counter, for the replay check.
     pub last_counter: Option<u32>,
+    /// Crypto mode of the tag.
+    pub mode: CryptoMode,
 }
 
 /// Overall verdict of a SUN verification.
@@ -228,9 +237,9 @@ enum Token {
 }
 
 impl Token {
-    fn placeholder_len(self) -> u32 {
+    fn placeholder_len(self, mode: CryptoMode) -> u32 {
         match self {
-            Token::Picc => PICC_DATA_ASCII_LEN,
+            Token::Picc => picc_len(mode),
             Token::Uid => UID_ASCII_LEN,
             Token::Ctr => READ_CTR_ASCII_LEN,
             Token::Enc(n) => n,
@@ -282,7 +291,15 @@ fn parse_token(name: &str) -> AppResult<Token> {
 
 /// Expands the template: returns the URL with `0` placeholders and each
 /// token with its byte position in that URL.
-fn expand_template(template: &str) -> AppResult<(String, Vec<(Token, usize)>)> {
+/// ASCII length of the PICCData mirror.
+fn picc_len(mode: CryptoMode) -> u32 {
+    match mode {
+        CryptoMode::Aes => PICC_DATA_ASCII_LEN,
+        CryptoMode::Lrp => PICC_DATA_ASCII_LEN_LRP,
+    }
+}
+
+fn expand_template(template: &str, mode: CryptoMode) -> AppResult<(String, Vec<(Token, usize)>)> {
     let mut url = String::with_capacity(template.len() + 64);
     let mut tokens: Vec<(Token, usize)> = Vec::new();
     let mut rest = template;
@@ -301,7 +318,7 @@ fn expand_template(template: &str) -> AppResult<(String, Vec<(Token, usize)>)> {
             )));
         }
         tokens.push((tok, url.len()));
-        url.extend(std::iter::repeat_n('0', tok.placeholder_len() as usize));
+        url.extend(std::iter::repeat_n('0', tok.placeholder_len(mode) as usize));
         rest = &after[close + 1..];
     }
     url.push_str(rest);
@@ -331,7 +348,7 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     if template.is_empty() {
         return Err(AppError::input("The URL template is empty"));
     }
-    let (url, tokens) = expand_template(template)?;
+    let (url, tokens) = expand_template(template, input.mode)?;
     let pos = |kind: fn(&Token) -> bool| tokens.iter().find(|(t, _)| kind(t)).map(|&(t, p)| (t, p));
     let picc = pos(|t| *t == Token::Picc);
     let uid = pos(|t| *t == Token::Uid);
@@ -435,7 +452,7 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     if let Some((_, p)) = picc {
         let o = off(p)?;
         sdm.picc_data_offset = Some(o);
-        add(OFFSET_PICC_DATA, o, PICC_DATA_ASCII_LEN);
+        add(OFFSET_PICC_DATA, o, picc_len(input.mode));
     }
     if let Some((_, p)) = uid {
         let o = off(p)?;
@@ -645,7 +662,78 @@ fn ctr_le(c: u32) -> [u8; 3] {
     [b[0], b[1], b[2]]
 }
 
-/// Verifies a SUN URL offline (AES mode).
+/// SDM file-read session key for the SDMMAC (`enc = false`) or
+/// SDMENCFileData (`enc = true`), AES or LRP (§9.3.9), from the mirrored
+/// `UID` / `SDMReadCtr` context.
+enum SdmKey {
+    Aes(zeroize::Zeroizing<Key16>),
+    Lrp(Box<LrpKey>),
+}
+
+impl SdmKey {
+    fn derive(key: &Key16, mode: CryptoMode, context: &[u8], enc: bool) -> Self {
+        let mut sv = Vec::with_capacity(32);
+        match mode {
+            CryptoMode::Aes => {
+                sv.extend_from_slice(if enc { &SV1_PREFIX } else { &SV2_PREFIX });
+                sv.extend_from_slice(context);
+                while !sv.len().is_multiple_of(16) {
+                    sv.push(0);
+                }
+                SdmKey::Aes(zeroize::Zeroizing::new(cmac(key, &sv)))
+            }
+            CryptoMode::Lrp => {
+                sv.extend_from_slice(&[0x00, 0x01, 0x00, 0x80]);
+                sv.extend_from_slice(context);
+                while !(sv.len() + 2).is_multiple_of(16) {
+                    sv.push(0);
+                }
+                sv.extend_from_slice(&[0x1E, 0xE1]);
+                let master = zeroize::Zeroizing::new(LrpKey::new(key, 0).cmac(&sv));
+                let (mac, enc_key) = LrpKey::pair(&master);
+                SdmKey::Lrp(Box::new(if enc { enc_key } else { mac }))
+            }
+        }
+    }
+
+    fn mac_t(&self, msg: &[u8]) -> [u8; 8] {
+        match self {
+            SdmKey::Aes(k) => cmac_t(k, msg),
+            SdmKey::Lrp(k) => mac_truncate(&k.cmac(msg)),
+        }
+    }
+
+    /// SDMENCFileData decryption; `ctr` is the SDMReadCtr.
+    fn decrypt_file_data(&self, ctr: u32, ct: &[u8]) -> Vec<u8> {
+        match self {
+            SdmKey::Aes(k) => {
+                let mut ivin = [0u8; 16];
+                ivin[..3].copy_from_slice(&ctr_le(ctr));
+                aes_cbc_decrypt(k, &aes_ecb_encrypt_block(k, &ivin), ct)
+            }
+            SdmKey::Lrp(k) => {
+                // SDMReadCtr (LSB first) || 000000h, counted as a big-endian integer.
+                let mut c = [0u8; 6];
+                c[..3].copy_from_slice(&ctr_le(ctr));
+                k.decrypt(&mut c, ct)
+            }
+        }
+    }
+}
+
+/// Decrypts mirrored PICCData: AES `E(K, IV 0, 16 bytes)`, LRP
+/// `PICCRand(8) || LRICB(K, ctr PICCRand, 16 bytes)` (§9.3.4).
+fn decrypt_picc(key: &Key16, mode: CryptoMode, data: &[u8]) -> Vec<u8> {
+    match mode {
+        CryptoMode::Aes => aes_cbc_decrypt(key, &ZERO_IV, data),
+        CryptoMode::Lrp => {
+            let mut ctr = data[..8].to_vec();
+            LrpKey::new(key, 0).decrypt(&mut ctr, &data[8..])
+        }
+    }
+}
+
+/// Verifies a SUN URL offline (AES or LRP mode).
 pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
     let sdm = req.sdm;
     let mut out = Outcome::default();
@@ -683,7 +771,7 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
         let enc = field(
             &file,
             sdm.picc_data_offset,
-            PICC_DATA_ASCII_LEN as usize,
+            picc_len(req.mode) as usize,
             "PICCData",
             &mut out,
         )
@@ -693,7 +781,7 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
                 out.missing("No SDMMetaRead key given: PICCData cannot be decrypted.")
             }
             (Some(ct), Some(key)) => {
-                let pt = aes_cbc_decrypt(key, &ZERO_IV, &ct);
+                let pt = decrypt_picc(key, req.mode, &ct);
                 let tag = pt[0];
                 res.picc_data_tag = Some(tag);
                 let has_uid = tag & 0x80 != 0;
@@ -808,18 +896,14 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
                 out.missing("UID or counter unknown: the SDMMAC session key cannot be derived.")
             }
             (Some(key), Some(input), Some(recv)) => {
-                let mut sv2 = SV2_PREFIX.to_vec();
+                let mut context = Vec::with_capacity(10);
                 if uid_in_sv && let Some(u) = uid {
-                    sv2.extend_from_slice(&u);
+                    context.extend_from_slice(&u);
                 }
                 if ctr_in_sv && let Some(c) = ctr {
-                    sv2.extend_from_slice(&ctr_le(c));
+                    context.extend_from_slice(&ctr_le(c));
                 }
-                while !sv2.len().is_multiple_of(16) {
-                    sv2.push(0);
-                }
-                let ses_mac = cmac(key, &sv2);
-                let expected = cmac_t(&ses_mac, input);
+                let expected = SdmKey::derive(key, req.mode, &context, false).mac_t(input);
                 let expected_hex = hex::encode_upper(expected);
                 let ok = ct_eq(expected_hex.as_bytes(), &recv.to_ascii_uppercase());
                 res.mac_expected = Some(expected_hex);
@@ -849,14 +933,10 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
                 out.fail("SDMENCFileData length is not a multiple of 16 bytes.")
             }
             (Some(ct), Some(key), Some(u), Some(c)) => {
-                let mut sv1 = SV1_PREFIX.to_vec();
-                sv1.extend_from_slice(&u);
-                sv1.extend_from_slice(&ctr_le(c));
-                let ses_enc = cmac(key, &sv1);
-                let mut ivin = [0u8; 16];
-                ivin[..3].copy_from_slice(&ctr_le(c));
-                let iv = aes_ecb_encrypt_block(&ses_enc, &ivin);
-                res.enc_plain_hex = Some(hex::encode_upper(aes_cbc_decrypt(&ses_enc, &iv, &ct)));
+                let mut context = u.to_vec();
+                context.extend_from_slice(&ctr_le(c));
+                let ses_enc = SdmKey::derive(key, req.mode, &context, true);
+                res.enc_plain_hex = Some(hex::encode_upper(ses_enc.decrypt_file_data(c, &ct)));
                 if res.mac_valid != Some(true) {
                     out.note(
                         "SDMENCFileData was decrypted but is not authenticated by a valid SDMMAC.",
@@ -928,6 +1008,7 @@ mod tests {
                 change: 0,
             },
             comm_mode: CommMode::Plain,
+            mode: CryptoMode::Aes,
         }
     }
 
@@ -947,6 +1028,7 @@ mod tests {
             meta_read_key: Some(key),
             file_read_key: Some(key),
             last_counter: last,
+            mode: CryptoMode::Aes,
         })
     }
 
@@ -1059,6 +1141,7 @@ mod tests {
             meta_read_key: None,
             file_read_key: None,
             last_counter: None,
+            mode: CryptoMode::Aes,
         });
         assert_eq!(r.verdict, SunVerdict::Incomplete);
 

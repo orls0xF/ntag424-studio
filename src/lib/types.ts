@@ -54,17 +54,22 @@ export interface VersionInfo {
   productName: string; // e.g. "NTAG 424 DNA"
   raw: Hex;
 }
+/** Secure-messaging mode of the tag (LRP: enabled for good). */
+export type CryptoMode = 'aes' | 'lrp';
 export interface TagInfo {
   anticollisionUid: Hex;
   ats: Hex | null;
   version: VersionInfo;
   randomIdLikely: boolean;
   ndefAppSelected: boolean;
+  /** known from an authentication on this connection */
+  cryptoMode: CryptoMode | null;
 }
 export interface SessionInfo {
   keyNo: number;
   ti: Hex;
   cmdCtr: number;
+  mode: CryptoMode;
 }
 export interface OriginalityResult {
   uid: Hex;
@@ -198,6 +203,8 @@ export interface SunTemplateInput {
   readCtrLimit: number | null;
   access: AccessRights; // access rights to apply to file 02
   commMode: CommMode;
+  /** LRP PICCData takes 48 characters; default aes */
+  mode?: CryptoMode;
 }
 /** Names of the regions in SunTemplate.offsets (pinned by a test in sun.rs). */
 export type SunOffsetName = 'URIText' | 'PICCData' | 'UID' | 'SDMReadCtr' | 'SDMENCFileData' | 'SDMMACInput' | 'SDMMAC';
@@ -218,6 +225,8 @@ export interface SunVerifyInput {
   fileReadKey: KeyRef | null;
   /** last accepted counter, for replay check */
   lastCounter: number | null;
+  /** default aes */
+  mode?: CryptoMode;
 }
 export interface SunVerifyResult {
   piccDataTag: number | null;

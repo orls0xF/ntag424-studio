@@ -131,6 +131,7 @@ const state = {
   session: null as SessionInfo | null,
   randomId: false,
   lrp: false,
+  lrpKnown: false,
   failedCtr: { enabled: false, limit: 1000, decrement: 10 },
   versionFrame: 0,
   vaultFiles: new Map<string, VaultFile>([
@@ -422,6 +423,7 @@ const handlers: Record<string, Handler> = {
       version: v,
       randomIdLikely: state.randomId,
       ndefAppSelected: true,
+      cryptoMode: state.lrpKnown ? 'lrp' : null,
     };
   },
   auth: (a): SessionInfo => {
@@ -431,17 +433,18 @@ const handlers: Record<string, Handler> = {
     const key = resolveKey(a.key as KeyRef);
     state.session = null;
     const k = keyNo.toString(16).padStart(2, '0');
+    const name = state.lrp ? 'AuthenticateLRPFirst' : 'AuthenticateEV2First';
+    if (state.lrp && !state.lrpKnown) exchange(wrap(0x71, k + '00'), '', 0x919d, 'AuthenticateEV2First 1/2');
     if (state.lrp) {
-      exchange(wrap(0x71, k + '00'), '', 0x919e, 'AuthenticateEV2First 1/2');
-      fail('card', 'Parameter error: the tag is in LRP mode and AES authentication is not available', 0x919e);
-    }
-    exchange(wrap(0x71, k + '00'), bytesToHex(randomBytes(16)), 0x91af, 'AuthenticateEV2First 1/2');
+      state.lrpKnown = true;
+      exchange(wrap(0x71, k + '06020000000000'), '01' + bytesToHex(randomBytes(16)), 0x91af, `${name} 1/2`);
+    } else exchange(wrap(0x71, k + '00'), bytesToHex(randomBytes(16)), 0x91af, `${name} 1/2`);
     if (!sameKey(key, state.keys[keyNo].key)) {
-      exchange(wrap(0xaf, bytesToHex(randomBytes(32))), '', 0x91ae, 'AuthenticateEV2First 2/2');
+      exchange(wrap(0xaf, bytesToHex(randomBytes(32))), '', 0x91ae, `${name} 2/2`);
       fail('card', `Authentication with key ${keyNo} failed: wrong key`, 0x91ae);
     }
-    exchange(wrap(0xaf, bytesToHex(randomBytes(32))), bytesToHex(randomBytes(32)), 0x9100, 'AuthenticateEV2First 2/2');
-    state.session = { keyNo, ti: bytesToHex(randomBytes(4)), cmdCtr: 0 };
+    exchange(wrap(0xaf, bytesToHex(randomBytes(32))), bytesToHex(randomBytes(32)), 0x9100, `${name} 2/2`);
+    state.session = { keyNo, ti: bytesToHex(randomBytes(4)), cmdCtr: 0, mode: state.lrp ? 'lrp' : 'aes' };
     return { ...state.session };
   },
   auth_logout: () => {
@@ -698,6 +701,7 @@ const handlers: Record<string, Handler> = {
     requireSession(0);
     exchange(wrap(0x5c, '05' + bytesToHex(randomBytes(24))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
     state.lrp = true;
+    state.lrpKnown = true;
     state.session = null;
   },
   config_failed_ctr: (a) => {
@@ -918,6 +922,7 @@ export const demoControls = {
     state.sdmCounter = preset === 'blank' || preset === 'simple-link' ? 0 : 6;
     state.randomId = false;
     state.lrp = false;
+    state.lrpKnown = false;
     state.failedCtr = { enabled: false, limit: 1000, decrement: 10 };
     const vault = state.vaultFiles.get('/Users/demo/Documents/ntag424.vault');
     const row = vault?.entries.find((e) => e.uid === REAL_UID);

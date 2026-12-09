@@ -67,10 +67,10 @@ use it on tags you own or are authorised to manage.
 - **SUN / SDM**: build a URL template with placeholders such as `{PICC}` and
   `{MAC}`; the app computes every offset and the matching file settings.
   Offline verifier for scanned links (decrypts PICCData, checks the CMAC and the
-  counter).
-- **Keys**: unlock (authenticate) one key at a time, guided change-key flow
-  tied to the vault.
-- **Configuration**: Random ID, LRP, failed-authentication counter (danger zone).
+  counter), AES or LRP.
+- **Keys**: unlock (authenticate) one key at a time, AES or LRP (picked
+  automatically), guided change-key flow tied to the vault.
+- **Configuration**: Random ID, LRP mode (AES / LRP shown), failed-authentication counter (danger zone).
 - **Vault**: keys stored per tag UID in a file encrypted with your password
   (Argon2id + AES-256-GCM), history of every key, backup, auto-lock.
 - **APDU Console** and a live **APDU log** of everything sent to the tag.
@@ -131,7 +131,7 @@ against scripted APDUs, never a real reader or tag. Security issues: see
 ## How it works
 
 The Rust core (`src-tauri/src`) implements the NTAG 424 DNA protocol on top of
-PC/SC: AES-CMAC and secure messaging (`ntag/session.rs`), tag commands
+PC/SC: AES and LRP secure messaging (`ntag/session.rs`, `ntag/lrp.rs`), tag commands
 (`ntag/commands.rs`), settings and NDEF encoding (`ntag/model.rs`,
 `ntag/ndef.rs`), SUN templates and verification (`ntag/sun.rs`), the reader
 (`reader.rs`) and the vault (`vault.rs`). The Vue 3 UI (`src`) calls it through
