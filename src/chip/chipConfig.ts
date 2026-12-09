@@ -104,6 +104,15 @@ export async function enableLrp(phrase: string): Promise<ConfigResult> {
   return r;
 }
 
+/** Generic SetConfiguration (option byte + data hex). `phrase` is sent as its Ack when given. */
+export async function setOption(option: number, dataHex: string, phrase: string | null): Promise<ConfigResult> {
+  const data = dataHex.replace(/\s+/g, '').toUpperCase();
+  const r = await change(() => api.configSet(option, data, api.ackFor(phrase)));
+  if (r.ok && option === 0x00 && parseInt(data.slice(0, 2) || '0', 16) & 0x02) remember({ randomId: true });
+  if (r.ok && option === 0x05 && parseInt(data.slice(8, 10) || '0', 16) & 0x02) learned.set(tagKey.value, { ...(learned.get(tagKey.value) ?? {}), lrp: true });
+  return r;
+}
+
 /** Same rule as the backend: a limit under 10 or no decrement can block the master key for good. */
 export function failedCtrRisky(c: FailedCtr): boolean {
   return c.enabled && (c.limit < 10 || c.decrement === 0);
@@ -112,6 +121,6 @@ export function failedCtrRisky(c: FailedCtr): boolean {
 /** Sets the failed-try counter. `phrase` (CONFIRM.keyLockout) is sent only when the settings are risky. */
 export async function setFailedCtr(c: FailedCtr, phrase: string | null): Promise<ConfigResult> {
   const r = await change(() => api.configFailedCtr(c.enabled, c.limit, c.decrement, failedCtrRisky(c) ? api.ackFor(phrase) : []));
-  if (r.ok) remember({ failedCtr: c.enabled ? { ...c } : { ...FAILED_CTR_FACTORY, enabled: false } });
+  if (r.ok) remember({ failedCtr: { ...c } });
   return r;
 }

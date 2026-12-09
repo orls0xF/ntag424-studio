@@ -15,6 +15,7 @@ import type { AccessRights, AppError, CommMode, FileSettings, SunTemplateInput }
 import { FREE, NEVER } from '../../../lib/fileSettings';
 import { toAppError } from '../../../lib/errors';
 import { plainErrorWith } from '../../../lib/plainErrors';
+import { sdmDefaults } from '../../../state/settings';
 
 /** Everything the set-up applies besides the URL template. */
 export interface Recipe {
@@ -26,9 +27,10 @@ export interface Recipe {
   access: AccessRights;
 }
 
-/** The simple defaults. */
+/** The defaults (Settings → Set up SDM defaults). */
 export function defaultRecipe(): Recipe {
-  return { picc: 1, mac: 2, ctrRet: 1, readCtrLimit: null, commMode: 'plain', access: { read: FREE, write: 0, readWrite: 0, change: 0 } };
+  const d = sdmDefaults.value;
+  return { picc: d.piccKey, mac: d.macKey, ctrRet: d.ctrRetKey, readCtrLimit: null, commMode: d.commMode, access: { read: d.read, write: d.write, readWrite: d.readWrite, change: d.change } };
 }
 
 /** Size of the NDEF file when its settings are not known yet (NTAG 424 DNA: 256 bytes). */

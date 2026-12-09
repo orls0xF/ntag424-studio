@@ -2,11 +2,11 @@
 // APDU Console: send raw command APDUs with validation, decoder hints,
 // history (arrow keys) and a confirmation for commands that can permanently
 // change the tag (ChangeKey, ChangeFileSettings, SetConfiguration).
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { CornerDownLeft, CreditCard, LoaderCircle, SquareTerminal, Trash2, TriangleAlert } from '@lucide/vue';
 import * as api from '../lib/api';
 import { CONFIRM } from '../lib/api';
-import type { RawApduResult } from '../lib/types';
+import type { CommMode, RawApduResult } from '../lib/types';
 import { decodeApdu, validateApdu } from '../lib/apduDecode';
 import { normalizeHex, spacedHex } from '../lib/hex';
 import { app, call, cardReady } from '../state/app';
@@ -44,6 +44,22 @@ const confirmOpen = ref(false);
 let nextId = 1;
 
 const validation = computed(() => validateApdu(input.value));
+
+// In session: a wrapped native APDU (90 CMD 00 00 Lc body 00) is sent with the
+// session's secure messaging; the first `headerLen` body bytes stay plain.
+const inSession = ref(false);
+const smMode = ref<CommMode>('full');
+const HEADER_LEN: Record<number, number> = { 0xc4: 1, 0x5f: 1, 0x5c: 1, 0xf5: 1, 0xf6: 1, 0x64: 1, 0x3c: 1, 0xad: 7, 0x8d: 7 };
+const headerLen = ref(0);
+const useSession = computed(() => inSession.value && !!app.session);
+const native = computed(() => {
+  const b = normalizeHex(input.value);
+  if (!validation.value.ok || !b.startsWith('90') || b.length < 8) return null;
+  const lc = b.length > 10 ? parseInt(b.slice(8, 10), 16) : 0;
+  const body = b.slice(10, 10 + lc * 2);
+  return { cmd: parseInt(b.slice(2, 4), 16), body };
+});
+watch(() => native.value?.cmd, (c) => (headerLen.value = c === undefined ? 0 : (HEADER_LEN[c] ?? 0)));
 const hint = computed(() => (validation.value.ok ? decodeApdu(input.value) : null));
 
 function onKey(e: KeyboardEvent) {
@@ -78,7 +94,12 @@ async function send(phrase: string | null) {
   sending.value = true;
   const entry: Sent = { id: nextId++, at: new Date().toLocaleTimeString('en-GB'), cmd: hex, name: hint.value?.name ?? null, result: null, error: null };
   try {
-    const r = await call(() => api.apduRaw(hex, api.ackFor(phrase)));
+    const n = native.value;
+    const r = await call(() =>
+      useSession.value && n
+        ? api.nativeInSession(n.cmd, n.body.slice(0, headerLen.value * 2), n.body.slice(headerLen.value * 2), smMode.value, api.ackFor(phrase))
+        : api.apduRaw(hex, api.ackFor(phrase)),
+    );
     entry.result = r;
     if (r.sessionDropped) toast('warn', 'Key relocked', 'Raw commands end the session.');
   } catch (e) {
@@ -124,10 +145,22 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
               autofocus
               @keydown="onKey"
             />
-            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending || taskBusy" :title="taskBusy ? 'Busy' : undefined">
+            <button type="submit" class="btn btn-primary h-9" :disabled="!validation.ok || sending || taskBusy || (useSession && !native)" :title="taskBusy ? 'Busy' : undefined">
               <LoaderCircle v-if="sending" :size="14" class="spin" /><CornerDownLeft v-else :size="14" /> Send
             </button>
           </form>
+          <div v-if="app.session" class="flex flex-wrap items-center gap-3 text-xs">
+            <label class="flex items-center gap-1.5"><input v-model="inSession" type="checkbox" class="checkbox" /> In session (key {{ app.session.keyNo }})</label>
+            <template v-if="inSession">
+              <select v-model="smMode" class="select h-7" aria-label="Secure messaging mode">
+                <option value="plain">Plain</option>
+                <option value="mac">MAC</option>
+                <option value="full">Full</option>
+              </select>
+              <label class="flex items-center gap-1.5">Header <input v-model.number="headerLen" type="number" min="0" max="255" class="input mono h-7 w-14" /> bytes</label>
+              <span v-if="!native" class="text-warn">90 CMD 00 00 Lc … 00</span>
+            </template>
+          </div>
           <div class="flex min-h-5 items-center gap-3 text-xs">
             <span v-if="validation.error" class="text-danger">{{ validation.error }}</span>
             <span v-else-if="validation.bytes" class="text-subtle">{{ validation.bytes }} bytes</span>

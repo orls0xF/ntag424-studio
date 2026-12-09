@@ -184,6 +184,31 @@ async function applySettings(phrase: string | null) {
     applying.value = false;
   }
 }
+
+// ---- Raw ChangeFileSettings bytes (FileOption || AccessRights || [SDM…]); Acks from the bytes.
+const rawHex = ref('');
+watch(() => encoded.value.hex, (h) => (rawHex.value = h ?? ''), { immediate: true });
+const rawClean = computed(() => rawHex.value.replace(/\s+/g, '').toUpperCase());
+const rawValid = computed(() => /^([0-9A-F]{2}){3,}$/.test(rawClean.value));
+const rawChange = computed(() => (rawValid.value ? parseInt(rawClean.value.slice(2, 4), 16) & 0x0f : null));
+const rawPhrase = computed(() => (rawChange.value === NEVER ? CONFIRM.lockForever : rawChange.value === FREE ? CONFIRM.freeChange : null));
+const rawOpen = ref(false);
+async function applyRaw(phrase: string | null) {
+  applying.value = true;
+  try {
+    const fs = await run(() => api.fileChangeSettingsRaw(props.fileNo, rawClean.value, null, rawPhrase.value ? api.ackFor(phrase) : []), {
+      context: 'ChangeFileSettings (raw)',
+      success: `File ${props.fileNo} settings changed`,
+    });
+    if (fs) {
+      app.fileSettings = { ...app.fileSettings, [props.fileNo]: fs };
+      resetDraft();
+      rawOpen.value = false;
+    } else await loadFileSettings(props.fileNo, true);
+  } finally {
+    applying.value = false;
+  }
+}
 </script>
 
 <template>
@@ -337,6 +362,11 @@ async function applySettings(phrase: string | null) {
               Apply settings…
             </button>
           </div>
+          <form class="flex items-center gap-2" @submit.prevent="rawValid && (rawOpen = true)">
+            <label class="section-label shrink-0" :for="`raw-fs-${fileNo}`">Raw bytes</label>
+            <input :id="`raw-fs-${fileNo}`" v-model="rawHex" class="input mono h-8 flex-1 text-[12px]" :class="{ invalid: !!rawHex && !rawValid }" placeholder="FileOption AccessRights [SDM…]" spellcheck="false" autocomplete="off" />
+            <button type="submit" class="btn btn-sm" :class="rawPhrase ? 'btn-danger' : ''" :disabled="!rawValid">Send raw…</button>
+          </form>
         </template>
       </div>
     </section>
@@ -369,6 +399,19 @@ async function applySettings(phrase: string | null) {
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
       <p v-if="freeChange" class="mt-3 font-medium text-danger">C: Anyone</p>
       <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">SDM on · read ctr → 0</p>
+    </ConfirmDialog>
+    <ConfirmDialog
+      :open="rawOpen"
+      :title="`File 0${fileNo} settings · raw`"
+      :confirm-label="rawPhrase === CONFIRM.lockForever ? 'Lock forever' : 'Send'"
+      :phrase="rawPhrase"
+      :irreversible="rawPhrase === CONFIRM.lockForever"
+      warning="Irreversible · C: Never"
+      :busy="applying"
+      @close="rawOpen = false"
+      @confirm="applyRaw"
+    >
+      <p class="font-mono text-[12px] break-all">{{ fileNo.toString(16).padStart(2, '0').toUpperCase() }} {{ rawClean }}</p>
     </ConfirmDialog>
   </div>
 </template>

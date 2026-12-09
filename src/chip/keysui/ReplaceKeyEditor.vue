@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { verifyKeyChange } from '../../state/settings';
 // Inline editor "Replace Key N" in the key inspector: type or generate the new
 // value and send ChangeKey right away (Key 0 must be unlocked). The new value
 // stays visible in the inspector afterwards (state/knownKeys.ts).
@@ -95,7 +96,7 @@ async function apply() {
     note: null,
   };
   try {
-    const r = await call(() => api.keyChange(req, vaultOpen.value ? [] : ['no_backup']));
+    const r = await call(() => api.keyChange(req, vaultOpen.value ? [] : ['no_backup'], verifyKeyChange.value));
     rememberKey(props.keyNo, hex, 'replaced');
     if (r.savedToVault) void refreshVault();
     void readKeyVersion(props.keyNo);

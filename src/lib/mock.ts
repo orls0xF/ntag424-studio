@@ -162,6 +162,7 @@ const state = {
   ]),
   vaultPath: '/Users/demo/Documents/ntag424.vault' as string | null,
   vaultOpen: null as VaultFile | null,
+  autoLockMinutes: 15,
   logId: 0,
 };
 
@@ -288,7 +289,7 @@ function vaultStatus(): VaultStatus {
     exists: !!state.vaultPath && state.vaultFiles.has(state.vaultPath),
     unlocked: !!state.vaultOpen,
     entryCount: state.vaultOpen?.entries.length ?? 0,
-    autoLockMinutes: 15,
+    autoLockMinutes: state.autoLockMinutes,
   };
 }
 
@@ -410,10 +411,11 @@ const handlers: Record<string, Handler> = {
   // tag
   tag_info: (): TagInfo => {
     requireCard();
-    state.session = null;
     const v = versionInfo();
     exchange('FFCA000000', state.randomId ? '08' + bytesToHex(randomBytes(3)) : REAL_UID, 0x9000, 'GetData UID');
-    exchange('00A4040007D276000085010100', '', 0x9000, 'ISOSelect NDEF app');
+    // In a session the app is selected already; GetVersion runs in MAC mode.
+    if (state.session) tick();
+    else exchange('00A4040007D276000085010100', '', 0x9000, 'ISOSelect NDEF app');
     exchange('9060000000', v.raw.slice(0, 14), 0x91af, 'GetVersion 1/3');
     exchange('90AF000000', v.raw.slice(14, 28), 0x91af, 'GetVersion 2/3');
     exchange('90AF000000', v.raw.slice(28), 0x9100, 'GetVersion 3/3');
@@ -431,8 +433,20 @@ const handlers: Record<string, Handler> = {
     const keyNo = num(a, 'keyNo');
     if (!(keyNo >= 0 && keyNo <= 4)) fail('input', 'Key number must be between 0 and 4');
     const key = resolveKey(a.key as KeyRef);
-    state.session = null;
     const k = keyNo.toString(16).padStart(2, '0');
+    if (a.nonFirst) {
+      const s = requireSession();
+      exchange(wrap(0x77, k), bytesToHex(randomBytes(16)), 0x91af, 'AuthenticateNonFirst 1/2');
+      if (!sameKey(key, state.keys[keyNo].key)) {
+        state.session = null;
+        exchange(wrap(0xaf, bytesToHex(randomBytes(32))), '', 0x91ae, 'AuthenticateNonFirst 2/2');
+        fail('card', `Authentication with key ${keyNo} failed: wrong key`, 0x91ae);
+      }
+      exchange(wrap(0xaf, bytesToHex(randomBytes(32))), bytesToHex(randomBytes(16)), 0x9100, 'AuthenticateNonFirst 2/2');
+      state.session = { ...s, keyNo };
+      return { ...state.session };
+    }
+    state.session = null;
     const name = state.lrp ? 'AuthenticateLRPFirst' : 'AuthenticateEV2First';
     if (state.lrp && !state.lrpKnown) exchange(wrap(0x71, k + '00'), '', 0x919d, 'AuthenticateEV2First 1/2');
     if (state.lrp) {
@@ -461,8 +475,9 @@ const handlers: Record<string, Handler> = {
   originality_check: (): OriginalityResult => {
     requireCard();
     if (state.randomId && !state.session) {
-      exchange(wrap(0x3c, '00'), '', 0x919d, 'Read_Sig');
-      return { uid: REAL_UID, signature: null, valid: null, message: 'Random ID is enabled: authenticate first to read the signature.' };
+      const sig = bytesToHex(randomBytes(56));
+      exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
+      return { uid: '08' + bytesToHex(randomBytes(3)), signature: sig, valid: null, message: 'Random ID is enabled: signature read but not verified (it signs the real UID). Authenticate first to verify it.' };
     }
     const sig = bytesToHex(randomBytes(56));
     exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
@@ -572,13 +587,13 @@ const handlers: Record<string, Handler> = {
     if (state.session) tick();
     return state.sdmCounter;
   },
-  ndef_read: async (): Promise<NdefReadInfo> => {
+  ndef_read: async (a): Promise<NdefReadInfo> => {
     requireCard();
     const f = file(2);
     if (!canAccess([f.settings.access.read, f.settings.access.readWrite])) fail('card', 'Permission denied: NDEF file is not freely readable', 0x919d);
     // Read like a phone: the tag mirrors SDM data only outside a session.
     const free = f.settings.access.read === FREE || f.settings.access.readWrite === FREE;
-    const sessionDropped = !!state.session && f.settings.sdmEnabled && free;
+    const sessionDropped = !a.keepSession && !!state.session && f.settings.sdmEnabled && free;
     if (sessionDropped) {
       state.session = null;
       exchange('00A4040007D276000085010100', '', 0x9000, 'ISOSelectFile NDEF application');
@@ -623,6 +638,7 @@ const handlers: Record<string, Handler> = {
     requireCard();
     const req = a.req as ChangeKeyRequest;
     const allow = (a.allow as string[] | null) ?? [];
+    const verify = a.verify !== false;
     const n = req.keyNo;
     if (!(n >= 0 && n <= 4)) fail('input', 'Key number must be between 0 and 4');
     if (!(req.newKeyVersion >= 0 && req.newKeyVersion <= 255)) fail('input', 'Key version must be between 0 and 255');
@@ -657,16 +673,20 @@ const handlers: Record<string, Handler> = {
     }
     exchange(wrap(0xc4, n.toString(16).padStart(2, '0') + bytesToHex(randomBytes(40))), n === 0 ? '' : bytesToHex(randomBytes(8)), 0x9100, 'ChangeKey');
     state.keys[n] = { key: newKey, version: req.newKeyVersion };
-    state.session = null;
+    if (n === 0 || verify) state.session = null;
+    else tick();
     if (lift === 'after-write') demoControls.setCardPresent(false);
     let verified = false;
-    try {
-      handlers.auth({ keyNo: n, key: { kind: 'hex', hex: bytesToHex(newKey) } });
-      verified = true;
-    } catch {
-      verified = false;
+    if (verify) {
+      try {
+        handlers.auth({ keyNo: n, key: { kind: 'hex', hex: bytesToHex(newKey) } });
+        verified = true;
+      } catch {
+        verified = false;
+      }
     }
-    if (saved && verified) {
+    const accepted = verified || !verify;
+    if (saved && accepted) {
       const row = vaultRow(REAL_UID);
       for (const k of row.keys) if (k.keyNo === n && k.status === 'active') k.status = 'retired';
       const pending = [...row.keys].reverse().find((k) => k.keyNo === n && k.status === 'pending');
@@ -679,8 +699,11 @@ const handlers: Record<string, Handler> = {
       savedToVault: saved,
       verified,
       uid: REAL_UID,
-      pendingKeyId: saved && !verified ? pendingId : null,
-      message: verified
+      pendingKeyId: saved && !accepted ? pendingId : null,
+      ...(req.newKey.kind === 'random' && !saved ? { newKeyHex: bytesToHex(newKey) } : {}),
+      message: !verify
+        ? `Key ${n} changed; the tag accepted it, not verified by authenticating.`
+        : verified
         ? `Key ${n} changed and verified by authenticating with the new key.`
         : `Key ${n} was sent but authentication with the new key failed. The pending vault entry was kept.`,
     };
@@ -707,9 +730,9 @@ const handlers: Record<string, Handler> = {
   config_failed_ctr: (a) => {
     requireCard();
     const enabled = !!a.enabled;
-    const limit = enabled ? num(a, 'limit') : 1000;
-    const decrement = enabled ? num(a, 'decrement') : 10;
-    if (!(limit >= 1 && limit <= 0xffff) || !(decrement >= 0 && decrement <= 0xffff)) fail('input', 'Limit must be 1..65535 and decrement 0..65535');
+    const limit = num(a, 'limit');
+    const decrement = num(a, 'decrement');
+    if (!(limit >= (enabled ? 1 : 0) && limit <= 0xffff) || !(decrement >= 0 && decrement <= 0xffff)) fail('input', 'Limit must be 1..65535 and decrement 0..65535');
     if (enabled && (limit < 10 || decrement === 0) && !((a.allow as string[] | null) ?? []).includes('key_lockout')) {
       fail('confirmation_required', 'With this limit or decrement a few failed authentications can block key 0 permanently. Not confirmed: nothing was sent.');
     }
@@ -717,6 +740,59 @@ const handlers: Record<string, Handler> = {
     exchange(wrap(0x5c, '0A' + bytesToHex(randomBytes(16))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
     tick();
     state.failedCtr = { enabled, limit, decrement };
+  },
+
+  config_set: (a) => {
+    requireCard();
+    const option = num(a, 'option');
+    const data = hexToBytes(normalizeHex(str(a, 'dataHex')));
+    const allow = (a.allow as string[] | null) ?? [];
+    const need = (ack: string, msg: string) => {
+      if (!allow.includes(ack)) fail('confirmation_required', `${msg} Not confirmed: nothing was sent.`);
+    };
+    if (option === 0x00 && (data[0] ?? 0) & 0x02) need('random_id', 'Random ID cannot be disabled once enabled.');
+    const lrp = option === 0x05 && !!((data[4] ?? 0) & 0x02);
+    if (lrp && !state.lrp) need('lrp', 'LRP mode cannot be disabled.');
+    if (option === 0x0a && data.length === 5 && data[0] & 1) {
+      const limit = data[1] | (data[2] << 8);
+      const decr = data[3] | (data[4] << 8);
+      if (limit < 10 || decr === 0) need('key_lockout', 'With this limit or decrement a few failed authentications can block key 0 permanently.');
+    }
+    if (!data.length) fail('input', 'SetConfiguration needs option data');
+    requireSession(0);
+    exchange(wrap(0x5c, option.toString(16).padStart(2, '0') + bytesToHex(randomBytes(Math.ceil((data.length + 1) / 16) * 16 + 8))), bytesToHex(randomBytes(8)), 0x9100, `SetConfiguration ${option.toString(16).padStart(2, '0').toUpperCase()}`);
+    tick();
+    if (option === 0x00 && data[0] & 0x02) state.randomId = true;
+    if (option === 0x0a && data.length === 5) state.failedCtr = { enabled: !!(data[0] & 1), limit: data[1] | (data[2] << 8), decrement: data[3] | (data[4] << 8) };
+    if (lrp && !state.lrp) {
+      state.lrp = true;
+      state.lrpKnown = true;
+      state.session = null;
+    }
+  },
+  file_change_settings_raw: (a): FileSettings => {
+    requireCard();
+    const n = num(a, 'fileNo');
+    checkFileNo(n);
+    const d = hexToBytes(normalizeHex(str(a, 'dataHex')));
+    if (d.length < 3) fail('input', 'ChangeFileSettings data needs at least FileOption and AccessRights (3 bytes)');
+    const allow = (a.allow as string[] | null) ?? [];
+    const access = { readWrite: d[1] >> 4, change: d[1] & 15, read: d[2] >> 4, write: d[2] & 15 };
+    if (access.change === NEVER && !allow.includes('lock_forever')) fail('confirmation_required', 'Setting Change access to Never is permanent. Not confirmed: nothing was sent.');
+    if (access.change === FREE && !allow.includes('free_change')) fail('confirmation_required', 'With Change access Free anyone can change or lock these settings. Not confirmed: nothing was sent.');
+    const f = file(n);
+    const change = f.settings.access.change;
+    const cmd = wrap(0x5f, n.toString(16).padStart(2, '0') + bytesToHex(d));
+    if (change === NEVER || (change !== FREE && state.session?.keyNo !== change)) {
+      exchange(cmd, '', 0x919d, 'ChangeFileSettings (raw)');
+      fail('card', 'Permission denied', 0x919d);
+    }
+    const cm = d[0] & 3;
+    const sdmEnabled = !!(d[0] & 0x40);
+    f.settings = { ...f.settings, commMode: cm === 3 ? 'full' : cm === 1 ? 'mac' : 'plain', access, sdmEnabled, sdm: sdmEnabled ? f.settings.sdm : null };
+    exchange(cmd, bytesToHex(randomBytes(8)), 0x9100, 'ChangeFileSettings (raw)');
+    if (state.session) tick();
+    return settingsOf(n);
   },
 
   // SUN
@@ -742,8 +818,8 @@ const handlers: Record<string, Handler> = {
     if (b[0] === 0x90 && [0xc4, 0x5f, 0x5c].includes(b[1]) && !((a.allow as string[] | null) ?? []).includes('raw_risk')) {
       fail('confirmation_required', 'This command can permanently change the tag. Not confirmed: nothing was sent.');
     }
-    const dropped = !!state.session;
-    state.session = null;
+    const dropped = b[0] !== 0xff && !!state.session;
+    if (dropped) state.session = null;
     let data = '';
     let sw = 0x6d00;
     const v = versionInfo().raw;
@@ -779,13 +855,40 @@ const handlers: Record<string, Handler> = {
     return { data: data.toUpperCase(), sw, sessionDropped: dropped };
   },
 
+  native_in_session: (a): RawApduResult => {
+    requireCard();
+    const s = requireSession();
+    const code = num(a, 'cmd');
+    if ([0xc4, 0x5f, 0x5c].includes(code) && !((a.allow as string[] | null) ?? []).includes('raw_risk')) {
+      fail('confirmation_required', 'This command can permanently change the tag. Not confirmed: nothing was sent.');
+    }
+    const header = normalizeHex(str(a, 'headerHex'));
+    const data = normalizeHex(str(a, 'dataHex'));
+    let out = '';
+    if (code === 0x60) out = versionInfo().raw;
+    else if (code === 0x51) out = REAL_UID;
+    else if (code === 0x64) out = state.keys[parseInt(header.slice(0, 2) || '0', 16)]?.version.toString(16).padStart(2, '0') ?? '';
+    else if (code === 0xf5) out = settingsOf(parseInt(header.slice(0, 2) || '2', 16)).raw;
+    exchange(wrap(code, header + data + (a.mode === 'plain' ? '' : bytesToHex(randomBytes(8)))), out + (a.mode === 'plain' ? '' : bytesToHex(randomBytes(8))), 0x9100, `Native ${code.toString(16).padStart(2, '0').toUpperCase()} in session`);
+    tick();
+    if (code === 0xc4 && parseInt(header.slice(0, 2) || 'ff', 16) === s.keyNo) {
+      state.session = null;
+      return { data: '', sw: 0x9100, sessionDropped: true };
+    }
+    return { data: out.toUpperCase(), sw: 0x9100, sessionDropped: false };
+  },
+
   // vault
   vault_status: () => vaultStatus(),
+  vault_set_auto_lock: (a) => {
+    state.autoLockMinutes = Math.max(0, num(a, 'minutes'));
+    return vaultStatus();
+  },
   vault_create: (a) => {
     const path = str(a, 'path');
     const password = str(a, 'password');
     if (!path) fail('input', 'A file path is required');
-    if (password.length < 8) fail('input', 'The password must be at least 8 characters');
+    if (!password) fail('input', 'The password must not be empty');
     if (state.vaultFiles.has(path)) fail('vault', 'A vault already exists at this path');
     const vf: VaultFile = { password, entries: [] };
     state.vaultFiles.set(path, vf);
@@ -841,7 +944,7 @@ const handlers: Record<string, Handler> = {
     const v = requireVault();
     if (v.password !== str(a, 'oldPassword')) fail('vault', 'The current password is wrong');
     const np = str(a, 'newPassword');
-    if (np.length < 8) fail('input', 'The password must be at least 8 characters');
+    if (!np) fail('input', 'The password must not be empty');
     v.password = np;
     return vaultStatus();
   },

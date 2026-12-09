@@ -185,6 +185,8 @@ export interface ChangeKeyResult {
   uid: Hex; // real UID used for the vault entry
   /** Vault record id of the new key while it is still pending (not verified). */
   pendingKeyId: string | null;
+  /** The generated key, only for a random key not saved to a vault (shown once). */
+  newKeyHex?: Hex;
   message: string;
 }
 
@@ -232,6 +234,8 @@ export interface SunVerifyInput {
   lastCounter: number | null;
   /** default aes */
   mode?: CryptoMode;
+  /** NDEF file as read from the tag: offsets come from it instead of a file rebuilt from the URL. */
+  fileHex?: Hex | null;
 }
 export interface SunVerifyResult {
   piccDataTag: number | null;

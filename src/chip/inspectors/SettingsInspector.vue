@@ -12,7 +12,7 @@ import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import Explain from '../../components/Explain.vue';
 import { activeKey, present } from '../chipState';
-import { FAILED_CTR_FACTORY, configFacts, enableLrp, failedCtrRisky, setFailedCtr, setRandomId, type ConfigResult, type FailedCtr } from '../chipConfig';
+import { FAILED_CTR_FACTORY, configFacts, enableLrp, failedCtrRisky, setFailedCtr, setOption, setRandomId, type ConfigResult, type FailedCtr } from '../chipConfig';
 import ActionButton from '../ActionButton.vue';
 import PanelZones from '../panel/PanelZones.vue';
 
@@ -75,8 +75,8 @@ const ctrBusy = ref(false);
 const ctrError = ref<string | null>(null);
 const ctrValue = computed<FailedCtr>(() => ({ enabled: ctrEnabled.value, limit: ctrLimit.value, decrement: ctrDecr.value }));
 const ctrInvalid = computed<string | null>(() => {
-  if (!ctrEnabled.value) return null;
-  if (!Number.isInteger(ctrLimit.value) || ctrLimit.value < 1 || ctrLimit.value > 65535) return 'Limit: 1–65535';
+  const min = ctrEnabled.value ? 1 : 0;
+  if (!Number.isInteger(ctrLimit.value) || ctrLimit.value < min || ctrLimit.value > 65535) return `Limit: ${min}–65535`;
   if (!Number.isInteger(ctrDecr.value) || ctrDecr.value < 0 || ctrDecr.value > 65535) return 'Decrement: 0–65535';
   return null;
 });
@@ -84,8 +84,8 @@ const ctrRisky = computed(() => !ctrInvalid.value && failedCtrRisky(ctrValue.val
 function openCtrForm() {
   const c = configFacts.value.failedCtr ?? FAILED_CTR_FACTORY;
   ctrEnabled.value = c.enabled;
-  ctrLimit.value = c.enabled ? c.limit : FAILED_CTR_FACTORY.limit;
-  ctrDecr.value = c.enabled ? c.decrement : FAILED_CTR_FACTORY.decrement;
+  ctrLimit.value = c.limit;
+  ctrDecr.value = c.decrement;
   ctrForm.value = !ctrForm.value;
 }
 function factoryValues() {
@@ -106,6 +106,55 @@ async function confirmCtr(phrase: string | null) {
   ctrBusy.value = false;
   done(r, ctrError, ctrOpen, 'Failed-auth counter set', '');
   if (r.ok) ctrForm.value = false;
+}
+
+// ---- Any option (raw): option byte + data; 05 composes PDCap2 with 2.5 / 2.6.
+const OPTIONS = [
+  { v: 0x00, label: '00 · PICC config' },
+  { v: 0x05, label: '05 · Capabilities (PDCap2)' },
+  { v: 0x0a, label: '0A · Failed-auth counter' },
+  { v: 0x0b, label: '0B · HW config' },
+];
+const optForm = ref(false);
+const optText = ref('05');
+const optData = ref('');
+const pd5 = ref('00');
+const pd6 = ref('00');
+const optOpen = ref(false);
+const optBusy = ref(false);
+const optError = ref<string | null>(null);
+const optByte = computed(() => (/^[0-9a-fA-F]{1,2}$/.test(optText.value.trim()) ? parseInt(optText.value.trim(), 16) : null));
+const isHexByte = (s: string) => /^[0-9a-fA-F]{2}$/.test(s.trim());
+const optHex = computed(() => {
+  if (optByte.value === 0x05) {
+    if (!isHexByte(pd5.value) || !isHexByte(pd6.value)) return null;
+    return `00000000${configFacts.value.lrp.state === 'on' ? '02' : '00'}000000${pd5.value.trim()}${pd6.value.trim()}`.toUpperCase();
+  }
+  const d = optData.value.replace(/\s+/g, '');
+  return d && /^([0-9a-fA-F]{2})+$/.test(d) ? d.toUpperCase() : null;
+});
+const optInvalid = computed(() => (optByte.value === null ? 'Option: one hex byte' : optHex.value === null ? 'Data: hex bytes' : null));
+const optPhrase = computed<string | null>(() => {
+  const d = optHex.value ?? '';
+  const b = (i: number) => parseInt(d.slice(i * 2, i * 2 + 2) || '0', 16);
+  if (optByte.value === 0x00 && b(0) & 0x02) return CONFIRM.randomId;
+  if (optByte.value === 0x05 && b(4) & 0x02 && configFacts.value.lrp.state !== 'on') return CONFIRM.lrp;
+  if (optByte.value === 0x0a && d.length === 10 && failedCtrRisky({ enabled: !!(b(0) & 1), limit: b(1) | (b(2) << 8), decrement: b(3) | (b(4) << 8) })) return CONFIRM.keyLockout;
+  return null;
+});
+function askOpt() {
+  if (optInvalid.value) return;
+  optError.value = null;
+  optOpen.value = true;
+}
+async function confirmOpt(phrase: string | null) {
+  if (optInvalid.value || optByte.value === null || !optHex.value) return;
+  optBusy.value = true;
+  optError.value = null;
+  const r = await setOption(optByte.value, optHex.value, phrase);
+  optBusy.value = false;
+  done(r, optError, optOpen, `Option ${optText.value.toUpperCase()} set`, '');
+  if (r.ok) optForm.value = false;
 }
 
 function done(r: ConfigResult, err: { value: string | null }, open: { value: boolean }, title: string, text: string) {
@@ -143,11 +192,11 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="label" for="ctr-limit">Limit</label>
-            <input id="ctr-limit" v-model.number="ctrLimit" type="number" min="1" max="65535" class="input mono" :disabled="!ctrEnabled" />
+            <input id="ctr-limit" v-model.number="ctrLimit" type="number" min="1" max="65535" class="input mono" />
           </div>
           <div>
             <label class="label" for="ctr-decr">Decrement</label>
-            <input id="ctr-decr" v-model.number="ctrDecr" type="number" min="0" max="65535" class="input mono" :disabled="!ctrEnabled" />
+            <input id="ctr-decr" v-model.number="ctrDecr" type="number" min="0" max="65535" class="input mono" />
           </div>
         </div>
         <p v-if="ctrInvalid" class="field-error">{{ ctrInvalid }}</p>
@@ -157,6 +206,37 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           <div class="flex-1" />
           <button type="button" class="btn btn-sm" @click="ctrForm = false">Cancel</button>
           <button type="submit" class="btn btn-danger btn-sm" :disabled="!!ctrInvalid">Apply…</button>
+        </div>
+      </form>
+      <form v-else-if="optForm && masterUnlocked" class="ctr-form" @submit.prevent="askOpt">
+        <p class="act-title m-0!">Option (raw)</p>
+        <div class="grid grid-cols-[5rem_1fr] gap-2">
+          <div>
+            <label class="label" for="opt-byte">Option</label>
+            <input id="opt-byte" v-model="optText" class="input mono" list="opt-list" autocomplete="off" spellcheck="false" />
+            <datalist id="opt-list"><option v-for="o in OPTIONS" :key="o.v" :value="o.v.toString(16).padStart(2, '0').toUpperCase()">{{ o.label }}</option></datalist>
+          </div>
+          <div v-if="optByte === 5" class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="label" for="opt-pd5">PDCap2.5</label>
+              <input id="opt-pd5" v-model="pd5" class="input mono" maxlength="2" autocomplete="off" />
+            </div>
+            <div>
+              <label class="label" for="opt-pd6">PDCap2.6</label>
+              <input id="opt-pd6" v-model="pd6" class="input mono" maxlength="2" autocomplete="off" />
+            </div>
+          </div>
+          <div v-else>
+            <label class="label" for="opt-data">Data</label>
+            <input id="opt-data" v-model="optData" class="input mono" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <p v-if="optInvalid" class="field-error">{{ optInvalid }}</p>
+        <p v-else class="mono text-[11.5px] break-all text-subtle">{{ optHex }}</p>
+        <div class="flex items-center gap-2">
+          <div class="flex-1" />
+          <button type="button" class="btn btn-sm" @click="optForm = false">Cancel</button>
+          <button type="submit" class="btn btn-danger btn-sm" :disabled="!!optInvalid">Apply…</button>
         </div>
       </form>
       <div v-else class="act-grid">
@@ -178,6 +258,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           @click="lrpError = null; lrpOpen = true"
         />
         <ActionButton class="wide" label="Failed-auth counter" edit :needs="0" @click="openCtrForm" />
+        <ActionButton class="wide" label="Option (raw)" edit :needs="0" @click="optError = null; optForm = true" />
       </div>
     </template>
   </PanelZones>
@@ -223,6 +304,20 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     <p v-else>Off</p>
     <p v-if="ctrRisky" class="mt-3 font-medium text-danger">Key 0 may lock out forever</p>
     <p v-if="ctrError" class="mt-3 text-danger">{{ ctrError }}</p>
+  </ConfirmDialog>
+
+  <ConfirmDialog
+    :open="optOpen"
+    :title="`SetConfiguration ${optText.toUpperCase()}`"
+    :confirm-label="optPhrase ? 'Set anyway' : 'Set'"
+    :phrase="optPhrase"
+    :irreversible="optPhrase === CONFIRM.randomId || optPhrase === CONFIRM.lrp"
+    :busy="optBusy"
+    @close="optOpen = false"
+    @confirm="confirmOpt"
+  >
+    <p class="font-mono text-[12px] break-all">{{ optHex }}</p>
+    <p v-if="optError" class="mt-3 text-danger">{{ optError }}</p>
   </ConfirmDialog>
 </template>
 

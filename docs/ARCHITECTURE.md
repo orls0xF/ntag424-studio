@@ -28,8 +28,9 @@ UI. If you need to change it, change it here first and keep every side aligned.
    | `config_failed_ctr` that enables the counter with a limit below 10 or a decrement of 0 (key 0 can be blocked for good) | `key_lockout` · `KEY LOCKOUT RISK` |
    | `config_set_random_id` | `random_id` · `RANDOM UID FOREVER` |
    | `config_enable_lrp` | `lrp` · `LRP FOREVER` |
-   | `key_change` when the new key cannot be saved to an unlocked vault | `no_backup` · `NO BACKUP` (Key 0 only) |
-   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `raw_risk` · `RAW RISK` |
+   | `key_change` when the new key cannot be saved to an unlocked vault (a random key is then returned once in `newKeyHex`) | `no_backup` · `NO BACKUP` (Key 0 only) |
+   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`); `native_in_session` with those codes | `raw_risk` · `RAW RISK` |
+| `config_set`: option `00` UseRID / `05` LRP bit / risky `0A` values; `file_change_settings_raw`: Change `F` / `E` in the bytes | same Acks as the specific commands |
 
 4. **Key change is save-first when Your keys is unlocked**: before sending
    `ChangeKey`, the new key is written to the vault with status `pending`; after the tag accepts it, the app
@@ -38,8 +39,8 @@ UI. If you need to change it, change it here first and keep every side aligned.
    so the key is never lost: every record (active, pending, retired) has an
    `id` and can be revealed, used (`KeyRef` with `id`) and promoted
    (`vault_set_key_status`).
-5. Any raw APDU or any error inside secure messaging **invalidates the current
-   session** (counters would be out of sync).
+5. Any raw APDU (except reader pseudo-APDUs, CLA `FF`) or any error inside
+   secure messaging **invalidates the current session** (counters would be out of sync).
 
 ## Rust layout (`src-tauri/src`)
 
@@ -133,8 +134,8 @@ Reader
 - Event `apdu-log` (payload `ApduLogEntry`) for every exchanged APDU.
 
 Tag
-- `tag_info() -> TagInfo` (anticollision UID, ATS if available, GetVersion decoded, selects NDEF app)
-- `auth(keyNo, key: KeyRef, mode: CryptoMode | null) -> SessionInfo` (null = mode known for the tag, else AES with an LRP retry on `919D`; `SessionInfo.mode`, `TagInfo.cryptoMode`)
+- `tag_info() -> TagInfo` (anticollision UID, ATS if available, GetVersion decoded; selects the NDEF app without a session, GetVersion in MAC mode inside one: the session is kept)
+- `auth(keyNo, key: KeyRef, mode: CryptoMode | null, nonFirst?: bool, pcdCap2?: hex) -> SessionInfo` (nonFirst = AuthenticateEV2/LRPNonFirst in the session; pcdCap2 = 0..6 bytes sent instead of the default) (null = mode known for the tag, else AES with an LRP retry on `919D`; `SessionInfo.mode`, `TagInfo.cryptoMode`)
 - `auth_logout() -> void`
 - `session_info() -> SessionInfo | null`
 - `tag_get_card_uid() -> string` (needs session)
@@ -146,24 +147,27 @@ Files
 - `file_write(fileNo, offset, dataHex, commMode: CommMode | null) -> void`
 - `file_change_settings(fileNo, input: FileSettingsInput, confirm: string | null) -> FileSettings`
 - `file_get_counters(fileNo) -> number`
-- `ndef_read() -> NdefReadInfo` (`NdefInfo` + `sessionDropped`)
+- `ndef_read(keepSession?: bool) -> NdefReadInfo` (`NdefInfo` + `sessionDropped`; keepSession reads inside the session)
+- `file_change_settings_raw(fileNo, dataHex, mode: CommMode | null, allow) -> FileSettings`
 - `ndef_write(records: NdefRecordInput[]) -> NdefInfo` (writes NLEN=0, body, NLEN)
 
 Keys
 - `key_get_version(keyNo) -> number`
 - `key_generate() -> string` (32 hex, CSPRNG)
-- `key_change(req: ChangeKeyRequest, confirm: string | null) -> ChangeKeyResult`
+- `key_change(req: ChangeKeyRequest, allow, verify?: bool) -> ChangeKeyResult` (verify false: no re-authentication, session left as ChangeKey left it)
 
 Configuration
 - `config_set_random_id(confirm)`, `config_enable_lrp(confirm)`,
-  `config_failed_ctr(enabled, limit, decrement, confirm: string | null)`.
+  `config_failed_ctr(enabled, limit, decrement, confirm: string | null)` (limit/decrement sent as given, also when disabled).
+- `config_set(option, dataHex, allow)`: any SetConfiguration option (needs key 0).
 
 SUN
 - `sun_build_template(input: SunTemplateInput) -> SunTemplate` (pure)
-- `sun_verify(input: SunVerifyInput) -> SunVerifyResult` (pure, works offline; `input.mode` aes | lrp, also on `SunTemplateInput`)
+- `sun_verify(input: SunVerifyInput) -> SunVerifyResult` (pure, works offline; `input.mode` aes | lrp, also on `SunTemplateInput`; `input.fileHex` = file as read from the tag, offsets taken from it)
 
 Console
-- `apdu_raw(hex, confirm: string | null) -> RawApduResult`
+- `apdu_raw(hex, confirm: string | null) -> RawApduResult` (CLA `FF` keeps the session)
+- `native_in_session(cmd, headerHex, dataHex, mode: CommMode, allow) -> RawApduResult` (session's secure messaging, AES or LRP)
 
 Vault
 - `vault_status() -> VaultStatus`
@@ -175,6 +179,7 @@ Vault
 - `vault_set_label(uid, label, notes) -> VaultEntry`
 - `vault_change_password(oldPassword, newPassword) -> VaultStatus`
 - `vault_backup(destPath) -> void` (refuses to replace an existing file that is not a vault)
+- `vault_set_auto_lock(minutes) -> VaultStatus` (0 = never; default 15). Passwords: non-empty only.
 - Event `vault-status` (payload `VaultStatus`) when the idle auto-lock (checked every 30 s) locks the vault.
 
 ## Command-layer behaviour (integration notes)
@@ -184,7 +189,7 @@ Vault
 - `CommMode` is defined once, in `ntag/model.rs` (`session.rs` re-exports it).
 - Session lifetime: dropped on any error other than `input`,
   `confirmation_required` or `vault`; on `reader_connect`/`reader_disconnect`,
-  `tag_info` (it selects the application), `apdu_raw`, ChangeKey of key 0, LRP
+  `apdu_raw` (not CLA `FF`), ChangeKey of key 0, LRP
   enable; when the reader reconnects to a tag (`card_generation` changes); and
   when the monitor sees the tag leave the field.
 - Without a session, every tag command first selects the NDEF application
@@ -201,8 +206,8 @@ Vault
   keeps the session, so inside a session it returns the static template.
 - `file_change_settings`: if `ChangeFileSettings` was accepted but the
   read-back fails, the error says the new settings are active.
-- `key_change`: with the vault locked it needs `NO BACKUP` **and** a hex key
-  (a random key is refused because it would be lost). The new key is saved as
+- `key_change`: with the vault locked it needs `NO BACKUP`; a random key is
+  then returned once in `newKeyHex`. The new key is saved as
   `pending` under the real UID from `GetCardUID`, then `ChangeKey`; verification
   authenticates with the new key (EV2First). For keys 1..4 the session is then
   re-authenticated with key 0 only if `masterKey` was given; otherwise it stays

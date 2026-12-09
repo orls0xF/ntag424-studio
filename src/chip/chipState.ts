@@ -239,9 +239,9 @@ export type UnlockResult = { ok: true } | { ok: false; wrongKey: boolean; messag
  * counts as one wrong try on the tag. Once unlocked, what the key opens is read
  * automatically.
  */
-export async function unlock(keyNo: KeyNo, key: KeyRef): Promise<UnlockResult> {
+export async function unlock(keyNo: KeyNo, key: KeyRef, opts: api.AuthOptions = {}): Promise<UnlockResult> {
   try {
-    await call(() => api.auth(keyNo, key));
+    await call(() => api.auth(keyNo, key, null, opts));
     await syncSession();
     return { ok: true };
   } catch (e) {

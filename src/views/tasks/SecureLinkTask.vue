@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { sdmDefaults } from '../../state/settings';
 // Guided task "Set up SDM": an NDEF URI in File 02 with SDM codes that the tag
 // renews at every read, verifiable with the keys.
 //
@@ -81,7 +82,7 @@ const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.va
 /** Template of the current secure link, if the tag has one (to start from it). */
 function currentTemplate(): string {
   const url = summary.link.dynamic ? summary.link.url : null;
-  return url ? linkTemplate(url, true) : '';
+  return url ? linkTemplate(url, true) : sdmDefaults.value.url;
 }
 const base = ref(currentTemplate());
 const baseTrim = computed(() => base.value.trim());

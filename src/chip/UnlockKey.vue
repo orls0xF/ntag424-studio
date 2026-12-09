@@ -68,7 +68,11 @@ const isActive = computed(() => activeKey.value === props.keyNo);
 const factoryWillFail = computed(() => source.value === 'factory' && (keyStates.value[props.keyNo] === 'custom' || ownSaved.value));
 /** An own key (not the factory one) is saved as in use for this slot. */
 const ownSaved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active' && !isFactoryRecord(k)) ?? false);
-const canTry = computed(() => present.value && !!keyRef.value && !busy.value);
+// Advanced (collapsed): AuthenticateNonFirst inside the session, PCDCap2 bytes.
+const nonFirst = ref(false);
+const pcdCap2 = ref('');
+const capValid = computed(() => /^([0-9A-F]{2}){0,6}$/.test(normalizeHex(pcdCap2.value)));
+const canTry = computed(() => present.value && !!keyRef.value && !busy.value && capValid.value);
 const tip = computed(() => `One try, counted by the tag${activeKey.value !== null ? `. Locks ${keyShort(activeKey.value)}` : ''}`);
 
 async function attempt() {
@@ -76,7 +80,8 @@ async function attempt() {
   busy.value = true;
   message.value = null;
   try {
-    const r = await unlock(props.keyNo, keyRef.value);
+    const cap = normalizeHex(pcdCap2.value);
+    const r = await unlock(props.keyNo, keyRef.value, { nonFirst: nonFirst.value && activeKey.value !== null, pcdCap2: cap || null });
     if (r.ok) {
       message.value = null;
       if (source.value === 'factory') rememberKey(props.keyNo, FACTORY_KEY_HEX, 'factory');
@@ -150,6 +155,18 @@ async function relock() {
         <KeyMark v-else :key-no="keyNo" :length="30" />
         {{ factoryWillFail ? 'Unlock anyway' : `Unlock ${keyShort(keyNo)}` }}
       </button>
+
+      <details class="mt-2 text-[12px]">
+        <summary class="cursor-pointer text-subtle">Advanced</summary>
+        <div class="mt-1.5 flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-1.5" :title="activeKey === null ? 'Needs an unlocked key' : 'AuthenticateNonFirst: keeps TI and counter'">
+            <input v-model="nonFirst" type="checkbox" class="checkbox" :disabled="activeKey === null" /> Non-first
+          </label>
+          <label class="flex flex-1 items-center gap-1.5">PCDCap2
+            <input v-model="pcdCap2" class="input mono h-7 flex-1 text-[12px]" :class="{ invalid: !capValid }" placeholder="default" maxlength="17" autocomplete="off" spellcheck="false" :disabled="nonFirst && activeKey !== null" />
+          </label>
+        </div>
+      </details>
 
       <p v-if="message" class="mt-2 text-[12.5px]" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>
     </template>

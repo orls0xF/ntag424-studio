@@ -115,9 +115,14 @@ export const tagInfo = () =>
     tagMode = t.cryptoMode;
     return t;
   });
+/** Advanced authentication options: NonFirst inside the session, PCDCap2 bytes (hex) instead of the default. */
+export interface AuthOptions {
+  nonFirst?: boolean;
+  pcdCap2?: Hex | null;
+}
 /** `mode` null: the mode known for the tag, else AES with an LRP retry. */
-export const auth = (keyNo: number, key: KeyRef, mode: CryptoMode | null = null) =>
-  invoke<SessionInfo>('auth', { keyNo, key, mode }).then(
+export const auth = (keyNo: number, key: KeyRef, mode: CryptoMode | null = null, opts: AuthOptions = {}) =>
+  invoke<SessionInfo>('auth', { keyNo, key, mode, nonFirst: opts.nonFirst ?? null, pcdCap2: opts.pcdCap2 ?? null }).then(
     (s) => {
       tagMode = s.mode;
       tellAuth({ keyNo, ok: true, factory: isFactoryRef(key), sw: null, mode: s.mode });
@@ -142,6 +147,9 @@ export const fileWrite = (fileNo: number, offset: number, dataHex: Hex, commMode
   changing('content', invoke<void>('file_write', { fileNo, offset, dataHex, commMode }));
 export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, allow: Ack[] = []) =>
   changing('content', invoke<FileSettings>('file_change_settings', { fileNo, input, allow }));
+/** ChangeFileSettings with raw data (FileOption || AccessRights || [SDM…]); `mode` null = automatic. */
+export const fileChangeSettingsRaw = (fileNo: number, dataHex: Hex, mode: CommMode | null = null, allow: Ack[] = []) =>
+  changing('content', invoke<FileSettings>('file_change_settings_raw', { fileNo, dataHex, mode, allow }));
 export const fileGetCounters = (fileNo: number) => invoke<number>('file_get_counters', { fileNo });
 /** `keepSession`: read inside the session (the tag then returns the static SDM template). */
 export const ndefRead = (keepSession = false) => invoke<NdefReadInfo>('ndef_read', { keepSession });
@@ -150,8 +158,9 @@ export const ndefWrite = (records: NdefRecordInput[]) => changing('content', inv
 // keys
 export const keyGetVersion = (keyNo: number) => invoke<number>('key_get_version', { keyNo });
 export const keyGenerate = () => invoke<Hex>('key_generate');
-export const keyChange = (req: ChangeKeyRequest, allow: Ack[] = []) =>
-  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, allow }), { keyNo: req.keyNo }).then((r) => {
+/** `verify` false: skip proving the new key by unlocking with it (settings `verifyKeyChange`). */
+export const keyChange = (req: ChangeKeyRequest, allow: Ack[] = [], verify = true) =>
+  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, allow, verify }), { keyNo: req.keyNo }).then((r) => {
     // The change ends by authenticating with the new key: when it worked, the slot holds that key.
     if (r.verified) tellAuth({ keyNo: r.keyNo, ok: true, factory: req.newKey.kind === 'hex' ? ZERO_KEY.test(req.newKey.hex.replace(/\s+/g, '')) : false, sw: null, mode: null });
     return r;
@@ -164,6 +173,10 @@ export const configEnableLrp = (allow: Ack[]) =>
 export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, allow: Ack[] = []) =>
   changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, allow }));
 
+/** Generic SetConfiguration: option byte and data hex (Random ID / LRP / risky counter bits need their Ack). */
+export const configSet = (option: number, dataHex: Hex, allow: Ack[] = []) =>
+  changing(option === 0x05 ? 'keys' : 'content', invoke<void>('config_set', { option, dataHex, allow }));
+
 // SUN
 export const sunBuildTemplate = (input: SunTemplateInput) =>
   invoke<SunTemplate>('sun_build_template', { input: { mode: tagMode ?? 'aes', ...input } });
@@ -174,6 +187,9 @@ export const sunVerify = (input: SunVerifyInput) =>
 
 // console
 export const apduRaw = (hex: Hex, allow: Ack[] = []) => changing('keys', invoke<RawApduResult>('apdu_raw', { hex, allow }));
+/** One native command with the session's secure messaging (AES or LRP). */
+export const nativeInSession = (cmd: number, headerHex: Hex, dataHex: Hex, mode: CommMode, allow: Ack[] = []) =>
+  changing('keys', invoke<RawApduResult>('native_in_session', { cmd, headerHex, dataHex, mode, allow }));
 
 // vault
 export const vaultStatus = () => invoke<VaultStatus>('vault_status');
