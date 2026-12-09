@@ -44,6 +44,11 @@ const learned = reactive(new Map<string, Learned>());
 /** The tag on the reader, as a key of `learned`: its serial number, or (hidden by Random ID) this reader session. */
 const tagKey = computed(() => tagUid.value ?? `gen:${app.cardGeneration}`);
 
+/** Forgets what this app set (the demo swaps the simulated tag for a fresh one with the same serial number). */
+export function forgetConfigFacts(): void {
+  learned.clear();
+}
+
 function remember(patch: Learned): void {
   const k = tagKey.value;
   learned.set(k, { ...(learned.get(k) ?? {}), ...patch });

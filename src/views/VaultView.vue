@@ -69,7 +69,7 @@ async function submitPassword() {
     const pw = password.value;
     const s = await run(() => (pwMode.value === 'create' ? api.vaultCreate(pwPath.value, pw) : api.vaultOpen(pwPath.value, pw)), {
       context: 'Your keys',
-      success: pwMode.value === 'create' ? 'Keys file created' : 'Keys unlocked',
+      success: pwMode.value === 'create' ? 'Keys file created' : 'Your keys unlocked',
       noSessionSync: true,
     });
     if (s) {
@@ -85,7 +85,7 @@ async function submitPassword() {
 
 async function lock() {
   maskAll();
-  await run(() => api.vaultLock(), { success: 'Keys locked', noSessionSync: true });
+  await run(() => api.vaultLock(), { success: 'Your keys locked', noSessionSync: true });
   await refreshVault();
 }
 

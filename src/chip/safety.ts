@@ -41,7 +41,7 @@ export const safetyIssues = computed<SafetyIssue[]>(() => {
     out.push({
       id: 'link-open',
       text: `${fileName(2)} · W: Anyone`,
-      fix: { label: `Restrict ${fileName(2)} W`, task: 'secure-link' },
+      fix: { label: 'Set up SDM', task: 'secure-link' },
       part: 'file:2',
     });
   }

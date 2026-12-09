@@ -3,6 +3,8 @@
 // reader, the unlocked key ("Unlocked with: Key N", with Lock again), and on
 // the right the demo controls (browser demo only), "Your keys" (vault drawer),
 // the command log drawer, the theme toggle and Settings.
+import { forgetConfigFacts } from './chipConfig';
+import { forgetKnownKeys } from '../state/knownKeys';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Settings, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
@@ -44,7 +46,7 @@ const readerLabel = computed(() => {
 });
 
 async function lockVault() {
-  await run(() => api.vaultLock(), { success: 'Keys locked', noSessionSync: true });
+  await run(() => api.vaultLock(), { success: 'Your keys locked', noSessionSync: true });
   await refreshVault();
 }
 
@@ -66,6 +68,8 @@ async function loadDemoPreset() {
   const m = await loadMock();
   app.swapping = true;
   m.demoControls.loadPreset(demoPreset.value);
+  forgetConfigFacts();
+  forgetKnownKeys();
   setTimeout(() => (app.swapping = false), 3000);
 }
 async function phoneTap() {

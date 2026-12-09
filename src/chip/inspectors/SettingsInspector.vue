@@ -207,7 +207,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
           <button type="button" class="btn btn-ghost btn-sm" @click="factoryValues">Factory</button>
           <div class="flex-1" />
           <button type="button" class="btn btn-sm" @click="ctrForm = false">Cancel</button>
-          <button type="submit" class="btn btn-danger btn-sm" :disabled="!!ctrInvalid">Apply…</button>
+          <button type="submit" class="btn btn-sm" :class="ctrRisky ? 'btn-danger' : 'btn-primary'" :disabled="!!ctrInvalid">Apply…</button>
         </div>
       </form>
       <form v-else-if="optForm && masterUnlocked" class="ctr-form" @submit.prevent="askOpt">
@@ -238,7 +238,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
         <div class="flex items-center gap-2">
           <div class="flex-1" />
           <button type="button" class="btn btn-sm" @click="optForm = false">Cancel</button>
-          <button type="submit" class="btn btn-danger btn-sm" :disabled="!!optInvalid">Apply…</button>
+          <button type="submit" class="btn btn-sm" :class="optPhrase ? 'btn-danger' : 'btn-primary'" :disabled="!!optInvalid">Apply…</button>
         </div>
       </form>
       <div v-else class="act-grid">

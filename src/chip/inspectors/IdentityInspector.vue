@@ -76,7 +76,7 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
           <span v-if="!present || !summary.identified" class="text-muted">–</span>
           <span v-else-if="summary.uid" class="mono text-[13px] font-semibold">{{ spacedHex(summary.uid) }}</span>
           <span v-else class="text-muted">hidden</span>
-          <span v-if="random" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>
+          <span v-if="random && !configFacts.randomIdPending" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>
           <span v-if="configFacts.randomIdPending" class="vbadge vbadge-warn">Random ID next select</span>
           <span v-if="random && app.realUid && summary.uid" class="vbadge">real UID</span>
         </dd>
@@ -97,9 +97,9 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
           <dt>Type</dt>
           <dd>{{ code(v.hwType, HW_TYPE) }} · {{ code(v.hwSubType, SUBTYPE) }}</dd>
           <dt>HW</dt>
-          <dd>{{ v.hwMajor }}.{{ v.hwMinor }}</dd>
+          <dd class="font-mono">{{ byteHex(v.hwMajor) }} {{ byteHex(v.hwMinor) }}</dd>
           <dt>SW</dt>
-          <dd>{{ v.swMajor }}.{{ v.swMinor }} · {{ byteHex(v.swType) }}/{{ byteHex(v.swSubType) }}</dd>
+          <dd><span class="font-mono">{{ byteHex(v.swMajor) }} {{ byteHex(v.swMinor) }}</span> · {{ byteHex(v.swType) }}/{{ byteHex(v.swSubType) }}</dd>
           <dt>Storage</dt>
           <dd>{{ code(v.hwStorageSize, STORAGE) }}</dd>
           <dt>Protocol</dt>

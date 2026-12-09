@@ -24,6 +24,7 @@ import VaultUnlock from '../components/VaultUnlock.vue';
 import { FACTORY_KEY_HEX, isFactoryRecord, knownKey, rememberKey } from '../state/knownKeys';
 import { activeKey, keyStates, lockAgain, present, unlock, type KeyNo } from './chipState';
 import { keyColor, keyShort } from './keys';
+import { keyVersions } from './keysui/keyFacts';
 
 const props = defineProps<{ keyNo: KeyNo }>();
 const emit = defineEmits<{ unlocked: []; failed: [] }>();
@@ -44,7 +45,8 @@ function defaultSource(): Source {
   if (known.value) return 'known';
   if (knownKey(props.keyNo)?.source === 'factory') return 'factory';
   if (app.vault?.unlocked && saved.value) return 'vault';
-  return keyStates.value[props.keyNo] === 'custom' ? 'vault' : 'factory';
+  // A key version other than 00 (the factory version) means the key was replaced.
+  return keyStates.value[props.keyNo] === 'custom' || (keyVersions[props.keyNo]?.value ?? 0) > 0 ? 'vault' : 'factory';
 }
 const source = ref<Source>(defaultSource());
 const hex = ref('');
@@ -59,6 +61,14 @@ watch(
     hex.value = '';
     reveal.value = false;
     message.value = null;
+  },
+);
+
+// The key version arrives after the panel opened: pick Your keys for a replaced key, unless something was tried.
+watch(
+  () => keyVersions[props.keyNo]?.value,
+  () => {
+    if (source.value === 'factory' && !message.value && !busy.value) source.value = defaultSource();
   },
 );
 

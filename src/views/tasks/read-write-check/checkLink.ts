@@ -191,6 +191,8 @@ async function decrypt(url: string, layout: Layout, meta: KeyRef): Promise<{ r: 
       r = await verify(url, sdm, meta, null, layout.fileHex);
     }
   }
+  // This pass leaves the MAC out on purpose: its notes about a missing SDMMAC are not about the link.
+  r = { ...r, notes: r.notes.filter((n) => !n.includes('SDMMAC')) };
   return { r, sdm: { ...layout.sdm, uidMirror: sdm.uidMirror, readCtrMirror: sdm.readCtrMirror, ctrRet: sdm.ctrRet } };
 }
 

@@ -74,9 +74,11 @@ export function randomKeyHex(): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
+/** Forgets every key value (another tag; or the demo swapped the simulated tag for a fresh one with the same serial number). */
+export function forgetKnownKeys(): void {
+  for (const k of Object.keys(known)) delete known[Number(k)];
+  for (const k of Object.keys(unlocked)) delete unlocked[Number(k)];
+}
 watch(tagUid, (uid, old) => {
-  if (uid !== null && old !== null && uid !== old) {
-    for (const k of Object.keys(known)) delete known[Number(k)];
-    for (const k of Object.keys(unlocked)) delete unlocked[Number(k)];
-  }
+  if (uid !== null && old !== null && uid !== old) forgetKnownKeys();
 });

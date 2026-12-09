@@ -291,7 +291,7 @@ export async function boot(): Promise<void> {
   await api.onVaultStatus((s) => {
     const wasUnlocked = !!app.vault?.unlocked;
     void refreshVault();
-    if (wasUnlocked && !s.unlocked) toast('info', 'Keys locked', `Auto-lock after ${s.autoLockMinutes} min idle`);
+    if (wasUnlocked && !s.unlocked) toast('info', 'Your keys locked', `Auto-lock after ${s.autoLockMinutes} min idle`);
   });
   await refreshVault();
   const s = await run(() => api.readerStatus(), { context: 'Reader', noSessionSync: true });
