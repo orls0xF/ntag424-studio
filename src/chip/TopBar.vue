@@ -2,9 +2,9 @@
 // Slim top bar of the chip screen: reader (with the reader menu), tag on the
 // reader, the unlocked key ("Unlocked with: Key N", with Lock again), and on
 // the right the demo controls (browser demo only), "Your keys" (vault drawer),
-// the command log drawer and the theme toggle.
+// the command log drawer, the theme toggle and Settings.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
+import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Settings, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
 import { apduLog } from '../state/apduLog';
 import { theme, toggleTheme } from '../state/theme';
@@ -180,6 +180,7 @@ async function phoneTap() {
       <Sun v-if="theme === 'dark'" :size="15" />
       <Moon v-else :size="15" />
     </button>
+    <button class="btn btn-ghost btn-sm btn-icon shrink-0" :class="{ 'text-accent': app.drawer === 'settings' }" title="Settings (,)" aria-label="Settings" @click="toggleDrawer('settings')"><Settings :size="15" /></button>
   </header>
 </template>
 

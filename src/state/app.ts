@@ -1,12 +1,13 @@
 // Global application state: reader, tag, session and vault status, plus the
 // `run` helper that wraps every backend call with error toasts and session sync.
 
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import * as api from '../lib/api';
 import type { AppError, FileSettings, ReaderStatus, SessionInfo, TagInfo, VaultEntry, VaultStatus } from '../lib/types';
 import { isCardGone, toAppError } from '../lib/errors';
 import { toast, toastError } from './toasts';
 import { pushApdu } from './apduLog';
+import { settings } from './settings';
 
 /** Identifiers of the guided tasks (see src/views/tasks/tasks.ts). */
 export type TaskId = 'read' | 'write-link' | 'secure-link' | 'protect-keys' | 'lock-forever' | 'check-link';
@@ -17,8 +18,8 @@ export type TaskId = 'read' | 'write-link' | 'secure-link' | 'protect-keys' | 'l
  */
 export type ModalId = TaskId | 'file-expert' | 'sun-builder';
 
-/** Side drawers: the vault ("Your keys"), the command log and the raw command console. */
-export type DrawerId = 'vault' | 'log' | 'console';
+/** Side drawers: the vault ("Your keys"), the command log, the raw command console and Settings. */
+export type DrawerId = 'vault' | 'log' | 'console' | 'settings';
 
 /** The dialog open over the chip. */
 export interface OpenModal {
@@ -192,6 +193,7 @@ export async function refreshVault(): Promise<void> {
   const s = await run(() => api.vaultStatus(), { context: 'Vault', noSessionSync: true });
   if (!s) return;
   app.vault = s;
+  void syncAutoLock();
   if (s.unlocked) {
     const list = await run(() => api.vaultList(), { context: 'Vault', noSessionSync: true });
     app.vaultEntries = list ?? [];
@@ -199,6 +201,17 @@ export async function refreshVault(): Promise<void> {
     app.vaultEntries = [];
   }
 }
+
+/** Sends the auto-lock setting to the backend when it differs (older backends: ignored). */
+async function syncAutoLock(): Promise<void> {
+  if (!app.vault || app.vault.autoLockMinutes === settings.autoLockMinutes) return;
+  try {
+    app.vault = await api.vaultSetAutoLock(settings.autoLockMinutes);
+  } catch {
+    /* not supported */
+  }
+}
+watch(() => settings.autoLockMinutes, () => void syncAutoLock());
 
 function clearCardState() {
   app.tag = null;

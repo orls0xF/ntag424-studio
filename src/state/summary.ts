@@ -33,6 +33,7 @@ import { ndefInfoFromFile } from '../lib/ndef';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
 import { app, call, cardReady, loadTag, tagUid } from './app';
+import { settings } from './settings';
 
 /** What is known about one key slot. Only learned from authentication attempts (or a task's `noteKeys`). */
 export type KeysState = 'unknown' | 'factory' | 'custom' | 'checking';
@@ -221,7 +222,7 @@ async function readContent(fileNo: FileNo, current: () => boolean): Promise<void
         state.linkNote = null;
         setFile(2, { data: d.data, readWith: access, template: true, dataNote: null });
       } else {
-        const info = await call(() => api.ndefRead());
+        const info = await call(() => api.ndefRead(settings.readInSession));
         if (!current()) return;
         state.ndef = info;
         state.linkNote = null;

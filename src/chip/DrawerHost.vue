@@ -1,14 +1,16 @@
 <script setup lang="ts">
-// Side drawers over the chip (app.drawer): "Your keys" (the vault), and the
-// command log with the raw command console. They slide in from the right and
+// Side drawers over the chip (app.drawer): "Your keys" (the vault), Settings,
+// and the command log with the raw command console. They slide in from the right and
 // show above a dialog (so a task can send you to your keys and back). They
 // start below the top bar, so its toggles (and "Unlocked with") stay in view.
 // Escape closes them (handled by App.vue).
 import { computed, provide } from 'vue';
-import { ScrollText, SquareTerminal, X } from '@lucide/vue';
+import { RotateCcw, ScrollText, SquareTerminal, X } from '@lucide/vue';
 import { app, closeDrawer, openDrawer } from '../state/app';
 import ApduLogPanel from '../components/ApduLogPanel.vue';
 import VaultView from '../views/VaultView.vue';
+import SettingsView from '../views/SettingsView.vue';
+import { resetSettings } from '../state/settings';
 import ConsoleView from '../views/ConsoleView.vue';
 import { EMBED } from './embed';
 
@@ -29,7 +31,7 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
         :class="isLog ? 'w-[min(760px,max(60vw,560px),94vw)]' : 'w-[min(440px,94vw)]'"
         role="dialog"
         aria-modal="true"
-        :aria-label="isLog ? 'Command log' : 'Your keys'"
+        :aria-label="isLog ? 'Command log' : app.drawer === 'settings' ? 'Settings' : 'Your keys'"
       >
         <header class="flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
           <template v-if="isLog">
@@ -42,15 +44,21 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
               <button role="tab" :aria-selected="app.drawer === 'console'" :aria-pressed="app.drawer === 'console'" @click="openDrawer('console')"><SquareTerminal :size="13" class="mr-1 inline" /> Console</button>
             </div>
           </template>
+          <template v-else-if="app.drawer === 'settings'">
+            <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Settings</h2>
+            <div class="flex-1" />
+            <button type="button" class="btn btn-ghost btn-sm" title="Restore defaults" @click="resetSettings"><RotateCcw :size="13" /> Reset</button>
+          </template>
           <template v-else>
             <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Your keys</h2>
             <div class="flex-1" />
           </template>
           <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2" aria-label="Close" title="Close (Esc)" @click="closeDrawer"><X :size="16" /></button>
         </header>
-        <div class="min-h-0 flex-1" :class="app.drawer === 'console' ? 'overflow-y-auto px-5 py-5' : 'flex flex-col'">
+        <div class="min-h-0 flex-1" :class="app.drawer === 'console' || app.drawer === 'settings' ? 'overflow-y-auto px-5 py-5' : 'flex flex-col'">
           <ApduLogPanel v-if="app.drawer === 'log'" embedded class="min-h-0 flex-1" />
           <ConsoleView v-else-if="app.drawer === 'console'" />
+          <SettingsView v-else-if="app.drawer === 'settings'" />
           <VaultView v-else />
         </div>
       </aside>

@@ -143,7 +143,8 @@ export const fileWrite = (fileNo: number, offset: number, dataHex: Hex, commMode
 export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, allow: Ack[] = []) =>
   changing('content', invoke<FileSettings>('file_change_settings', { fileNo, input, allow }));
 export const fileGetCounters = (fileNo: number) => invoke<number>('file_get_counters', { fileNo });
-export const ndefRead = () => invoke<NdefReadInfo>('ndef_read');
+/** `keepSession`: read inside the session (the tag then returns the static SDM template). */
+export const ndefRead = (keepSession = false) => invoke<NdefReadInfo>('ndef_read', { keepSession });
 export const ndefWrite = (records: NdefRecordInput[]) => changing('content', invoke<NdefInfo>('ndef_write', { records }));
 
 // keys
@@ -193,5 +194,7 @@ export const vaultSetLabel = (uid: Hex, label: string, notes: string) =>
 export const vaultChangePassword = (oldPassword: string, newPassword: string) =>
   invoke<VaultStatus>('vault_change_password', { oldPassword, newPassword });
 export const vaultBackup = (destPath: string) => invoke<void>('vault_backup', { destPath });
+/** Idle auto-lock of Your keys, minutes; 0 = never. */
+export const vaultSetAutoLock = (minutes: number) => invoke<VaultStatus>('vault_set_auto_lock', { minutes });
 
 export type { AccessCond };

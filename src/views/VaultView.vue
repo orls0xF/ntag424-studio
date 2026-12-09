@@ -17,13 +17,13 @@ import { normalizeHex } from '../lib/hex';
 import { pickBackupPath, pickVaultToCreate, pickVaultToOpen } from '../lib/dialogs';
 import { app, refreshVault, run, tagUid } from '../state/app';
 import { toast } from '../state/toasts';
+import { settings } from '../state/settings';
 import PanelZones from '../chip/panel/PanelZones.vue';
 import EmptyState from '../components/EmptyState.vue';
 import Modal from '../components/Modal.vue';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import { keyColor, keyInk, keyShort as keyLabel } from '../chip/keys';
 
-const REVEAL_SECONDS = 20;
 
 const unlocked = computed(() => !!app.vault?.unlocked);
 
@@ -36,7 +36,7 @@ const password2 = ref('');
 const pwBusy = ref(false);
 const pwError = computed(() => {
   if (pwMode.value === 'open') return password.value ? null : 'Enter password';
-  if (password.value.length < 8) return 'At least 8 characters';
+  if (!password.value) return 'Enter password';
   if (password.value !== password2.value) return 'Passwords differ';
   return null;
 });
@@ -109,7 +109,7 @@ const cpNew2 = ref('');
 const cpBusy = ref(false);
 const cpError = computed(() => {
   if (!cpOld.value) return 'Enter current password';
-  if (cpNew.value.length < 8) return 'At least 8 characters';
+  if (!cpNew.value) return 'Enter new password';
   if (cpNew.value !== cpNew2.value) return 'Passwords differ';
   return null;
 });
@@ -178,9 +178,10 @@ function ensureTicker() {
   if (ticker) return;
   ticker = setInterval(() => {
     const next: Record<string, { hex: string; left: number }> = {};
-    for (const [k, v] of Object.entries(revealed.value)) if (v.left > 1) next[k] = { hex: v.hex, left: v.left - 1 };
+    for (const [k, v] of Object.entries(revealed.value)) if (v.left === 0) next[k] = v;
+    else if (v.left > 1) next[k] = { hex: v.hex, left: v.left - 1 };
     revealed.value = next;
-    if (!Object.keys(next).length) {
+    if (!Object.values(next).some((v) => v.left > 0)) {
       clearInterval(ticker);
       ticker = undefined;
     }
@@ -201,8 +202,8 @@ async function reveal(uid: string, k: VaultKeyMeta) {
   }
   const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Show key', noSessionSync: true });
   if (!hex) return;
-  revealed.value = { ...revealed.value, [key]: { hex, left: REVEAL_SECONDS } };
-  ensureTicker();
+  revealed.value = { ...revealed.value, [key]: { hex, left: settings.revealSeconds } };
+  if (settings.revealSeconds > 0) ensureTicker();
 }
 async function copyKey(uid: string, k: VaultKeyMeta) {
   const hex = await run(() => api.vaultRevealKey(uid, k.keyNo, k.id), { context: 'Copy key', noSessionSync: true });
@@ -340,7 +341,7 @@ async function copyUid(uid: string) {
           <dt>Tags</dt>
           <dd>{{ app.vault?.entryCount ?? 0 }}</dd>
           <dt>Auto-lock</dt>
-          <dd>{{ app.vault?.autoLockMinutes ?? 15 }} min</dd>
+          <dd>{{ app.vault?.autoLockMinutes === 0 ? 'Never' : `${app.vault?.autoLockMinutes ?? 15} min` }}</dd>
         </template>
       </dl>
       <p v-if="isDemo && !unlocked" class="mt-3 text-[12px] text-violet">
@@ -414,7 +415,7 @@ async function copyUid(uid: string) {
                     <span class="hex min-w-0 flex-1 truncate" :class="revealed[rk(e.uid, k.id)] ? 'text-fg' : 'text-subtle'">
                       {{ revealed[rk(e.uid, k.id)]?.hex ?? '•'.repeat(32) }}
                     </span>
-                    <span v-if="revealed[rk(e.uid, k.id)]" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
+                    <span v-if="revealed[rk(e.uid, k.id)]?.left" class="text-xs text-muted tabular-nums">{{ revealed[rk(e.uid, k.id)].left }} s</span>
                     <button class="btn btn-sm btn-icon" :aria-label="revealed[rk(e.uid, k.id)] ? `Hide ${keyLabel(k.keyNo)}` : `Show ${keyLabel(k.keyNo)}`" :title="revealed[rk(e.uid, k.id)] ? 'Hide' : 'Show'" @click="reveal(e.uid, k)">
                       <EyeOff v-if="revealed[rk(e.uid, k.id)]" :size="14" />
                       <Eye v-else :size="14" />
@@ -476,6 +477,7 @@ async function copyUid(uid: string) {
           <p class="help">Not recoverable.</p>
         </div>
         <p v-if="password && pwError" class="field-error">{{ pwError }}</p>
+        <p v-else-if="pwMode === 'create' && password && password.length < 8" class="help text-warn">Short password: 8+ characters recommended</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
       <template #footer>
@@ -503,6 +505,7 @@ async function copyUid(uid: string) {
         </div>
         <p class="help"><span class="mono">.bak</span> re-encrypted · earlier backups keep the old password</p>
         <p v-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
+        <p v-else-if="cpNew && cpNew.length < 8" class="help text-warn">Short password: 8+ characters recommended</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
       <template #footer>

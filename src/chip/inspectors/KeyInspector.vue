@@ -20,6 +20,7 @@ import { copyText } from '../../lib/clipboard';
 import { app, openTask, refreshVault, run, tagUid } from '../../state/app';
 import { FACTORY_KEY_HEX, knownKey, type KnownSource } from '../../state/knownKeys';
 import { toast } from '../../state/toasts';
+import { settings } from '../../state/settings';
 import ReplaceKeyEditor from '../keysui/ReplaceKeyEditor.vue';
 import Explain from '../../components/Explain.vue';
 import { activeKey, keyStates, present, summary, type KeyNo } from '../chipState';
@@ -78,8 +79,16 @@ function day(iso: string): string {
 // ---- The value: known in this window, else the saved copy (revealed on request)
 const SOURCE: Record<KnownSource, string> = { factory: 'factory', typed: 'typed', replaced: 'set here' };
 const known = computed(() => knownKey(props.keyNo) ?? (state.value === 'factory' ? { hex: FACTORY_KEY_HEX, source: 'factory' as const } : null));
-const showKnown = ref(false);
-watch(() => props.keyNo, () => (showKnown.value = false));
+const showKnown = ref(settings.showKeyValues);
+watch([() => props.keyNo, () => settings.showKeyValues], () => (showKnown.value = settings.showKeyValues));
+// "Show key values": the saved copy is revealed without pressing Reveal.
+watch(
+  () => [settings.showKeyValues, props.keyNo, rec.value?.id, tagUid.value, vaultOpen.value, app.cardGeneration] as const,
+  ([on]) => {
+    if (on && !known.value && shown.value === null && tagUid.value && rec.value && vaultOpen.value) void toggle(tagUid.value, rec.value);
+  },
+  { immediate: true },
+);
 const valueShown = computed(() => (known.value ? (showKnown.value ? known.value.hex : null) : shown.value));
 const valueWhy = computed(() => (known.value ? null : savedWhy.value));
 function toggleValue() {
@@ -139,7 +148,7 @@ watch(() => props.keyNo, () => (replacing.value = false));
         <dd class="min-w-0">
           <template v-if="known || (rec && !savedWhy)">
             <span class="hex min-w-0" :class="valueShown ? 'break-all text-fg' : 'truncate text-subtle'">{{ valueShown ?? '•'.repeat(32) }}</span>
-            <span class="text-[11px] text-subtle">{{ known ? SOURCE[known.source] : 'Your keys' }}<template v-if="!known && shown"> · {{ left }} s</template></span>
+            <span class="text-[11px] text-subtle">{{ known ? SOURCE[known.source] : 'Your keys' }}<template v-if="!known && shown && left"> · {{ left }} s</template></span>
           </template>
           <span v-else class="text-muted">unknown</span>
         </dd>

@@ -4,6 +4,7 @@
 //   Escape   closes the drawer, else the dialog over the chip (unless it is busy), else the selection
 //   L        opens / closes the command log
 //   V        opens / closes "Your keys"
+//   ,        opens / closes Settings
 // (letters only when not typing in a field, and without Ctrl/Cmd/Alt). While a
 // dialog is busy talking to the tag, none of them does anything: the drawers'
 // raw console must not send commands in the middle of a task.
@@ -57,6 +58,9 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault();
   } else if (k === 'v' && !app.modal) {
     toggleDrawer('vault');
+    e.preventDefault();
+  } else if (k === ',') {
+    toggleDrawer('settings');
     e.preventDefault();
   }
 }

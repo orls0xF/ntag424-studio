@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// NDEF message editor for file 02: URI and Text records, live T4T file preview
+// NDEF message editor for file 02: URI, Text and raw records with optional
+// record ID, live T4T file preview
 // and a warning when SDM offsets would overlap the new content.
 import { computed, ref } from 'vue';
 import { Link, LoaderCircle, Plus, Trash2 } from '@lucide/vue';
@@ -17,19 +18,31 @@ import CopyButton from '../../components/CopyButton.vue';
 const props = defineProps<{ settings: FileSettings | null }>();
 
 interface Row {
-  kind: 'uri' | 'text';
-  value: string;
+  kind: 'uri' | 'text' | 'raw';
+  value: string; // URI, text, or payload hex
   lang: string;
+  tnf: number;
+  typeHex: string;
+  idHex: string; // empty = no ID
 }
-const rows = ref<Row[]>([{ kind: 'uri', value: 'https://example.com/', lang: 'en' }]);
+const newRow = (value = ''): Row => ({ kind: 'uri', value, lang: 'en', tnf: 1, typeHex: '', idHex: '' });
+const TNFS = ['Empty', 'Well-known', 'MIME', 'URI', 'External', 'Unknown', 'Unchanged', 'Reserved'];
+const rows = ref<Row[]>([newRow('https://example.com/')]);
 const current = ref<NdefInfo | null>(null);
 const reading = ref(false);
 const confirm = ref(false);
 const writing = ref(false);
 
 const records = computed<NdefRecordInput[]>(() =>
-  rows.value.map((r) => (r.kind === 'uri' ? { kind: 'uri', uri: r.value } : { kind: 'text', text: r.value, lang: r.lang || 'en' })),
+  rows.value.map((r): NdefRecordInput => {
+    const idHex = r.idHex.trim() ? r.idHex : null;
+    if (r.kind === 'uri') return { kind: 'uri', uri: r.value, idHex };
+    if (r.kind === 'text') return { kind: 'text', text: r.value, lang: r.lang, idHex };
+    return { kind: 'raw', tnf: r.tnf, typeHex: r.typeHex, payloadHex: r.value, idHex };
+  }),
 );
+const label = (r: NdefRecordInput) =>
+  r.kind === 'uri' ? `URI · ${r.uri}` : r.kind === 'text' ? `Text · ${r.text}` : `TNF ${r.tnf} · ${r.typeHex || '—'} · ${r.payloadHex || '—'}`;
 const preview = computed(() => {
   try {
     return { hex: bytesToHex(encodeNdefFile(records.value)), error: null as string | null };
@@ -87,24 +100,38 @@ async function write() {
           <p v-if="!current.records.length" class="text-muted">Empty</p>
           <div v-for="(r, i) in current.records" :key="i" class="flex items-start gap-2">
             <span class="chip chip-neutral">{{ r.uri ? 'URI' : r.text !== null ? 'Text' : `TNF ${r.tnf}` }}</span>
+            <span v-if="r.idHex !== null" class="chip chip-neutral mono">ID {{ r.idHex || '—' }}</span>
             <span class="min-w-0 flex-1 font-mono text-[12px] break-all">{{ r.uri ?? r.text ?? r.payloadHex }}</span>
             <CopyButton :value="r.uri ?? r.text ?? r.payloadHex" />
           </div>
         </div>
 
         <p class="section-label">New message</p>
-        <div v-for="(r, i) in rows" :key="i" class="flex items-start gap-2">
+        <div v-for="(r, i) in rows" :key="i" class="flex flex-wrap items-start gap-2">
           <select v-model="r.kind" class="select w-24 shrink-0" :aria-label="`Record ${i + 1} type`">
             <option value="uri">URI</option>
             <option value="text">Text</option>
+            <option value="raw">Raw</option>
           </select>
           <input v-if="r.kind === 'text'" v-model="r.lang" class="input w-16 shrink-0" aria-label="Language" placeholder="en" />
-          <input v-model="r.value" class="input mono flex-1" :aria-label="`Record ${i + 1} value`" :placeholder="r.kind === 'uri' ? 'https://…' : 'Text'" />
+          <template v-if="r.kind === 'raw'">
+            <select v-model.number="r.tnf" class="select w-32 shrink-0" aria-label="TNF">
+              <option v-for="(t, n) in TNFS" :key="n" :value="n">{{ n }} · {{ t }}</option>
+            </select>
+            <input v-model="r.typeHex" class="input mono w-24 shrink-0" aria-label="Type hex" placeholder="Type hex" />
+          </template>
+          <input
+            v-model="r.value"
+            class="input mono min-w-40 flex-1"
+            :aria-label="`Record ${i + 1} value`"
+            :placeholder="r.kind === 'uri' ? 'https://…' : r.kind === 'text' ? 'Text' : 'Payload hex'"
+          />
+          <input v-model="r.idHex" class="input mono w-24 shrink-0" aria-label="Record ID hex" placeholder="ID hex" />
           <button class="btn btn-ghost btn-icon shrink-0" :disabled="rows.length === 1" aria-label="Remove record" @click="rows.splice(i, 1)">
             <Trash2 :size="14" />
           </button>
         </div>
-        <button class="btn btn-sm" @click="rows.push({ kind: 'uri', value: '', lang: 'en' })"><Plus :size="13" /> Add record</button>
+        <button class="btn btn-sm" @click="rows.push(newRow())"><Plus :size="13" /> Add record</button>
       </div>
       <div class="space-y-3">
         <p class="section-label">T4T file preview · {{ preview.hex.length / 2 }} / {{ size }} bytes</p>
@@ -122,7 +149,7 @@ async function write() {
       <p class="mono text-[12px]">NLEN 0 → message → NLEN {{ preview.hex.length / 2 - 2 }}</p>
       <ul class="mt-3 space-y-1">
         <li v-for="(r, i) in records" :key="i" class="font-mono text-[12px] break-all">
-          {{ r.kind === 'uri' ? 'URI' : 'Text' }} · {{ r.kind === 'uri' ? r.uri : r.kind === 'text' ? r.text : '' }}
+          {{ label(r) }}<template v-if="r.idHex"> · ID {{ r.idHex }}</template>
         </li>
       </ul>
     </ConfirmDialog>

@@ -131,15 +131,20 @@ export interface FileData {
   commModeUsed: CommMode;
 }
 
-export type NdefRecordInput =
-  | { kind: 'uri'; uri: string }
-  | { kind: 'text'; text: string; lang: string }
-  | { kind: 'raw'; tnf: number; typeHex: Hex; payloadHex: Hex };
+/** `idHex` sets the record ID (IL); `shortRecord` forces SR on/off (default: automatic). */
+export type NdefRecordInput = (
+  | { kind: 'uri'; uri: string; /** URI identifier code 0..0x23; default: best match. */ prefix?: number | null }
+  | { kind: 'text'; text: string; lang: string; utf16?: boolean }
+  | { kind: 'raw'; tnf: number; typeHex: Hex; payloadHex: Hex }
+) & { idHex?: Hex | null; shortRecord?: boolean | null };
 
 export interface NdefRecord {
   tnf: number;
   typeHex: Hex;
+  /** Chunks concatenated. */
   payloadHex: Hex;
+  /** Present when the IL flag is set. */
+  idHex: Hex | null;
   uri: string | null;
   text: string | null;
 }

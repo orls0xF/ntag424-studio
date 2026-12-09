@@ -1,6 +1,6 @@
 // Reveal / copy of a key saved in "Your keys", the same flow as the vault
 // drawer (src/views/VaultView.vue): masked by default, revealed on request with
-// vault_reveal_key, masked again by itself after 20 seconds, when the vault
+// vault_reveal_key, masked again by itself after settings.revealSeconds (0 = never), when the vault
 // locks, when the tag changes, and when the component goes away. Copying puts
 // the key on the clipboard and says so.
 //
@@ -14,7 +14,9 @@ import type { VaultKeyMeta } from '../../lib/types';
 import { copyText } from '../../lib/clipboard';
 import { app, run } from '../../state/app';
 import { toast } from '../../state/toasts';
+import { settings } from '../../state/settings';
 
+/** Default; the live value is settings.revealSeconds. */
 export const REVEAL_SECONDS = 20;
 
 export function useReveal() {
@@ -44,8 +46,8 @@ export function useReveal() {
       hide();
       shown.value = hex;
       shownId.value = rec.id;
-      left.value = REVEAL_SECONDS;
-      ticker = setInterval(() => {
+      left.value = settings.revealSeconds;
+      if (left.value > 0) ticker = setInterval(() => {
         left.value -= 1;
         if (left.value <= 0) hide();
       }, 1000);
