@@ -1,23 +1,57 @@
-# Builds the installers and attaches them to a DRAFT GitHub release.
-# Trigger: push a tag like v0.1.0 (it must match "version" in
-# src-tauri/tauri.conf.json), or run it by hand from the Actions tab.
-# Nothing is published until the draft release is published by hand.
+# The release button: Actions → Release → Run workflow → type the version.
 #
-#   macOS    one universal .dmg (Apple Silicon + Intel), not signed
-#   Windows  .msi and NSIS setup .exe
-#   Linux    .AppImage
+#   1. bump     sets the version (tauri.conf.json, Cargo.toml/.lock, package.json),
+#               commits "Release vX.Y.Z" on main and tags vX.Y.Z
+#   2. build    macOS universal .dmg (not signed), Windows .msi + setup .exe,
+#               Linux .AppImage, attached to a draft release
+#   3. publish  makes the release public once every build succeeded
+#   4. homebrew updates Casks/ntag424-studio.rb in orls0xF/homebrew-tap
+#               (needs secret TAP_TOKEN: fine-grained PAT, contents write on the tap)
+#   5. winget   opens the PR on microsoft/winget-pkgs
+#               (needs secret WINGET_TOKEN: classic PAT, public_repo + workflow;
+#               the very first version is submitted by hand, see packaging/README.md)
+# Steps 4 and 5 are skipped while their secret is not set.
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. 0.2.0 (no "v")
+        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Bad version: $VERSION"; exit 1; }
+          jq --arg v "$VERSION" '.version = $v' src-tauri/tauri.conf.json > t && mv t src-tauri/tauri.conf.json
+          jq --arg v "$VERSION" '.version = $v' package.json > t && mv t package.json
+          sed -i -E '0,/^version = ".*"/s//version = "'"$VERSION"'"/' src-tauri/Cargo.toml
+          perl -0pi -e 's/(name = "ntag424-studio"\nversion = ")[^"]*"/${1}'"$VERSION"'"/' src-tauri/Cargo.lock
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v$VERSION" || true
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
+
   build:
+    needs: bump
     strategy:
       fail-fast: false
       matrix:
@@ -31,27 +65,25 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          ref: v${{ inputs.version }}
       - name: System dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libpcsclite-dev
-
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
-
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -59,8 +91,59 @@ jobs:
           tagName: v__VERSION__
           releaseName: NTAG 424 Studio v__VERSION__
           releaseBody: |
-            Installers for macOS (universal, not signed), Windows and Linux (AppImage).
-            See the README for brew / winget / AppImage instructions.
+            macOS (universal, not signed: first launch via System Settings > Privacy & Security > Open Anyway), Windows, Linux AppImage.
+            `brew install --cask orls0xF/tap/ntag424-studio` · `winget install orls0xF.NTAG424Studio`
           releaseDraft: true
-          prerelease: true
           args: ${{ matrix.args }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-24.04
+    env:
+      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.TAP_TOKEN != ''
+      - uses: actions/checkout@v4
+        if: env.TAP_TOKEN != ''
+        with:
+          repository: orls0xF/homebrew-tap
+          token: ${{ secrets.TAP_TOKEN }}
+          path: tap
+      - name: Update the cask
+        if: env.TAP_TOKEN != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "*_universal.dmg" --dir dl
+          sha=$(sha256sum dl/*_universal.dmg | cut -d' ' -f1)
+          mkdir -p tap/Casks
+          sed -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$sha\"/" packaging/homebrew/ntag424-studio.rb > tap/Casks/ntag424-studio.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/ntag424-studio.rb
+          git commit -m "ntag424-studio $VERSION" && git push
+
+  winget:
+    needs: publish
+    runs-on: ubuntu-24.04
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - uses: vedantmgoyal9/winget-releaser@main
+        if: env.WINGET_TOKEN != ''
+        with:
+          identifier: orls0xF.NTAG424Studio
+          version: ${{ inputs.version }}
+          release-tag: v${{ inputs.version }}
+          installers-regex: '_x64-setup\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}
