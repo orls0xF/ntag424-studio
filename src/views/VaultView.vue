@@ -13,7 +13,7 @@ import * as api from '../lib/api';
 import type { KeyStatus, VaultEntry, VaultKeyMeta } from '../lib/types';
 import { isDemo } from '../lib/bridge';
 import { copyText } from '../lib/clipboard';
-import { normalizeHex } from '../lib/hex';
+import { normalizeHex, spacedHex } from '../lib/hex';
 import { pickBackupPath, pickVaultToCreate, pickVaultToOpen } from '../lib/dialogs';
 import { app, call, refreshVault, run, tagUid } from '../state/app';
 import { plainError } from '../lib/plainErrors';
@@ -378,7 +378,7 @@ async function copyUid(uid: string) {
                   <span v-if="e.uid === tagUid" class="vbadge" style="--bc: var(--c-accent); --bi: var(--c-accent)">on reader</span>
                   <span class="vbadge" :class="tagState(e).chip">{{ tagState(e).text }}</span>
                 </p>
-                <p class="mt-0.5 text-[12px] text-muted">UID <span class="mono text-fg">{{ e.uid }}</span></p>
+                <p class="mt-0.5 text-[12px] text-muted">UID <span class="mono text-fg">{{ spacedHex(e.uid) }}</span></p>
               </div>
               <button class="btn btn-sm btn-icon" title="Copy UID" aria-label="Copy UID" @click="copyUid(e.uid)"><Copy :size="13" /></button>
               <button class="btn btn-sm" @click="startEdit(e)"><Pencil :size="13" /> Edit</button>
@@ -469,7 +469,7 @@ async function copyUid(uid: string) {
       @confirm="confirmPromote"
     >
       <p v-if="promote">
-        {{ keyLabel(promote.key.keyNo) }} · {{ fmtDate(promote.key.createdAt) }} · <span class="mono">{{ promote.uid }}</span> → in use; current → old
+        {{ keyLabel(promote.key.keyNo) }} · {{ fmtDate(promote.key.createdAt) }} · <span class="mono">{{ spacedHex(promote.uid) }}</span> → in use; current → old
       </p>
       <p class="mt-2 text-muted">Your keys only · tag unchanged</p>
     </ConfirmDialog>

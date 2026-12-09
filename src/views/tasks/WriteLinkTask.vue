@@ -6,6 +6,7 @@ import { settings as prefs } from '../../state/settings';
 import { computed, ref, watch } from 'vue';
 import { CircleCheck, LoaderCircle, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
+import { spacedHex } from '../../lib/hex';
 import type { FileSettings } from '../../lib/types';
 import { plainError, plainErrorWith } from '../../lib/plainErrors';
 import { linkIsDynamic, mirrorStart } from '../../lib/secureLink';
@@ -280,7 +281,7 @@ function openRead() {
         <EmptyState v-if="!summary.present" :icon="Nfc" title="No tag" />
         <dl v-else class="info-dl">
           <dt>UID</dt>
-          <dd class="mono">{{ tagUid ?? '–' }}</dd>
+          <dd class="mono">{{ tagUid ? spacedHex(tagUid) : '–' }}</dd>
           <dt>URI</dt>
           <dd class="font-mono text-[14px] break-all">{{ check.url }}</dd>
         </dl>

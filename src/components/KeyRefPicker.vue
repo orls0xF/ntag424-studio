@@ -6,7 +6,7 @@
 import { computed, ref, watch } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import type { KeyRef } from '../lib/types';
-import { normalizeHex } from '../lib/hex';
+import { normalizeHex, spacedHex } from '../lib/hex';
 import { app, openVault, tagUid } from '../state/app';
 
 const props = withDefaults(
@@ -153,7 +153,7 @@ const kinds = computed(() => {
         <div class="grid grid-cols-[3fr_2fr] gap-2">
           <select :id="`${idPrefix}-uid`" v-model="uid" class="select mono" :aria-label="`${label}: tag in Your keys`">
             <option v-if="!uidOptions.length" value="" disabled>No tags in Your keys yet</option>
-            <option v-for="o in uidOptions" :key="o.uid" :value="o.uid">{{ o.uid }}{{ o.label ? ` · ${o.label}` : '' }}</option>
+            <option v-for="o in uidOptions" :key="o.uid" :value="o.uid">{{ spacedHex(o.uid) }}{{ o.label ? ` · ${o.label}` : '' }}</option>
           </select>
           <select :id="`${idPrefix}-record`" v-model="recordId" class="select" :aria-label="`${label}: saved copy`">
             <option value="">Key in use</option>

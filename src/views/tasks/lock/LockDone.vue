@@ -3,6 +3,7 @@
 // Shows what was locked as it was when the lock was sent (link, serial number),
 // not the tag on the reader now, which may be another one.
 import SealIcon from '../../../chip/SealIcon.vue';
+import { spacedHex } from '../../../lib/hex';
 
 defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapped: boolean }>();
 </script>
@@ -14,7 +15,7 @@ defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapp
     </div>
     <div>
       <p class="text-[17px] font-semibold">Locked forever</p>
-      <p v-if="uid" class="mt-1 text-muted">verified · <span class="mono text-fg">{{ uid }}</span></p>
+      <p v-if="uid" class="mt-1 text-muted">verified · <span class="mono text-fg">{{ spacedHex(uid) }}</span></p>
       <p v-if="swapped" class="mx-auto mt-1 max-w-lg text-warn">Tag removed since</p>
     </div>
   </div>
