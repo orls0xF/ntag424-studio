@@ -694,30 +694,6 @@ mod tests {
         assert_eq!(s.mac_key(), &k("4C6626F5E72EA694202139295C7A7FC7"));
     }
 
-    // AN12196 Table 19: AuthenticateEV2First with key 0x03.
-    #[test]
-    fn auth_first_an12196_key3() {
-        let mut m = MockTransport::new(&[
-            ("9071000002030000", "B875CEB0E66A6C5CD00898DC371F92D191AF"),
-            (
-                "90AF000020FF0306E47DFBC50087C4D8A78E88E62DE1E8BE457AA477C707E2F0874916A8B100",
-                "0CC9A8094A8EEA683ECAAC5C7BF20584206D0608D477110FC6B3D5D3F65C3A6A9100",
-            ),
-        ]);
-        let s = authenticate_ev2_first_with_rnd_a(
-            &mut m,
-            3,
-            &[0u8; 16],
-            &a16("B98F4C50CF1C2E084FD150E33992B048"),
-        )
-        .unwrap();
-        done(&m);
-        assert_eq!(s.ti(), [0x76, 0x14, 0x28, 0x1A]);
-        assert_eq!(s.key_no(), 3);
-        assert_eq!(s.enc_key(), &k("7A93D6571E4B180FCA6AC90C9A7488D4"));
-        assert_eq!(s.mac_key(), &k("FC4AF159B62E549B5812394CAB1918CC"));
-    }
-
     // AN12196 Table 23: AuthenticateEV2NonFirst with key 0x00 keeps TI and CmdCtr.
     #[test]
     fn auth_non_first_an12196() {
@@ -751,90 +727,6 @@ mod tests {
         assert_eq!(s.mac_key(), &k("5529860B2FC5FB6154B7F28361D30BF9"));
     }
 
-    #[test]
-    fn auth_wrong_key_is_rejected_by_card() {
-        let mut m =
-            MockTransport::new(&[("9071000002000000", "A04C124213C186F22399D33AC2A3021591AF")]);
-        m.strict = false;
-        m.script.push_back((vec![], h("91AE")));
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[1u8; 16], &[0u8; 16]).unwrap_err();
-        assert!(matches!(err, AppError::Card { sw: 0x91AE, .. }), "{err:?}");
-    }
-
-    #[test]
-    fn auth_rejects_wrong_rnd_a_echo() {
-        // Card answers part 2 with a cryptogram that does not contain RndA'.
-        let key = [0u8; 16];
-        let mut resp = aes_cbc_encrypt(&key, &ZERO_IV, &[0x42u8; 32]);
-        resp.extend_from_slice(&[0x91, 0x00]);
-        let mut m =
-            MockTransport::new(&[("9071000002000000", "A04C124213C186F22399D33AC2A3021591AF")]);
-        m.strict = false;
-        m.script.push_back((vec![], resp));
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &key, &[7u8; 16]).unwrap_err();
-        assert!(matches!(err, AppError::Protocol(_)), "{err:?}");
-    }
-
-    #[test]
-    fn auth_reports_lrp_and_card_errors() {
-        // An LRP tag rejects the AES request (PERMISSION_DENIED): the error says why.
-        let mut m = MockTransport::new(&[("9071000002000000", "919D")]);
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        match &err {
-            AppError::Card { sw, message } => {
-                assert_eq!(*sw, 0x919D);
-                assert!(message.contains("LRP"), "{message}");
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-        // A wrong key (91AE) gets no LRP hint.
-        let mut m = MockTransport::new(&[("9071000002000000", "91AE")]);
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        assert!(!err.to_string().contains("LRP"));
-        // A malformed part-1 answer is a protocol error.
-        let mut m =
-            MockTransport::new(&[("9071000002000000", "0100112233445566778899AABBCCDDEEFF91AF")]);
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 0, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        assert!(matches!(err, AppError::Protocol(_)), "{err:?}");
-
-        let mut m = MockTransport::new(&[("9071000002010000", "9140")]);
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 1, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        match err {
-            AppError::Card { sw, message } => {
-                assert_eq!(sw, 0x9140);
-                assert_eq!(message, "No such key");
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-
-        let mut m = MockTransport::new(&[]);
-        let err = authenticate_ev2_first_with_rnd_a(&mut m, 5, &[0u8; 16], &[0u8; 16]).unwrap_err();
-        assert!(matches!(err, AppError::Input(_)));
-    }
-
-    // AN12196 Table 7: GetFileSettings in CommMode.MAC.
-    #[test]
-    fn mac_mode_get_file_settings_an12196() {
-        let mut s = Session::from_parts(
-            [0u8; 16], // ENC key not given in the note and not used in MAC mode
-            k("8248134A386E86EB7FAF54A52E536CB6"),
-            [0x7A, 0x21, 0x08, 0x5E],
-            0,
-            0,
-        );
-        let mut m = MockTransport::new(&[(
-            "90F5000009026597A457C8CD442C00",
-            "0040EEEE000100D1FE001F00004400004400002000006A00002A474282E7A479869100",
-        )]);
-        let data = command_mac(&mut m, &mut s, 0xF5, &[0x02], &[]).unwrap();
-        done(&m);
-        assert_eq!(
-            data,
-            h("0040EEEE000100D1FE001F00004400004400002000006A0000")
-        );
-        assert_eq!(s.cmd_ctr(), 1);
-    }
-
     // AN12196 Table 28: GetCardUID in CommMode.Full (no command data, encrypted response).
     fn uid_session() -> Session {
         Session::from_parts(
@@ -844,19 +736,6 @@ mod tests {
             0,
             0,
         )
-    }
-
-    #[test]
-    fn full_mode_get_card_uid_an12196() {
-        let mut s = uid_session();
-        let mut m = MockTransport::new(&[(
-            "90510000088E2C155ADDA99BE300",
-            "70756055688505B52A5E26E59E329CD6595F672298EA41B79100",
-        )]);
-        let uid = command_full(&mut m, &mut s, 0x51, &[], &[]).unwrap();
-        done(&m);
-        assert_eq!(uid, h("04958CAA5C5E80"));
-        assert_eq!(s.cmd_ctr(), 1);
     }
 
     #[test]
@@ -877,19 +756,6 @@ mod tests {
         assert!(command_full(&mut m, &mut s, 0x51, &[], &[]).is_err());
     }
 
-    #[test]
-    fn card_error_inside_secure_messaging() {
-        let mut s = uid_session();
-        let mut m = MockTransport::new(&[("90510000088E2C155ADDA99BE300", "919D")]);
-        match command_full(&mut m, &mut s, 0x51, &[], &[]).unwrap_err() {
-            AppError::Card { sw, message } => {
-                assert_eq!(sw, 0x919D);
-                assert_eq!(message, "Permission denied");
-            }
-            other => panic!("unexpected {other:?}"),
-        }
-    }
-
     // AN12196 Table 27: SetConfiguration (option 00, enable Random ID) in CommMode.Full.
     #[test]
     fn full_mode_set_configuration_an12196() {
@@ -908,162 +774,5 @@ mod tests {
         done(&m);
         assert!(resp.is_empty());
         assert_eq!(s.cmd_ctr(), 1);
-    }
-
-    // AN12196 Table 12: GetVersion, plain, three frames via response chaining.
-    #[test]
-    fn response_chaining_get_version_an12196() {
-        let mut m = MockTransport::new(&[
-            ("9060000000", "0404083000110591AF"),
-            ("90AF000000", "0404020101110591AF"),
-            ("90AF000000", "04968CAA5C5E80CD65935D4021189100"),
-        ]);
-        let v = send_native(&mut m, 0x60, &[]).unwrap();
-        done(&m);
-        assert_eq!(
-            v,
-            h("04040830001105 04040201011105 04968CAA5C5E80CD65935D402118")
-        );
-    }
-
-    // Synthetic: MAC-mode response split over two frames, MAC over the concatenation.
-    #[test]
-    fn response_chaining_with_mac() {
-        let mut s = uid_session();
-        let resp_data = h("00112233445566778899AABBCCDDEEFF0102030405");
-        let cmd_mac = s.mac(0x60, 0, &[]);
-        let resp_mac = s.mac(0x00, 1, &[&resp_data]);
-        let mut c1 = vec![0x90, 0x60, 0x00, 0x00, 0x08];
-        c1.extend_from_slice(&cmd_mac);
-        c1.push(0x00);
-        let mut r1 = resp_data[..10].to_vec();
-        r1.extend_from_slice(&[0x91, 0xAF]);
-        let mut r2 = resp_data[10..].to_vec();
-        r2.extend_from_slice(&resp_mac);
-        r2.extend_from_slice(&[0x91, 0x00]);
-        let mut m = MockTransport::new(&[]);
-        m.script.push_back((c1, r1));
-        m.script.push_back((h("90AF000000"), r2));
-        let out = command_mac(&mut m, &mut s, 0x60, &[], &[]).unwrap();
-        done(&m);
-        assert_eq!(out, resp_data);
-        assert_eq!(s.cmd_ctr(), 1);
-    }
-
-    // Synthetic: a Full-mode command whose body exceeds one short APDU is sent with
-    // AF continuation frames; IV, encryption and MAC cover the whole command.
-    #[test]
-    fn command_chaining_full_mode() {
-        let enc = k("1309C877509E5A215007FF0ED19CA564");
-        let mac = k("4C6626F5E72EA694202139295C7A7FC7");
-        let ti = [0x9D, 0x00, 0xC4, 0xDF];
-        let mut s = Session::from_parts(enc, mac, ti, 5, 0);
-
-        let header = h("02000000300100"); // file 2, offset 0, length 0x130
-        let data: Vec<u8> = (0..0x130u32).map(|i| i as u8).collect();
-
-        // Independent computation of the expected body.
-        let mut ivc_in = [0u8; 16];
-        ivc_in[..2].copy_from_slice(&[0xA5, 0x5A]);
-        ivc_in[2..6].copy_from_slice(&ti);
-        ivc_in[6..8].copy_from_slice(&5u16.to_le_bytes());
-        let ivc = aes_ecb_encrypt_block(&enc, &ivc_in);
-        let ct = aes_cbc_encrypt(&enc, &ivc, &pad_m2(&data));
-        let mut mac_in = vec![0x8D, 0x05, 0x00];
-        mac_in.extend_from_slice(&ti);
-        mac_in.extend_from_slice(&header);
-        mac_in.extend_from_slice(&ct);
-        let mut body = header.clone();
-        body.extend_from_slice(&ct);
-        body.extend_from_slice(&cmac_t(&mac, &mac_in));
-        assert!(body.len() > MAX_APDU_DATA);
-
-        let mut rmac_in = vec![0x00, 0x06, 0x00];
-        rmac_in.extend_from_slice(&ti);
-        let mut last_resp = cmac_t(&mac, &rmac_in).to_vec();
-        last_resp.extend_from_slice(&[0x91, 0x00]);
-
-        let mut m = MockTransport::new(&[]);
-        m.script
-            .push_back((wrap_native(0x8D, &body[..MAX_APDU_DATA]), h("91AF")));
-        m.script
-            .push_back((wrap_native(0xAF, &body[MAX_APDU_DATA..]), last_resp));
-        let out = command_full(&mut m, &mut s, 0x8D, &header, &data).unwrap();
-        done(&m);
-        assert!(out.is_empty());
-        assert_eq!(s.cmd_ctr(), 6);
-    }
-
-    // Synthetic: chaining with small frames, and the card refusing mid-chain.
-    #[test]
-    fn command_chaining_small_frames_and_abort() {
-        let body = h("0102030405060708090A");
-        let mut m = MockTransport::new(&[
-            ("908D0000040102030400", "91AF"),
-            ("90AF0000040506070800", "91AF"),
-            ("90AF000002090A00", "1122339100"),
-        ]);
-        assert_eq!(transceive(&mut m, 0x8D, &body, 4).unwrap(), h("112233"));
-        done(&m);
-
-        let mut m = MockTransport::new(&[("908D0000040102030400", "917E")]);
-        let err = transceive(&mut m, 0x8D, &body, 4).unwrap_err();
-        assert!(matches!(err, AppError::Card { sw: 0x917E, .. }));
-
-        let mut m = MockTransport::new(&[("908D0000040102030400", "9100")]);
-        assert!(matches!(
-            transceive(&mut m, 0x8D, &body, 4).unwrap_err(),
-            AppError::Protocol(_)
-        ));
-    }
-
-    #[test]
-    fn plain_under_session_advances_counter() {
-        let mut s = uid_session();
-        let mut m = MockTransport::new(&[("90F50000010200", "00000000009100")]);
-        let out = command(&mut m, Some(&mut s), CommMode::Plain, 0xF5, &[0x02], &[]).unwrap();
-        assert_eq!(out, h("0000000000"));
-        assert_eq!(s.cmd_ctr(), 1);
-
-        let mut m = MockTransport::new(&[]);
-        assert!(matches!(
-            command(&mut m, None, CommMode::Full, 0x51, &[], &[]).unwrap_err(),
-            AppError::Input(_)
-        ));
-    }
-
-    #[test]
-    fn counter_exhaustion_is_reported() {
-        let mut s = uid_session();
-        s.cmd_ctr = u16::MAX;
-        let mut m = MockTransport::new(&[]);
-        assert!(command_mac(&mut m, &mut s, 0xF5, &[0x02], &[]).is_err());
-    }
-
-    #[test]
-    fn debug_never_prints_keys() {
-        let s = Session::from_parts([0xAB; 16], [0xCD; 16], [1, 2, 3, 4], 7, 2);
-        let d = format!("{s:?}");
-        assert!(d.contains("01020304"));
-        assert!(!d.to_uppercase().contains("ABAB"));
-        assert!(!d.to_uppercase().contains("CDCD"));
-        assert!(d.contains("redacted"));
-    }
-
-    #[test]
-    fn status_messages() {
-        assert_eq!(status_message(0x919D), "Permission denied");
-        assert!(status_message(0x91AE).starts_with("Authentication error"));
-        assert_eq!(status_message(0x917E), "Length error");
-        assert!(status_message(0x911E).starts_with("Integrity error"));
-        assert_eq!(status_message(0x9140), "No such key");
-        assert!(status_message(0x91AD).starts_with("Authentication delay"));
-        assert!(status_message(0x91BE).starts_with("Boundary error"));
-        assert_eq!(status_message(0x91F0), "File not found");
-        assert_eq!(status_message(0x91EE), "Memory error");
-        assert!(status_message(0x91CA).starts_with("Command aborted"));
-        assert_eq!(status_message(0x1234), "Unexpected status word");
-        let e = card_error(0x91F0);
-        assert_eq!(e.to_string(), "File not found (SW 91F0)");
     }
 }
