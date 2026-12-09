@@ -15,7 +15,7 @@ import * as api from '../../lib/api';
 import type { FileSettings, FileSettingsInput } from '../../lib/types';
 import { isCardGone, toAppError } from '../../lib/errors';
 import { plainError, plainErrorWith } from '../../lib/plainErrors';
-import { linkBase, linkIsDynamic } from '../../lib/secureLink';
+import { linkIsDynamic, linkTemplate } from '../../lib/secureLink';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import Explain from '../../components/Explain.vue';
@@ -156,7 +156,7 @@ async function readPlanLink(fs: FileSettings): Promise<PlanLink> {
     const info = await call(() => api.ndefRead());
     const uri = info.records.find((r) => r.uri)?.uri ?? null;
     const dynamic = !!uri && linkIsDynamic(fs, info.nlen);
-    return { url: uri ? linkBase(uri, dynamic) : null, dynamic, readable: true };
+    return { url: uri ? linkTemplate(uri, dynamic) : null, dynamic, readable: true };
   } catch (e) {
     if (toAppError(e).sw === 0x919d) return { url: null, dynamic: false, readable: false };
     throw e;
@@ -224,7 +224,7 @@ async function lock() {
     const result = await call(() => api.fileChangeSettings(LINK_FILE, input, typed.value));
     accepted.value = true;
     step.value = S.verify;
-    judge(result);
+    await judge(result);
     void logout();
   } catch (e) {
     const err = toAppError(e);
@@ -249,8 +249,9 @@ async function lock() {
 }
 
 /** Decides the outcome from settings read from the tag. */
-function judge(now: FileSettings) {
-  if (planned.value && matchesPlan(now, planned.value)) {
+async function judge(now: FileSettings) {
+  const plannedHex = planned.value ? await api.fileSettingsEncode(planned.value).catch(() => null) : null;
+  if (plannedHex && matchesPlan(now, plannedHex)) {
     verify.value = { state: 'locked', fs: now };
     done.value = true;
   } else if (settingsFrozen(now)) verify.value = { state: 'locked-different', fs: now };
@@ -269,7 +270,7 @@ async function readBack() {
     return;
   }
   try {
-    judge(await call(() => api.fileGetSettings(LINK_FILE)));
+    await judge(await call(() => api.fileGetSettings(LINK_FILE)));
     void logout();
   } catch (e) {
     verify.value = { state: 'unreadable', accepted: accepted.value, note: isCardGone(toAppError(e)) ? '' : plainError(e) };
@@ -326,7 +327,7 @@ if (summary.present) void refresh();
             <dt class="flex items-center gap-1.5"><Lock :size="13" class="text-danger" /> Frozen</dt>
             <dd>File 02 · NDEF content · W, RW, C → Never · <Explain term="SDM">SDM</Explain> layout</dd>
             <dt class="flex items-center gap-1.5"><LockOpen :size="13" class="text-ok" /> Unchanged</dt>
-            <dd>R (NDEF read) · SDM p= / c= · keys (Key 0)</dd>
+            <dd>R (NDEF read) · SDM PICC / MAC · keys (Key 0)</dd>
           </dl>
 
           <!-- Tag state -->

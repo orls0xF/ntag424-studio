@@ -20,7 +20,7 @@ defineProps<{ secure: boolean; linkUrl: string | null; uid: string | null; swapp
   </div>
   <dl class="info-dl mx-auto max-w-xl">
     <dt>NDEF</dt>
-    <dd>frozen <span v-if="linkUrl" class="font-mono text-[12px] break-all text-muted">{{ linkUrl }}<template v-if="secure"> + p= c=</template></span></dd>
+    <dd>frozen <span v-if="linkUrl" class="font-mono text-[12px] break-all text-muted">{{ linkUrl }}</span></dd>
     <dt>W · RW · C</dt>
     <dd>Never</dd>
     <dt>R</dt>

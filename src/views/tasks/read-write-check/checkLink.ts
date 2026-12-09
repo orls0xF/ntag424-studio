@@ -14,6 +14,7 @@ import type { KeyRef, SdmSettings, SunVerifyResult, VaultEntry } from '../../../
 import { FREE, NEVER, sdmRanges } from '../../../lib/fileSettings';
 import { utf8Bytes } from '../../../lib/hex';
 import { splitUri, uriFile } from '../../../lib/ndef';
+import { linkCodeSpans } from '../../../lib/secureLink';
 import { plainError } from '../../../lib/plainErrors';
 import { loadPref, savePref } from '../../../state/storage';
 import { entryName, fixedKeyRef, savedSlots, vaultKeyRef, type KeyChoice } from './keyChoice';
@@ -45,7 +46,7 @@ export function isWebLink(text: string): boolean {
 }
 
 /**
- * Finds the per-tap codes in a link's query parameters, or null when it has
+ * Finds the per-tap codes in a link (query parameters with any name, or the path), or null when it has
  * none that can be checked (it needs a signature and a serial number, plain or hidden).
  */
 export function findCodes(url: string): LinkCodes | null {
@@ -64,6 +65,12 @@ export function findCodes(url: string): LinkCodes | null {
     else if (value.length === 16) codes.mac = at;
     else if (value.length === 14 && codes.uid === null) codes.uid = at;
     else if (value.length === 6 && codes.ctr === null) codes.ctr = at;
+  }
+  // PICCData + SDMMAC anywhere (any parameter names, or in the path).
+  const spans = linkCodeSpans(link);
+  if (spans && (codes.picc === null || codes.mac === null)) {
+    codes.picc = offsetOf(spans.picc[0]);
+    codes.mac = offsetOf(spans.mac[0]);
   }
   return codes.mac !== null && (codes.picc !== null || codes.uid !== null) ? codes : null;
 }
@@ -250,14 +257,14 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
   const layouts: Layout[] = [];
   if (input.tagSdm) {
     if (!isKeyNo(input.tagSdm.fileRead)) {
-      return { kind: 'cant', reason: 'No c= in the tag URI', result: null, source: 'tag' };
+      return { kind: 'cant', reason: 'No MAC in the tag URI', result: null, source: 'tag' };
     }
     layouts.push({ sdm: input.tagSdm, source: 'tag' });
   }
   const codes = findCodes(url);
   if (codes) layouts.push({ sdm: guessSettings(codes, 'none'), source: 'link' }, { sdm: guessSettings(codes, 'text'), source: 'link' });
   if (!layouts.length) {
-    return { kind: 'cant', reason: 'No p= / c= in this URI', result: null, source: null };
+    return { kind: 'cant', reason: 'No PICC / MAC in this URI', result: null, source: null };
   }
 
   // Key sets to try, the tag on the reader first.

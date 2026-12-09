@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Field-level diff of file settings plus the byte-level preview of the
-// ChangeFileSettings command data that would be sent.
+// ChangeFileSettings command data that would be sent, from the Rust encoder.
 import { computed } from 'vue';
 import type { FileSettingsInput } from '../lib/types';
-import { diffSettings, encodeChangeFileSettings } from '../lib/fileSettings';
+import { diffSettings } from '../lib/fileSettings';
+import { useEncodedSettings } from '../lib/encodedSettings';
 import { byteHex } from '../lib/hex';
 import BytesDiff from './BytesDiff.vue';
 
@@ -11,8 +12,8 @@ const props = defineProps<{ fileNo: number; before: FileSettingsInput | null; af
 
 const rows = computed(() => diffSettings(props.before, props.after));
 const visible = computed(() => (props.onlyChanged ? rows.value.filter((r) => r.changed) : rows.value));
-const enc = computed(() => encodeChangeFileSettings(props.after));
-const encBefore = computed(() => (props.before ? encodeChangeFileSettings(props.before).hex : null));
+const enc = useEncodedSettings(() => props.after);
+const encBefore = useEncodedSettings(() => props.before);
 const changes = computed(() => rows.value.filter((r) => r.changed).length);
 </script>
 
@@ -50,11 +51,9 @@ const changes = computed(() => rows.value.filter((r) => r.changed).length);
         <span class="section-label">ChangeFileSettings command data</span>
         <span v-if="before" class="text-xs" :class="changes ? 'text-warn' : 'text-subtle'">{{ changes }} changed</span>
       </div>
-      <BytesDiff :before="encBefore" :after="enc.hex" />
+      <BytesDiff :before="encBefore.hex" :after="enc.hex ?? ''" />
       <p class="help">Wire: <span class="mono">90 5F 00 00 Lc {{ byteHex(fileNo) }} ‖ E(data) ‖ MAC 00</span> (Full)</p>
-      <ul v-if="enc.errors.length" class="mt-2 space-y-1">
-        <li v-for="e in enc.errors" :key="e" class="field-error mt-0">{{ e }}</li>
-      </ul>
+      <p v-if="enc.error" class="field-error mt-2">{{ enc.error }}</p>
     </div>
   </div>
 </template>

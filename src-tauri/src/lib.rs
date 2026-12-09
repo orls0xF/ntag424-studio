@@ -50,6 +50,7 @@ pub fn run() {
             api::config_enable_lrp,
             api::config_failed_ctr,
             api::sun_build_template,
+            api::file_settings_encode,
             api::sun_verify,
             api::apdu_raw,
             api::vault_status,

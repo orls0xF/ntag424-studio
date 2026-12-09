@@ -83,8 +83,8 @@ onMounted(read);
 const RESULT = {
   valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Valid' },
   replay: { icon: History, cls: 'banner-warn', iconCls: 'text-warn', title: 'Valid, read ctr not increased' },
-  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'Invalid: p= / c= do not match the keys' },
-  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'p= / c= unreadable' },
+  invalid: { icon: CircleX, cls: 'banner-danger', iconCls: 'text-danger', title: 'Invalid: PICC / MAC do not match the keys' },
+  incomplete: { icon: CircleHelp, cls: 'banner-warn', iconCls: 'text-warn', title: 'PICC / MAC unreadable' },
 } as const;
 </script>
 

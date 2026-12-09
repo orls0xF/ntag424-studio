@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// Guided task "Set up SDM": an NDEF URI in File 02 with p= (PICCData) and c=
-// (SDMMAC) that the tag renews at every read, verifiable with the keys.
+// Guided task "Set up SDM": an NDEF URI in File 02 with PICCData and SDMMAC
+// that the tag renews at every read, verifiable with the keys.
 //
 // Steps: plan → keys (own keys saved in the vault, or factory keys for
-// testing after an explicit opt-in) → base URL (the app builds the full URI)
+// testing after an explicit opt-in) → URL template ({PICC} and {MAC} where the user wants them)
 // → write (authenticate Key 0, write the NDEF, then ChangeFileSettings with
 // SDM) → test (read without a key, verify with the keys) → done. The recipe itself is in ./secure-link/secureLink.ts.
 import { computed, ref, watch } from 'vue';
@@ -11,7 +11,7 @@ import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { FileSettings, SunTemplate } from '../../lib/types';
 import { plainError } from '../../lib/plainErrors';
-import { linkBase } from '../../lib/secureLink';
+import { linkTemplate } from '../../lib/secureLink';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import Explain from '../../components/Explain.vue';
@@ -27,7 +27,7 @@ import { keyColor, keyInk, keyShort } from '../../chip/keys';
 import { rememberTest } from './secure-link/lastTest';
 import TestStep from './secure-link/TestStep.vue';
 import {
-  DEFAULT_FILE_SIZE, LINK_KEYS, addressProblem, authFailure, exampleLink, fileBlocker, keyRef, settingsFailure,
+  DEFAULT_FILE_SIZE, LINK_KEYS, TEMPLATE_EXAMPLE, addressProblem, authFailure, exampleLink, fileBlocker, keyRef, settingsFailure,
   templateInput, writeFailure, type KeyMode,
 } from './secure-link/secureLink';
 
@@ -52,8 +52,7 @@ const wrote = ref(false);
 
 // ---------------------------------------------------------------- step 1: intro
 
-const DEMO_BASE = 'https://verify.example.com/t';
-const introExamples = [exampleLink(DEMO_BASE), exampleLink(DEMO_BASE)];
+const introExamples = [exampleLink(TEMPLATE_EXAMPLE), exampleLink(TEMPLATE_EXAMPLE)];
 
 const introBlock = computed<string | null>(() => {
   if (!summary.present) return null;
@@ -71,12 +70,12 @@ const keysReady = computed(() => readiness.value.state === 'ready' || (readiness
 
 // ---------------------------------------------------------------- step 3: web address
 
-/** Base address of the current secure link, if the tag has one (to start from it). */
-function currentBase(): string {
+/** Template of the current secure link, if the tag has one (to start from it). */
+function currentTemplate(): string {
   const url = summary.link.dynamic ? summary.link.url : null;
-  return url ? linkBase(url, true) : '';
+  return url ? linkTemplate(url, true) : '';
 }
-const base = ref(currentBase());
+const base = ref(currentTemplate());
 const baseTrim = computed(() => base.value.trim());
 const baseProblem = computed(() => addressProblem(base.value));
 const touched = ref(false);
@@ -315,9 +314,9 @@ function onBack() {
             <dd>File 02 · <Explain term="NDEF">NDEF</Explain></dd>
             <dt><Explain term="SDM">SDM</Explain></dt>
             <dd>
-              <span class="mono">p=</span> PICCData
+              <span class="mono">{PICC}</span> PICCData
               <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span>
-              <span class="mono ml-2">c=</span> SDMMAC
+              <span class="mono ml-2">{MAC}</span> SDMMAC
               <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span>
             </dd>
             <dt>Read 1</dt>
@@ -340,13 +339,13 @@ function onBack() {
       <template #address>
         <div class="space-y-4">
             <div>
-              <label class="label" for="sl-base">Base URL</label>
+              <label class="label" for="sl-base">URL</label>
               <input
                 id="sl-base"
                 v-model="base"
                 class="input mono h-9"
                 :class="{ invalid: !!addressError }"
-                :placeholder="DEMO_BASE"
+                :placeholder="TEMPLATE_EXAMPLE"
                 spellcheck="false"
                 autocomplete="off"
                 autofocus
@@ -361,9 +360,9 @@ function onBack() {
                 <LoaderCircle v-else-if="building" :size="14" class="spin text-muted" />
                 <span v-else class="text-muted">–</span>
               </dd>
-              <dt class="mono">p=</dt>
+              <dt class="mono">{PICC}</dt>
               <dd>PICCData (UID + read ctr) <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span></dd>
-              <dt class="mono">c=</dt>
+              <dt class="mono">{MAC}</dt>
               <dd>SDMMAC <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span></dd>
             </dl>
         </div>
@@ -391,7 +390,7 @@ function onBack() {
             <dd>0</dd>
           </dl>
 
-          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys">p= / c= can be forged</RiskNotice>
+          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys">PICC / MAC can be forged</RiskNotice>
 
           <ol v-if="started" class="space-y-2" aria-label="Progress">
             <li v-for="p in PROGRESS" :key="p.id" class="flex items-center gap-2.5">
@@ -421,10 +420,10 @@ function onBack() {
           </div>
         </div>
         <dl v-if="keys?.mode === 'own'" class="info-dl mx-auto max-w-xl">
-          <dt class="mono">p=</dt>
+          <dt class="mono">{PICC}</dt>
           <dd>PICCData · AES {{ keyShort(LINK_KEYS.picc) }}</dd>
-          <dt class="mono">c=</dt>
-          <dd>SDMMAC (truncated CMAC) · session key from {{ keyShort(LINK_KEYS.mac) }} · input: URI after “https://” up to c=</dd>
+          <dt class="mono">{MAC}</dt>
+          <dd>SDMMAC (truncated CMAC) · session key from {{ keyShort(LINK_KEYS.mac) }} · input: URI after “https://” up to {MAC}</dd>
           <dt>Server</dt>
           <dd>{{ keyShort(LINK_KEYS.picc) }}, {{ keyShort(LINK_KEYS.mac) }} only · never Key 0</dd>
         </dl>

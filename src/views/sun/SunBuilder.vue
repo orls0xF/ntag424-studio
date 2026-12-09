@@ -272,11 +272,11 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
         </div>
         <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
           <div>
-            <label class="label" for="sun-meta">MetaRead · p= {PICC}</label>
+            <label class="label" for="sun-meta">MetaRead · {PICC}</label>
             <AccessSelect id="sun-meta" v-model="metaReadKey" :options="KEYS" />
           </div>
           <div>
-            <label class="label" for="sun-file">FileRead · c= {MAC}</label>
+            <label class="label" for="sun-file">FileRead · {MAC}</label>
             <AccessSelect id="sun-file" v-model="fileReadKey" :options="KEYS" />
           </div>
           <div>

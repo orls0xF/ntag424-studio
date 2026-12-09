@@ -40,7 +40,7 @@ const { checkKeys } = useTagSummary();
 
     <!-- Factory keys -->
     <template v-else-if="readiness.state === 'factory'">
-      <RiskNotice variant="warning" title="Factory keys">p= / c= can be forged
+      <RiskNotice variant="warning" title="Factory keys">PICC / MAC can be forged
         <template #actions>
           <button class="btn btn-sm" @click="openTask('protect-keys')"><RefreshCcw :size="13" /> Replace all keys</button>
         </template>

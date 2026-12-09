@@ -1565,6 +1565,15 @@ pub async fn sun_build_template(input: SunTemplateInput) -> AppResult<SunTemplat
     sun::build_template(&input)
 }
 
+/// The ChangeFileSettings command data (`FileOption || AccessRights || [SDM…]`,
+/// without FileNo) for these settings, uppercase hex (pure). It is the exact
+/// encoder `file_change_settings` sends, so the UI shows these bytes before an
+/// irreversible change instead of computing its own.
+#[tauri::command]
+pub async fn file_settings_encode(input: FileSettingsInput) -> AppResult<String> {
+    Ok(hex::encode_upper(model::encode_change_file_settings(&input)?))
+}
+
 /// Verifies a SUN URL offline.
 #[tauri::command]
 pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunVerifyResult> {

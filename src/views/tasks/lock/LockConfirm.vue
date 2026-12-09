@@ -20,7 +20,7 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
 <template>
   <div class="space-y-4">
     <RiskNotice variant="irreversible">File 02 · NDEF frozen: content, access rights{{ secure ? ', SDM layout' : '' }}</RiskNotice>
-    <p v-if="linkUrl" class="font-mono text-[12px] break-all text-muted">{{ linkUrl }}<template v-if="secure"> + p= c=</template></p>
+    <p v-if="linkUrl" class="font-mono text-[12px] break-all text-muted">{{ linkUrl }}</p>
 
     <!-- Key used for the change -->
     <div class="flex items-start gap-2">

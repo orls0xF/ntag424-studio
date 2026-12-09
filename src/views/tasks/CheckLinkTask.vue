@@ -198,11 +198,11 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
             <CircleX :size="16" class="mt-0.5 shrink-0" /> Not an https:// URI
           </p>
           <p v-else-if="linkState === 'secure'" class="flex items-start gap-2 text-ok">
-            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> p= / c= found
+            <CircleCheck :size="16" class="mt-0.5 shrink-0" /> PICC / MAC found
           </p>
           <p v-else-if="linkState === 'plain'" class="flex items-start gap-2 text-warn">
             <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
-            No p= / c=
+            No PICC / MAC
           </p>
         </div>
       </template>

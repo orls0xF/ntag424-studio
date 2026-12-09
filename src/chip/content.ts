@@ -5,6 +5,8 @@
 import type { FileSettings } from '../lib/types';
 import { bytesToHex, spacedHex } from '../lib/hex';
 import { ndefInfoFromFile } from '../lib/ndef';
+import { sdmRanges } from '../lib/fileSettings';
+import { linkCodeSpans } from '../lib/secureLink';
 import { isKeyNo, type KeyNo } from './keys';
 
 /** One piece of a link: plain text, or a code the tag writes at every tap. */
@@ -12,10 +14,8 @@ export type LinkPart =
   | { kind: 'text'; value: string }
   | {
       kind: 'code';
-      /** p= (hidden tag ID + count), c= (signature), plain serial number or plain count. */
+      /** PICCData (encrypted UID + count), SDMMAC (signature), plain UID or plain count. */
       code: 'picc' | 'mac' | 'uid' | 'ctr';
-      /** Query parameter name, e.g. 'p'. */
-      name: string;
       value: string;
       /** Key that makes this code, when known from the settings. */
       key: KeyNo | null;
@@ -40,29 +40,44 @@ export interface ContentView {
 }
 
 type CodeKind = 'picc' | 'mac' | 'uid' | 'ctr';
-const CODE_LENGTHS: Partial<Record<number, CodeKind>> = {
-  32: 'picc',
-  16: 'mac',
-  14: 'uid',
-  6: 'ctr',
-};
+const RANGE_CODE: Record<string, CodeKind> = { UID: 'uid', Counter: 'ctr', PICCData: 'picc', SDMMAC: 'mac' };
 
-/** Splits a link into text and the per-tap codes found in its query (secure link only). */
-export function splitLink(url: string, fs: FileSettings | null): LinkPart[] {
+/**
+ * Splits a link into text and the per-tap codes the tag writes into it. The
+ * codes are found where the SDM settings put them in the file (`bytes`), so
+ * parameter names and query or path placement do not matter; without the
+ * bytes, PICCData and SDMMAC are found by their shape.
+ */
+export function splitLink(url: string, fs: FileSettings | null, bytes?: Uint8Array): LinkPart[] {
   const sdm = fs?.sdmEnabled ? fs.sdm : null;
   if (!sdm) return [{ kind: 'text', value: url }];
+  const keyOf = (code: CodeKind): KeyNo | null => {
+    const k = code === 'picc' ? sdm.metaRead : code === 'mac' ? sdm.fileRead : null;
+    return k !== null && isKeyNo(k) ? k : null;
+  };
+  const found: { code: CodeKind; at: number; len: number }[] = [];
+  if (bytes) {
+    let from = 0;
+    const ranges = sdmRanges(sdm).filter((r) => RANGE_CODE[r.name] && r.len > 0).sort((a, b) => a.start - b.start);
+    for (const r of ranges) {
+      const v = String.fromCharCode(...bytes.slice(r.start, r.start + r.len));
+      if (v.length !== r.len || !/^[0-9A-Fa-f]+$/.test(v)) continue;
+      const at = url.indexOf(v, from);
+      if (at < 0) continue;
+      found.push({ code: RANGE_CODE[r.name], at, len: r.len });
+      from = at + r.len;
+    }
+  }
+  if (!found.length) {
+    const spans = linkCodeSpans(url);
+    if (spans) found.push({ code: 'picc', at: spans.picc[0], len: 32 }, { code: 'mac', at: spans.mac[0], len: 16 });
+  }
   const parts: LinkPart[] = [];
-  const re = /([?&])([^=&#]*)=([0-9A-Fa-f]+)(?=[&#]|$)/g;
   let last = 0;
-  for (let m = re.exec(url); m; m = re.exec(url)) {
-    const value = m[3];
-    const code = CODE_LENGTHS[value.length];
-    if (!code) continue;
-    const start = m.index + m[1].length + m[2].length + 1;
-    parts.push({ kind: 'text', value: url.slice(last, start) });
-    const key = code === 'picc' ? sdm.metaRead : code === 'mac' ? sdm.fileRead : null;
-    parts.push({ kind: 'code', code, name: m[2], value: value.toUpperCase(), key: key !== null && isKeyNo(key) ? key : null });
-    last = start + value.length;
+  for (const f of found) {
+    if (f.at > last) parts.push({ kind: 'text', value: url.slice(last, f.at) });
+    parts.push({ kind: 'code', code: f.code, value: url.slice(f.at, f.at + f.len).toUpperCase(), key: keyOf(f.code) });
+    last = f.at + f.len;
   }
   if (last < url.length) parts.push({ kind: 'text', value: url.slice(last) });
   return parts.length ? parts : [{ kind: 'text', value: url }];
@@ -120,7 +135,7 @@ function describeNdef(bytes: Uint8Array, fs: FileSettings | null, template: bool
   const used = Math.min(bytes.length, 2 + info.nlen);
   const base = { facts: [], template, used, hex: hexRows(bytes, used) };
   const uri = info.records.find((r) => r.uri)?.uri ?? null;
-  if (uri) return { ...base, kind: 'link', text: uri, parts: splitLink(uri, fs) };
+  if (uri) return { ...base, kind: 'link', text: uri, parts: splitLink(uri, fs, bytes) };
   const text = info.records.find((r) => r.text !== null)?.text ?? null;
   if (text !== null) return { ...base, kind: 'text', text, parts: null };
   if (!info.records.length) return { ...base, kind: 'empty', text: 'Empty', parts: null };

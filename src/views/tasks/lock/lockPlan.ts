@@ -4,7 +4,8 @@
 
 import type { AccessCond, FileSettings, FileSettingsInput, KeyRef } from '../../../lib/types';
 import type { AppError, VaultEntry } from '../../../lib/types';
-import { FREE, NEVER, encodeChangeFileSettings, settingsToInput } from '../../../lib/fileSettings';
+import { FREE, NEVER, settingsToInput } from '../../../lib/fileSettings';
+import { tagSettingsHex } from '../../../lib/encodedSettings';
 
 /** The file that holds the link (the NDEF file). */
 export const LINK_FILE = 2;
@@ -35,9 +36,9 @@ export function settingsFrozen(fs: Pick<FileSettings, 'access'>): boolean {
   return fs.access.change === NEVER;
 }
 
-/** True when the tag holds exactly the planned settings. */
-export function matchesPlan(fs: FileSettings, planned: FileSettingsInput): boolean {
-  return encodeChangeFileSettings(settingsToInput(fs)).hex === encodeChangeFileSettings(planned).hex;
+/** True when the tag holds exactly the planned settings (`plannedHex`: from the Rust encoder, file_settings_encode). */
+export function matchesPlan(fs: FileSettings, plannedHex: string): boolean {
+  return tagSettingsHex(fs) === plannedHex.toUpperCase();
 }
 
 /** The key number that must be used to change the settings, or null when none is needed (free) or possible (never). */

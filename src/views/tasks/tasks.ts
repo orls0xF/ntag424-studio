@@ -37,7 +37,7 @@ export const TASKS: TaskDef[] = [
   {
     id: 'secure-link',
     title: 'Set up SDM',
-    description: 'NDEF URI with p= and c=',
+    description: 'NDEF URI with {PICC} and {MAC}',
     icon: ShieldCheck,
   },
   {

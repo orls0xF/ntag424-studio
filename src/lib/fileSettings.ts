@@ -123,6 +123,10 @@ function sdmFlagsDisplay(s: SdmSettings): string {
 }
 
 /**
+ * Browser demo only (the simulated tag in mock.ts). The real app never shows
+ * bytes from this function: it asks the Rust encoder (`file_settings_encode`,
+ * see encodedSettings.ts).
+ *
  * Encodes the command data of ChangeFileSettings (without FileNo):
  * `FileOption || AccessRights || [SDMOptions || SDMAccessRights || offsets…]`.
  */

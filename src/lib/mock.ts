@@ -718,6 +718,11 @@ const handlers: Record<string, Handler> = {
 
   // SUN
   sun_build_template: (a) => buildSunTemplate(a.input as SunTemplateInput),
+  file_settings_encode: (a) => {
+    const e = encodeChangeFileSettings(a.input as FileSettingsInput);
+    if (e.errors.length) fail('input', e.errors[0]);
+    return e.hex;
+  },
   sun_verify: async (a) => {
     const input = a.input as SunVerifyInput;
     const meta = input.metaReadKey ? resolveKey(input.metaReadKey) : null;

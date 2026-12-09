@@ -27,8 +27,8 @@ function groupTitle(p: ChipPart): string {
 function badgeOf(o: Opening): { text: string; tip: string } {
   const m = /^file:\d:(read|write|readWrite|change)$/.exec(o.id);
   if (m) return { text: RIGHT_SHORT[m[1] as Right], tip: RIGHT_NAME[m[1] as Right] };
-  if (o.id === 'file:2:picc') return { text: 'p=', tip: 'SDM PICCData' };
-  if (o.id === 'file:2:mac') return { text: 'c=', tip: 'SDM CMAC' };
+  if (o.id === 'file:2:picc') return { text: 'PICC', tip: 'SDM PICCData' };
+  if (o.id === 'file:2:mac') return { text: 'MAC', tip: 'SDM MAC' };
   if (o.id === 'counter:read') return { text: 'GetFileCounters', tip: 'Read the SDM read counter' };
   if (o.id === 'settings:change') return { text: 'SetConfiguration', tip: 'Random ID, LRP, failed-auth counter' };
   return { text: 'ChangeKey', tip: 'Change any key' };

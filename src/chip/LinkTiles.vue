@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A link split into its fixed text and the codes the tag writes at every tap
-// (p= hidden tag ID and count, c= signature). Each code is a tile in the colour
+// (PICCData = encrypted UID and count, SDMMAC = signature). Each code is a tile in the colour
 // of the key that makes it; when a new reading arrives the tile's characters
 // shuffle into the new value. Placeholders (zeros, read inside a session) are
 // shown faded with a note.
@@ -85,7 +85,7 @@ function chunks(v: string): string[] {
       <template v-for="(p, i) in legend ? parts : []" :key="`l${i}`">
         <span v-if="p.kind === 'code'" class="leg">
           <KeyMark v-if="p.key !== null" :key-no="p.key" :length="22" />
-          <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>
+          {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>
         </span>
       </template>
       <span v-if="template" class="leg text-subtle">template</span>
@@ -148,10 +148,5 @@ function chunks(v: string): string[] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-.leg b {
-  font-family: var(--font-mono);
-  font-weight: 600;
-  color: var(--c-fg);
 }
 </style>

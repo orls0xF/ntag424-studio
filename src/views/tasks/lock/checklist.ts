@@ -114,7 +114,7 @@ export function useLockChecklist() {
         state.testNote = 'Your keys locked';
       } else if (r.verdict === 'invalid') {
         state.test = 'invalid';
-        state.testNote = 'p= / c= do not match the keys';
+        state.testNote = 'PICC / MAC do not match the keys';
       } else {
         state.test = 'unsure';
         state.testNote = fileNo === null

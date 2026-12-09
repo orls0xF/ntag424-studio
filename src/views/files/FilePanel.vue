@@ -2,6 +2,7 @@
 // Everything about one file: decoded settings, SDM counter, hex viewer, data
 // writer, NDEF editor (file 02) and the ChangeFileSettings editor with a live
 // byte preview and diff.
+import { useEncodedSettings } from '../../lib/encodedSettings';
 import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { Eye, FilePen, LoaderCircle, PencilLine, RefreshCw, RotateCcw, Settings2 } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -9,7 +10,7 @@ import { CONFIRM } from '../../lib/api';
 import type { CommMode, FileData, FileSettingsInput } from '../../lib/types';
 import { app, loadFileSettings, run } from '../../state/app';
 import {
-  FREE, NEVER, commModeLabel, encodeChangeFileSettings, needsFreeChange, needsLockForever, sdmRanges, settingsPhrase, settingsToInput,
+  FREE, NEVER, commModeLabel, needsFreeChange, needsLockForever, sdmRanges, settingsPhrase, settingsToInput,
   type HexRange,
 } from '../../lib/fileSettings';
 import { bytesToHex, hexLength, isHex, normalizeHex, utf8Bytes } from '../../lib/hex';
@@ -146,8 +147,9 @@ watch(settings, (s, old) => {
   if (s && (!draft.value || !old)) resetDraft();
 }, { immediate: true });
 const before = computed(() => (settings.value ? settingsToInput(settings.value) : null));
-const encoded = computed(() => (draft.value ? encodeChangeFileSettings(draft.value) : null));
-const hasChanges = computed(() => !!encoded.value && !!before.value && encoded.value.hex !== encodeChangeFileSettings(before.value).hex);
+const encoded = useEncodedSettings(() => draft.value);
+const encodedBefore = useEncodedSettings(() => before.value);
+const hasChanges = computed(() => !!encoded.value.hex && !!encodedBefore.value.hex && encoded.value.hex !== encodedBefore.value.hex);
 const lockForever = computed(() => !!draft.value && needsLockForever(draft.value));
 const freeChange = computed(() => !!draft.value && needsFreeChange(draft.value));
 const phraseNeeded = computed(() => (draft.value ? settingsPhrase(draft.value) : null));
@@ -329,7 +331,7 @@ async function applySettings(phrase: string | null) {
             <button
               class="btn"
               :class="phraseNeeded ? 'btn-danger' : 'btn-primary'"
-              :disabled="!hasChanges || !!encoded?.errors.length"
+              :disabled="!hasChanges || !!encoded.error"
               @click="applyOpen = true"
             >
               Apply settings…

@@ -130,6 +130,8 @@ export const configFailedCtr = (enabled: boolean, limit: number, decrement: numb
 
 // SUN
 export const sunBuildTemplate = (input: SunTemplateInput) => invoke<SunTemplate>('sun_build_template', { input });
+/** ChangeFileSettings command data (hex) computed by the Rust encoder that sends it. */
+export const fileSettingsEncode = (input: FileSettingsInput) => invoke<string>('file_settings_encode', { input });
 export const sunVerify = (input: SunVerifyInput) => invoke<SunVerifyResult>('sun_verify', { input });
 
 // console

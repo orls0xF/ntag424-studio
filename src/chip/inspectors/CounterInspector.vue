@@ -88,7 +88,7 @@ async function readNow() {
           <dt>In URI</dt>
           <dd>
             <template v-if="inLink.kind === 'hidden'">
-              <span class="mono">p=</span>
+              <span class="mono">PICC</span>
               <span class="vbadge" :style="{ '--bc': keyColor(inLink.key), '--bi': keyInk(inLink.key) }">{{ keyShort(inLink.key) }}</span>
             </template>
             <template v-else-if="inLink.kind === 'plain'">plain</template>
@@ -97,7 +97,7 @@ async function readNow() {
           <dt>CMAC</dt>
           <dd>
             <template v-if="signKey !== null">
-              <span class="mono">c=</span>
+              <span class="mono">MAC</span>
               <span class="vbadge" :style="{ '--bc': keyColor(signKey), '--bi': keyInk(signKey) }">{{ keyShort(signKey) }}</span>
             </template>
             <template v-else>none</template>

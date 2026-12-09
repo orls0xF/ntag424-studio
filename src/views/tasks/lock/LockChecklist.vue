@@ -5,7 +5,7 @@
 import { computed } from 'vue';
 import { ArrowRight, DatabaseBackup, LoaderCircle, Play, ShieldQuestion } from '@lucide/vue';
 import { app } from '../../../state/app';
-import { linkBase } from '../../../lib/secureLink';
+import { linkTemplate } from '../../../lib/secureLink';
 import { useTagSummary } from '../../../state/summary';
 import { openTask } from '../tasks';
 import ChecklistItem from './ChecklistItem.vue';
@@ -38,8 +38,8 @@ const testValue = computed(() => {
   if (!summary.link.dynamic) return summary.loading && summary.link.status === 'unknown' ? 'reading…' : 'no SDM';
   return ({ idle: 'not tested', running: 'testing…', valid: 'valid', invalid: 'key mismatch', unsure: 'unconfirmed' })[s.value.test];
 });
-/** The link without the one-time code of a secure link (the part that never changes). */
-const linkAddress = computed(() => linkBase(summary.link.url ?? '', summary.link.dynamic));
+/** The link, a secure link's per-tap codes shown as {PICC} / {MAC} (the part that never changes). */
+const linkAddress = computed(() => linkTemplate(summary.link.url ?? '', summary.link.dynamic));
 const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', confirmed: 'confirmed' })[s.value.backup]);
 </script>
 
@@ -57,7 +57,7 @@ const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', conf
         :value="keysValue"
         :skip-label="st.keys === 'fail' ? 'Lock with factory keys' : 'Skip check'"
       >
-        <p v-if="summary.keys === 'factory'">p= / c= can be forged</p>
+        <p v-if="summary.keys === 'factory'">PICC / MAC can be forged</p>
         <p v-else>Check = one factory try</p>
         <p v-if="summary.keysNote" class="mt-1 text-danger">{{ summary.keysNote }}</p>
         <template v-if="st.keys !== 'ok'" #actions>
@@ -81,7 +81,6 @@ const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', conf
         </template>
         <template #done>
           <span class="font-mono text-[12px] break-all text-fg">{{ linkAddress }}</span>
-          <span v-if="summary.link.dynamic"> + p= c=</span>
         </template>
       </ChecklistItem>
 

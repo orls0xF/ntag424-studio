@@ -52,14 +52,9 @@ const sdm = computed(() => (view.value.settings?.sdmEnabled ? view.value.setting
 const sdmPads = computed(() => {
   const s = sdm.value;
   if (!s) return [];
-  const parts = view.value.content?.parts ?? [];
-  const nameOf = (code: 'picc' | 'mac', fallback: string) => {
-    const p = parts.find((x) => x.kind === 'code' && x.code === code);
-    return p && p.kind === 'code' ? `${p.name}=` : fallback;
-  };
   const out: { id: string; label: string; cond: number; title: string }[] = [];
-  if (s.metaRead <= 4) out.push({ id: `file:${props.fileNo}:picc`, label: nameOf('picc', 'PICC'), cond: s.metaRead, title: 'SDM PICCData (encrypted UID + counter)' });
-  if (s.fileRead <= 4) out.push({ id: `file:${props.fileNo}:mac`, label: nameOf('mac', 'MAC'), cond: s.fileRead, title: 'SDM MAC (CMAC)' });
+  if (s.metaRead <= 4) out.push({ id: `file:${props.fileNo}:picc`, label: 'PICC', cond: s.metaRead, title: 'SDM PICCData (encrypted UID + counter)' });
+  if (s.fileRead <= 4) out.push({ id: `file:${props.fileNo}:mac`, label: 'MAC', cond: s.fileRead, title: 'SDM MAC (CMAC)' });
   return out;
 });
 

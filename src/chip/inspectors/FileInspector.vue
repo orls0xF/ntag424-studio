@@ -59,12 +59,12 @@ const roles = computed(() => {
   const s = sdm.value;
   if (!s) return [];
   const out: { param: string; what: string; key: number | null; cond: number }[] = [];
-  if (isKeyNo(s.metaRead)) out.push({ param: 'p=', what: 'PICCData', key: s.metaRead, cond: s.metaRead });
+  if (isKeyNo(s.metaRead)) out.push({ param: 'PICC', what: 'PICCData', key: s.metaRead, cond: s.metaRead });
   else if (s.metaRead === FREE) {
     if (s.uidMirror) out.push({ param: 'uid=', what: 'UID', key: null, cond: FREE });
     if (s.readCtrMirror) out.push({ param: 'ctr=', what: 'SDMReadCtr', key: null, cond: FREE });
   }
-  if (isKeyNo(s.fileRead)) out.push({ param: 'c=', what: 'SDMMAC', key: s.fileRead, cond: s.fileRead });
+  if (isKeyNo(s.fileRead)) out.push({ param: 'MAC', what: 'SDMMAC', key: s.fileRead, cond: s.fileRead });
   return out;
 });
 
@@ -221,7 +221,7 @@ async function turnOff(phrase: string | null) {
         @close="offOpen = false"
         @confirm="turnOff"
       >
-        <p>URI kept. p= / c= stop changing.</p>
+        <p>URI kept. PICC / MAC stop changing.</p>
       </ConfirmDialog>
     </template>
   </PanelZones>

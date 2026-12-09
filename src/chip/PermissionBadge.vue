@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One access right, drawn as a contact pad on the edge of its part: the right's
-// short name (R, W, RW, C, p=, c=) and who has it: a key (in its colour), Anyone
+// short name (R, W, RW, C, PICC, MAC) and who has it: a key (in its colour), Anyone
 // (green) or Never (red seal). Filled (stronger colour) when the unlocked
 // key grants it; a warning mark when anyone may rewrite the link or change rules.
 // When a key has the right, the pad is a real end of that key's copper trace
@@ -86,7 +86,8 @@ const tip = computed(() => `${props.title}: ${props.cond === null ? 'not read ye
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
+  min-width: 24px;
+  padding: 0 3px;
   flex-shrink: 0;
   font: 700 10px/1 var(--font-mono);
   color: color-mix(in srgb, var(--c-fg) 70%, transparent);
