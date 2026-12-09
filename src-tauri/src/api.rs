@@ -1571,7 +1571,9 @@ pub async fn sun_build_template(input: SunTemplateInput) -> AppResult<SunTemplat
 /// irreversible change instead of computing its own.
 #[tauri::command]
 pub async fn file_settings_encode(input: FileSettingsInput) -> AppResult<String> {
-    Ok(hex::encode_upper(model::encode_change_file_settings(&input)?))
+    Ok(hex::encode_upper(model::encode_change_file_settings(
+        &input,
+    )?))
 }
 
 /// Verifies a SUN URL offline.
