@@ -264,7 +264,7 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   Files (`FileDrawer.vue` × 3, named by their technical names "File 01 · CC",
   "File 02 · NDEF", "File 03 · Data": content text / hex, a locked plate with
   the key(s) that read it, "Locked forever", fill bar, and on the right edge a
-  column of contact pads `PermissionBadge.vue`: R / W / RW / C, plus p= / c=
+  column of contact pads `PermissionBadge.vue`: R / W / RW / C, plus PICC / MAC
   for SDM), Keys (`KeyRing.vue`: five rows, a bar in the key colour, the key drawn lying
   down (`KeyGlyph.vue`: solid = own, dashed = factory, grey "?" = unknown),
   "Key N", factory / own / unknown; the unlocked row is tinted, its key glows
@@ -328,12 +328,14 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     editable value (input look, pencil). An inline editor (content, access
     rights, failed-auth counter, SDM test) opens in place of the buttons.
   - Files (`files/`): access rights as R / W / RW / C badges (`FileRules.vue`,
-    `rules.ts`), SDM roles (p= / c= and their keys), the content
+    `rules.ts`), SDM roles (PICC / MAC and their keys), the content
     (`FileContentView.vue`); actions: Unlock Key N (unlock dialog), Write URI,
     Raw bytes (`ContentEditor.vue`), Set up SDM, SDM off, Test SDM
     (`SecureLinkPanel.vue`), Check link, Access rights (`RulesEditor.vue` +
-    `AccessPicker.vue`, `LOCK FOREVER` / `FREE CHANGE`), Lock forever (needs
-    the C key unlocked on every file), Expert, SDM layout.
+    `AccessPicker.vue`, comm mode Plain / MAC / Full, `LOCK FOREVER` /
+    `FREE CHANGE`), Lock forever (the same inline editor with preset
+    `lock-forever` on every file, needs the C key unlocked; File 02 also offers
+    the guided task), Expert, SDM layout.
   - Keys (`keysui/`): state (factory / own / unknown), last authentication and
     key version (`keyFacts.ts`), the value (masked until Reveal: known in this
     window when the tag accepted the factory key, a typed key or a key set with
@@ -341,9 +343,13 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     keys via `useReveal.ts`, masked again after 20 s), what it grants
     (`KeyOpensList.vue`), its saved copy in Your keys; actions: unlock
     (`UnlockKey.vue`), Replace Key N (inline, `ReplaceKeyEditor.vue`: typed or
-    random value, needs Key 0 unlocked; without Your keys only Key 0 asks for
+    random value, version 0–255 (default current + 1), for Key 1–4 the current
+    value's source always shown and overridable (known / factory / Your keys /
+    typed), needs Key 0 unlocked; without Your keys only Key 0 asks for
     `NO BACKUP`), Replace all keys, Reveal, Copy, Save to Your keys (the
     separate backup), Version (Your keys opens from the top bar or V).
+    A Your keys record holding the factory key is marked by its note
+    `factory` (`knownKeys.ts` `isFactoryRecord`), never by version 0.
   - Identity / SDM read counter / configuration: UID, originality signature
     and GetVersion fields; counter value and where it appears; Random ID, LRP,
     failed-auth counter (`chipConfig.ts`, with the `RANDOM UID FOREVER` /
@@ -384,22 +390,35 @@ each keeps its helpers in a folder next to it:
 
 - **Tag summary** (`ReadTagTask.vue`): read-only; NDEF, W / C of File 02,
   Key 0, originality, UID, with the raw values on request (Summary / Raw).
+Keys in the guided tasks: each needed key is a `read-write-check/KeyNeed.vue`
+(which key, when W and RW name different ones, + `KeySource.vue`: Unlocked
+session, Known value from `state/knownKeys.ts`, Your keys, factory, paste);
+`keyChoice.ts` `openWith()` authenticates (or keeps the unlocked session) and
+remembers an accepted typed / factory key.
+
 - **Write URI** (`WriteLinkTask.vue`, `read-write-check/`): writes one
-  URI record and reads it back; never changes settings or keys. On a tag that
-  keeps its secure-link settings it refuses an address that would reach the
-  first per-tap code (`lib/secureLink.ts` `mirrorStart()`).
-- **Set up SDM** (`SecureLinkTask.vue`, `secure-link/`): base address
-  + `?p={PICC}&c={MAC}`; PICC with key 1, MAC with key 2, MAC input from the
-  start of the URL text; read free, write / read-write / change with key 0.
-  "Customize" opens the secure-link builder dialog pre-filled (`views/sun/shared.ts`
-  `builderSeed`).
+  URI record and reads it back; never changes settings or keys. Any URI
+  (http, tel:, mailto:, custom schemes, IPs); https is only a suggestion.
+  Overlap with the SDM offsets (`lib/secureLink.ts` `mirrorStart()`) is a
+  warning. The W or the RW key may be used.
+- **Set up SDM** (`SecureLinkTask.vue`, `secure-link/`): asks only for the
+  keys writing needs now (W, then C if it is another key: two
+  authentications in sequence); URL template with any tokens the Rust
+  builder accepts (`{PICC} {MAC} {UID} {CTR} {ENC:n} {MACSTART}`, any
+  scheme; only "no spaces" is checked in TS, builder errors and warnings are
+  shown as they are). Defaults (PICC Key 1, MAC Key 2, CtrRet Key 1, no
+  read-counter limit, comm Plain, R Anyone / W·RW·C Key 0) are editable in
+  place in the URL step; C Never / Anyone asks for `LOCK FOREVER` /
+  `FREE CHANGE`. The test step (optional) asks for the PICC / MAC keys.
 - **Replace all keys** (`ProtectKeysTask.vue`, `protect/`): replaces keys 1–4
-  then the master key with random keys, each saved in the vault first, with
-  resume after an interruption.
+  then the master key; per row include / skip, new value (random default,
+  editable), version and old value. With Your keys each new key is saved there
+  first, with resume after an interruption; without it Key 1–4 go through and
+  Key 0 needs `NO BACKUP`. Key 0 can also come from a known or pasted value.
 - **Lock forever** (`LockForeverTask.vue`, `lock/`): checklist, plan built
   from a fresh read of the link file settings and the link (write, read-write
-  and change become never; everything else copied), the `LOCK FOREVER` phrase,
-  read-back. The Done screen shows what was locked, not the tag on the reader now.
+  and change become never; everything else copied), the C key (`KeyNeed`),
+  the `LOCK FOREVER` phrase, read-back. The Done screen shows what was locked, not the tag on the reader now.
 - **Check link** (`CheckLinkTask.vue`, `read-write-check/checkLink.ts`):
   offline `sunVerify` with the vault, factory or a typed key; remembers the last
   accepted tap number per UID (localStorage) to spot reused links.

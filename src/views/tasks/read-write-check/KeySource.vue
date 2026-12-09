@@ -10,12 +10,15 @@
 //   keyNo?:      number | null   key number that must be saved for the chosen tag (default null = any)
 //   secondKey?:  boolean         allow a second, different typed key for the signature (default false)
 //   initial?:    'vault' | 'factory' | 'paste'   option selected at first (default 'vault')
+//   offerSession?: boolean       offer "Unlocked" when Key `keyNo` is the key unlocked now (default false)
+//   offerKnown?:   boolean       offer the value of Key `keyNo` known in this window (typed / replaced; default false)
 // Model
 //   v-model:     KeyChoice | null   null while the choice is not complete
 import { computed, ref, watch } from 'vue';
 import { Eye, EyeOff } from '@lucide/vue';
 import { normalizeHex } from '../../../lib/hex';
 import { app } from '../../../state/app';
+import { knownKey } from '../../../state/knownKeys';
 import ChoiceOption from './ChoiceOption.vue';
 import VaultUnlock from '../../../components/VaultUnlock.vue';
 import { entryName, savedSlots, type KeyChoice } from './keyChoice';
@@ -27,14 +30,25 @@ const props = withDefaults(
     allowAuto?: boolean;
     keyNo?: number | null;
     secondKey?: boolean;
-    initial?: KeyChoice['source'];
+    initial?: 'vault' | 'factory' | 'paste';
+    offerSession?: boolean;
+    offerKnown?: boolean;
   }>(),
-  { allowAuto: false, keyNo: null, secondKey: false, initial: 'vault' },
+  { allowAuto: false, keyNo: null, secondKey: false, initial: 'vault', offerSession: false, offerKnown: false },
 );
 const model = defineModel<KeyChoice | null>({ default: null });
 
 const AUTO = '*';
-const source = ref<KeyChoice['source']>(props.initial);
+const sessionOk = computed(() => props.offerSession && props.keyNo !== null && app.session?.keyNo === props.keyNo);
+const known = computed(() => {
+  const k = props.offerKnown && props.keyNo !== null ? knownKey(props.keyNo) : null;
+  return k && k.source !== 'factory' ? k : null;
+});
+const source = ref<KeyChoice['source']>(sessionOk.value ? 'session' : known.value ? 'known' : props.initial);
+// The unlocked key or the known value went away: back to the first choice.
+watch([sessionOk, known], () => {
+  if ((source.value === 'session' && !sessionOk.value) || (source.value === 'known' && !known.value)) source.value = props.initial;
+});
 const picked = ref<string>('');
 /** The user chose a saved tag themselves: keep it. */
 const touched = ref(false);
@@ -90,9 +104,15 @@ const firstProblem = computed(() => hexProblem(first.value));
 const secondProblem = computed(() => hexProblem(second.value));
 
 watch(
-  [source, picked, chosenEntry, vaultProblem, first, second, useSecond],
+  [source, picked, chosenEntry, vaultProblem, first, second, useSecond, known],
   () => {
     switch (source.value) {
+      case 'session':
+        model.value = { source: 'session' };
+        break;
+      case 'known':
+        model.value = known.value ? { source: 'known', hex: known.value.hex } : null;
+        break;
       case 'vault':
         model.value = vaultProblem.value ? null : { source: 'vault', uid: showPicker.value && picked.value === AUTO ? null : (chosenEntry.value?.uid ?? null) };
         break;
@@ -115,6 +135,8 @@ watch(
 
 <template>
   <div class="space-y-2" role="radiogroup">
+    <ChoiceOption v-if="sessionOk" v-model="source" :name="name" value="session" title="Unlocked" :description="`Key ${keyNo} · this window`" />
+    <ChoiceOption v-if="known" v-model="source" :name="name" value="known" title="Known value" :description="known.source" />
     <ChoiceOption v-model="source" :name="name" value="vault" title="Your keys">
       <VaultUnlock v-if="!unlocked">
         <template #missing>
@@ -160,7 +182,7 @@ watch(
         <template v-if="secondKey">
           <label class="flex items-center gap-2 text-muted">
             <input v-model="useSecond" type="checkbox" class="checkbox" />
-            Different key for the signature (c=)
+            Different key for MAC
           </label>
           <template v-if="useSecond">
             <input

@@ -1,26 +1,36 @@
 <script setup lang="ts">
-// Step 5 of "Set up a secure link": reads the link from the tag like a phone
+// Step 5 of "Set up SDM" (optional): reads the link from the tag like a phone
 // (ndefRead closes any open session, so the tag fills in fresh codes), checks
-// it with sunVerify and the keys, and shows the tap count. Reads once on mount,
-// then on "Read again".
+// it with sunVerify and the PICC / MAC keys chosen here, and shows the read
+// counter. Reads on "Read & verify".
 //
 // Props
 //   sdm:      SdmSettings   the settings just applied (where the codes are in the link)
-//   keyMode:  KeyMode       own keys (from the vault) or factory keys
 //   uid:      string|null   tag serial number, for the vault keys
 // Events
 //   checked(ok, url)   after each read: ok = the link passed the check, url = the link read (null when none)
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, RefreshCw } from '@lucide/vue';
 import * as api from '../../../lib/api';
 import type { SdmSettings, SunVerifyResult } from '../../../lib/types';
 import { isDemo, loadMock } from '../../../lib/bridge';
 import { plainError } from '../../../lib/plainErrors';
 import { call } from '../../../state/app';
-import { LINK_KEYS, keyRef, type KeyMode } from './secureLink';
 import LinkText from './LinkText.vue';
+import KeyNeed from '../read-write-check/KeyNeed.vue';
+import { choiceKeyRef, type KeyChoice } from '../read-write-check/keyChoice';
 
-const props = defineProps<{ sdm: SdmSettings; keyMode: KeyMode; uid: string | null }>();
+const props = defineProps<{ sdm: SdmSettings; uid: string | null }>();
+
+const piccNo = computed(() => (props.sdm.metaRead <= 4 ? props.sdm.metaRead : null));
+const macNo = computed(() => (props.sdm.fileRead <= 4 ? props.sdm.fileRead : null));
+const piccKeyNo = ref(piccNo.value ?? 0);
+const macKeyNo = ref(macNo.value ?? 0);
+const piccChoice = ref<KeyChoice | null>(null);
+const macChoice = ref<KeyChoice | null>(null);
+/** PICC and MAC use the same key: one choice. */
+const same = computed(() => piccNo.value !== null && piccNo.value === macNo.value);
+const ready = computed(() => (piccNo.value === null || !!piccChoice.value) && (macNo.value === null || same.value || !!macChoice.value));
 const emit = defineEmits<{ checked: [ok: boolean, url: string | null] }>();
 
 interface Read {
@@ -59,8 +69,8 @@ async function read() {
       api.sunVerify({
         url,
         sdm: JSON.parse(JSON.stringify(props.sdm)) as SdmSettings,
-        metaReadKey: keyRef(props.keyMode, props.uid, LINK_KEYS.picc),
-        fileReadKey: keyRef(props.keyMode, props.uid, LINK_KEYS.mac),
+        metaReadKey: piccNo.value === null ? null : choiceKeyRef(piccChoice.value, piccNo.value, props.uid),
+        fileReadKey: macNo.value === null ? null : choiceKeyRef(same.value ? piccChoice.value : macChoice.value, macNo.value, props.uid),
         lastCounter: latest.value?.counter ?? null,
       }),
     );
@@ -78,7 +88,6 @@ async function simulatePhoneTap() {
   phoneUrl.value = await m.demoControls.tap();
 }
 
-onMounted(read);
 
 const RESULT = {
   valid: { icon: CircleCheck, cls: 'banner-ok', iconCls: 'text-ok', title: 'Valid' },
@@ -90,6 +99,11 @@ const RESULT = {
 
 <template>
   <div class="space-y-4">
+    <div class="grid gap-4 md:grid-cols-2">
+      <KeyNeed v-if="piccNo !== null" v-model="piccChoice" v-model:key-no="piccKeyNo" name="sl-picc" :role="same ? 'PICC · MAC' : 'PICC'" :keys="[piccNo]" :tag-uid="uid" :offer-session="false" />
+      <KeyNeed v-if="macNo !== null && !same" v-model="macChoice" v-model:key-no="macKeyNo" name="sl-mac" role="MAC" :keys="[macNo]" :tag-uid="uid" :offer-session="false" />
+    </div>
+
     <div v-if="busy && !latest" class="flex items-center gap-2 text-muted">
       <LoaderCircle :size="16" class="spin" /> Reading…
     </div>
@@ -117,10 +131,10 @@ const RESULT = {
     </template>
 
     <div class="flex flex-wrap gap-2">
-      <button class="btn" :disabled="busy" @click="read">
+      <button class="btn" :class="latest ? '' : 'btn-primary'" :disabled="busy || !ready" @click="read">
         <LoaderCircle v-if="busy" :size="14" class="spin" />
         <RefreshCw v-else :size="14" />
-        Read again
+        {{ latest ? 'Read again' : 'Read & verify' }}
       </button>
       <button v-if="isDemo && latest" class="btn text-violet" title="Demo only" @click="simulatePhoneTap"><Hand :size="14" /> Demo: external read</button>
     </div>

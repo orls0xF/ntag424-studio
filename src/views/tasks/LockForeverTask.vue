@@ -28,10 +28,8 @@ import LockConfirm from './lock/LockConfirm.vue';
 import LockDone from './lock/LockDone.vue';
 import LockReview from './lock/LockReview.vue';
 import { useLockChecklist } from './lock/checklist';
-import {
-  LINK_FILE, buildLockInput, changeAccepted, changeKeyNo, isFullyLocked, keyName, matchesPlan, settingsFrozen, vaultHasKey,
-  type KeyPlan,
-} from './lock/lockPlan';
+import { LINK_FILE, buildLockInput, changeAccepted, changeKeyNo, isFullyLocked, matchesPlan, settingsFrozen } from './lock/lockPlan';
+import { openWith, type KeyChoice } from './read-write-check/keyChoice';
 import { taskById } from './tasks';
 import { settingsToInput } from '../../lib/fileSettings';
 
@@ -93,28 +91,9 @@ const alreadyLocked = computed(() => !!fs.value && isFullyLocked(fs.value));
 /** Settings frozen earlier with the link still rewritable: nothing can be done any more. */
 const frozenOpen = computed(() => !!fs.value && settingsFrozen(fs.value) && !isFullyLocked(fs.value));
 
-// ---- the key that opens the tag for the change
-const keyPlan = computed<KeyPlan>(() => {
-  const n = current.value ? changeKeyNo(current.value) : 0;
-  if (n === null) return { kind: 'none' };
-  const uid = tagUid.value;
-  if (app.vault?.unlocked && vaultHasKey(app.vaultEntries, uid, n)) return { kind: 'vault', keyNo: n };
-  // The keys check only tells about the master key.
-  if (n === 0 && summary.keys === 'factory') return { kind: 'factory', keyNo: n };
-  if (!uid) {
-    return {
-      kind: 'missing',
-      keyNo: n,
-      reason: 'Random ID: UID hidden · use File 02 expert',
-    };
-  }
-  if (!app.vault?.unlocked) return { kind: 'unlock', keyNo: n };
-  return {
-    kind: 'missing',
-    keyNo: n,
-    reason: `No saved ${keyName(n)} for this UID · factory? Check in step 2`,
-  };
-});
+// ---- the key that opens the tag for the change (C)
+const changeKey = computed(() => (current.value ? changeKeyNo(current.value) : null));
+const lockChoice = ref<KeyChoice | null>(null);
 
 // ---- buttons
 const canContinue = computed(() => {
@@ -126,7 +105,7 @@ const canContinue = computed(() => {
     case S.review:
       return summary.present && !!planned.value;
     case S.confirm:
-      return summary.present && typed.value === api.CONFIRM.lockForever && ['none', 'vault', 'factory'].includes(keyPlan.value.kind);
+      return summary.present && typed.value === api.CONFIRM.lockForever && (changeKey.value === null || !!lockChoice.value);
     default:
       return verify.value.state !== 'checking';
   }
@@ -201,6 +180,8 @@ async function lock() {
   busy.value = true;
   error.value = null;
   let sending = false;
+  // Taken now: re-reading the link below can end an unlocked session (SDM), which must not switch the key source.
+  const choice = lockChoice.value;
   try {
     // The tag must still be the one the user reviewed, with the same settings and the same link.
     const now = await call(() => api.fileGetSettings(LINK_FILE));
@@ -212,11 +193,11 @@ async function lock() {
       error.value = 'Tag changed since review.';
       return;
     }
-    const plan = keyPlan.value;
-    const uid = tagUid.value;
-    if (plan.kind === 'vault' && uid) await call(() => api.auth(plan.keyNo, { kind: 'vault', uid, keyNo: plan.keyNo }));
-    else if (plan.kind === 'factory') await call(() => api.auth(plan.keyNo, { kind: 'default' }));
-    else if (plan.kind !== 'none') return;
+    const n = changeKey.value;
+    if (n !== null) {
+      if (!choice) return;
+      await openWith(n, choice, tagUid.value);
+    }
     sending = true;
     sent.value = true;
     lockedSnap.value = { link: planLink.value, uid: tagUid.value, gen: app.cardGeneration };
@@ -277,8 +258,9 @@ async function readBack() {
   }
 }
 
-/** Ends the session opened for the change (the tag drops it anyway when it leaves). */
+/** Ends the session opened for the change (the tag drops it anyway when it leaves); keeps the one unlocked on the chip screen. */
 async function logout() {
+  if (lockChoice.value?.source === 'session') return;
   try {
     await call(() => api.authLogout());
   } catch {
@@ -357,7 +339,7 @@ if (summary.present) void refresh();
 
       <!-- 4. Confirm -->
       <template #confirm>
-        <LockConfirm v-model="typed" :key-plan="keyPlan" :link-url="linkUrl" :secure="secure" />
+        <LockConfirm v-model="typed" v-model:choice="lockChoice" :change-key="changeKey" :link-url="linkUrl" :secure="secure" />
       </template>
 
       <!-- 5. Check -->

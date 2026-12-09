@@ -1,51 +1,43 @@
-// Checks a web address typed for "Write a simple link" and works out how many
-// bytes it takes on the tag.
+// Checks a URI typed for "Write URI" and works out how many bytes it takes on
+// the tag. Any URI is accepted (http, tel:, mailto:, custom schemes, IPs,
+// localhost); https is only a suggestion. Only an empty value or one that does
+// not fit the file is refused.
 
 import { encodeNdefFile } from '../../../lib/ndef';
 
-/** Result of checking a typed web address. */
+/** Result of checking a typed URI. */
 export interface AddressCheck {
-  /** The address to write (trimmed), or null while it is not acceptable. */
+  /** The URI to write (trimmed), or null while it cannot be written. */
   url: string | null;
-  /** Plain explanation of what is wrong, or null. */
+  /** Why it cannot be written, or null. */
   problem: string | null;
-  /** A corrected address the user can accept with one click, or null. */
+  /** A short non-blocking remark (e.g. no scheme), or null. */
+  hint: string | null;
+  /** A suggested address the user can accept with one click, or null. */
   fix: string | null;
-  /** Host shown in the preview ("example.com"). */
-  host: string | null;
-  /** Bytes the link takes in the tag's link file (length + record), or null. */
+  /** Bytes the URI takes in the tag's NDEF file (length + record), or null. */
   fileLength: number | null;
 }
 
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+\.?$/i;
 
-/** Checks a typed address. `capacity` is the size of the tag's link file in bytes (null = unknown). */
+/** Checks a typed URI. `capacity` is the size of the tag's NDEF file in bytes (null = unknown). */
 export function checkAddress(input: string, capacity: number | null): AddressCheck {
   const text = input.trim();
-  const none: AddressCheck = { url: null, problem: null, fix: null, host: null, fileLength: null };
+  const none: AddressCheck = { url: null, problem: null, hint: null, fix: null, fileLength: null };
   if (!text) return none;
-  if (/\s/.test(text)) return { ...none, problem: 'No spaces allowed' };
-  if (/^http:\/\//i.test(text)) {
-    return { ...none, problem: 'Use https://', fix: `https://${text.slice(7)}` };
-  }
-  if (!/^https:\/\//i.test(text)) {
-    const looksLikeHost = HOST.test(text.split(/[/?#]/)[0]) && !/^[a-z][a-z0-9+.-]*:/i.test(text);
-    return {
-      ...none,
-      problem: 'Must start with https://',
-      fix: looksLikeHost ? `https://${text}` : null,
-    };
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(text);
-  } catch {
-    return { ...none, problem: 'Invalid address' };
-  }
-  if (!HOST.test(parsed.hostname)) return { ...none, problem: 'Invalid host (e.g. example.com)' };
   const fileLength = encodeNdefFile([{ kind: 'uri', uri: text }]).length;
-  if (capacity !== null && fileLength > capacity) {
-    return { ...none, host: parsed.hostname, fileLength, problem: `Too long by ${fileLength - capacity} characters` };
+  if (capacity !== null && fileLength > capacity) return { ...none, fileLength, problem: `Too long by ${fileLength - capacity} bytes` };
+  let hint: string | null = null;
+  let fix: string | null = null;
+  if (/^http:\/\//i.test(text)) {
+    hint = 'http';
+    fix = `https://${text.slice(7)}`;
+  } else if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) {
+    hint = 'No scheme';
+    if (HOST.test(text.split(/[/?#]/)[0])) fix = `https://${text}`;
+  } else if (/\s/.test(text)) {
+    hint = 'Contains spaces';
   }
-  return { url: text, problem: null, fix: null, host: parsed.hostname, fileLength };
+  return { url: text, problem: null, hint, fix, fileLength };
 }

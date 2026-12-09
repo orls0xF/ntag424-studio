@@ -78,9 +78,9 @@ const offsets = computed(() => {
           <dt>{{ f.label }}</dt>
           <dd :class="f.on ? '' : 'text-subtle'">{{ f.on ? 'on' : 'off' }}</dd>
         </template>
-        <dt>MetaRead · p=</dt>
+        <dt>MetaRead · PICC</dt>
         <dd><AccessChip :cond="sdm.metaRead" /></dd>
-        <dt>FileRead · c=</dt>
+        <dt>FileRead · MAC</dt>
         <dd><AccessChip :cond="sdm.fileRead" /></dd>
         <dt>GetFileCounters</dt>
         <dd><AccessChip :cond="sdm.ctrRet" /></dd>

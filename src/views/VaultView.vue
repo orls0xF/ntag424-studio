@@ -16,6 +16,7 @@ import { copyText } from '../lib/clipboard';
 import { normalizeHex } from '../lib/hex';
 import { pickBackupPath, pickVaultToCreate, pickVaultToOpen } from '../lib/dialogs';
 import { app, refreshVault, run, tagUid } from '../state/app';
+import { isFactoryRecord, noteForKey } from '../state/knownKeys';
 import { toast } from '../state/toasts';
 import PanelZones from '../chip/panel/PanelZones.vue';
 import EmptyState from '../components/EmptyState.vue';
@@ -269,7 +270,7 @@ async function submitAdd() {
   addBusy.value = true;
   try {
     const r = await run(
-      () => api.vaultPutKey(normalizeHex(addUid.value), addKeyNo.value, normalizeHex(addHex.value), addVersion.value, addStatus.value, addNote.value.trim() || null),
+      () => api.vaultPutKey(normalizeHex(addUid.value), addKeyNo.value, normalizeHex(addHex.value), addVersion.value, addStatus.value, noteForKey(normalizeHex(addHex.value), addNote.value.trim() || null)),
       { context: 'Your keys', success: 'Key saved', noSessionSync: true },
     );
     if (r) {
@@ -288,11 +289,11 @@ const addReplacesActive = computed(() => {
   return !!e?.keys.some((k) => k.keyNo === addKeyNo.value && k.status === 'active');
 });
 
-/** Plain state of a tag's keys, from its saved master key: a version-0 key is the factory key filed earlier. */
+/** Plain state of a tag's keys, from its saved master key (filed as factory or not). */
 function tagState(e: VaultEntry): { text: string; chip: string } {
   const master = e.keys.find((k) => k.keyNo === 0 && k.status === 'active');
   if (!master) return { text: 'Key 0 not saved', chip: '' };
-  return master.version > 0 ? { text: 'Key 0 own', chip: 'vbadge-ok' } : { text: 'Key 0 factory', chip: 'vbadge-warn' };
+  return isFactoryRecord(master) ? { text: 'Key 0 factory', chip: 'vbadge-warn' } : { text: 'Key 0 own', chip: 'vbadge-ok' };
 }
 
 function fmtDate(iso: string) {
@@ -305,7 +306,7 @@ function slots(e: VaultEntry): { keyNo: number; status: KeyStatus | null; text: 
     const ks = e.keys.filter((k) => k.keyNo === n);
     const cur = ks.find((k) => k.status === 'active') ?? [...ks].filter((k) => k.status === 'pending').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
     if (!cur) return { keyNo: n, status: null, text: '–', title: `${keyLabel(n)}: nothing saved` };
-    const factory = cur.version === 0 && cur.status === 'active';
+    const factory = isFactoryRecord(cur) && cur.status === 'active';
     const text = cur.status === 'pending' ? 'pending' : factory ? 'factory' : 'own';
     return { keyNo: n, status: cur.status, text, title: `${keyLabel(n)}: ${STATUS_TEXT[cur.status].toLowerCase()}, version ${cur.version}` };
   });

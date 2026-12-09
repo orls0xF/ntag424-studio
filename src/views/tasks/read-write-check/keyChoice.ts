@@ -1,7 +1,11 @@
 // Where the user says a tag's keys come from, in the guided tasks: saved in
-// "Your keys" (the vault), the factory keys, or typed/pasted by hand.
+// "Your keys" (the vault), the factory keys, typed/pasted by hand, a value
+// already known in this window (state/knownKeys.ts), or the key unlocked now.
 
+import * as api from '../../../lib/api';
 import type { KeyRef, VaultEntry } from '../../../lib/types';
+import { app, call } from '../../../state/app';
+import { FACTORY_KEY_HEX, rememberKey } from '../../../state/knownKeys';
 
 /** The user's choice of keys. */
 export type KeyChoice =
@@ -10,7 +14,11 @@ export type KeyChoice =
   /** The factory keys (16 zero bytes). */
   | { source: 'factory' }
   /** Typed keys (32 hex digits). `second` is a different key for the signature, when given. */
-  | { source: 'paste'; first: string; second: string | null };
+  | { source: 'paste'; first: string; second: string | null }
+  /** A value known in this window (typed or set with Replace earlier). */
+  | { source: 'known'; hex: string }
+  /** The key unlocked now (the open session): no new authentication. */
+  | { source: 'session' };
 
 /** Display name of a saved tag: its label, or its serial number. */
 export function entryName(e: VaultEntry): string {
@@ -27,7 +35,32 @@ export function savedSlots(e: VaultEntry): number[] {
 export function fixedKeyRef(choice: KeyChoice, second = false): KeyRef | null {
   if (choice.source === 'factory') return { kind: 'default' };
   if (choice.source === 'paste') return { kind: 'hex', hex: (second && choice.second) || choice.first };
+  if (choice.source === 'known') return { kind: 'hex', hex: choice.hex };
   return null;
+}
+
+/** The key reference of a choice for key `keyNo` of tag `uid` (vault: the chosen saved tag, else `uid`). Null for the session. */
+export function choiceKeyRef(choice: KeyChoice | null, keyNo: number, uid: string | null): KeyRef | null {
+  if (!choice) return null;
+  if (choice.source === 'vault') {
+    const u = choice.uid ?? uid;
+    return u ? vaultKeyRef(u, keyNo) : null;
+  }
+  return fixedKeyRef(choice);
+}
+
+/**
+ * Opens key `keyNo` for the next commands: nothing when the choice is the
+ * session already unlocked with that key, else one authentication. A typed
+ * or factory key the tag accepted is remembered for this window.
+ */
+export async function openWith(keyNo: number, choice: KeyChoice, uid: string | null): Promise<void> {
+  if (choice.source === 'session' && app.session?.keyNo === keyNo) return;
+  const ref = choiceKeyRef(choice, keyNo, uid);
+  if (!ref) throw { code: 'input', message: choice.source === 'session' ? `Key ${keyNo} not unlocked` : `Key ${keyNo}: no key chosen`, sw: null };
+  await call(() => api.auth(keyNo, ref));
+  if (choice.source === 'paste') rememberKey(keyNo, choice.first, 'typed');
+  else if (choice.source === 'factory') rememberKey(keyNo, FACTORY_KEY_HEX, 'factory');
 }
 
 /** A key reference to a saved key. */

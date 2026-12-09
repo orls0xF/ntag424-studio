@@ -1,15 +1,18 @@
 <script setup lang="ts">
-// Guided task "Set up SDM": an NDEF URI in File 02 with PICCData and SDMMAC
-// that the tag renews at every read, verifiable with the keys.
+// Guided task "Set up SDM": an NDEF URI in File 02 with SDM codes that the tag
+// renews at every read, verifiable with the keys.
 //
-// Steps: plan → keys (own keys saved in the vault, or factory keys for
-// testing after an explicit opt-in) → URL template ({PICC} and {MAC} where the user wants them)
-// → write (authenticate Key 0, write the NDEF, then ChangeFileSettings with
-// SDM) → test (read without a key, verify with the keys) → done. The recipe itself is in ./secure-link/secureLink.ts.
-import { computed, ref, watch } from 'vue';
-import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
+// Steps: plan → keys (only the keys the write needs now: the W key, then the C
+// key; each from Unlocked / Known value / Your keys / factory / paste) → URL
+// template and recipe (every value editable in place; the Rust builder judges)
+// → write (authenticate W, write the NDEF, authenticate C if it is another key,
+// ChangeFileSettings with SDM) → test (optional: PICC / MAC keys asked there)
+// → done. Recipe helpers in ./secure-link/secureLink.ts.
+import { computed, reactive, ref, watch } from 'vue';
+import { Check, CircleX, LoaderCircle, Nfc, SearchCheck, TriangleAlert } from '@lucide/vue';
 import * as api from '../../lib/api';
-import type { FileSettings, SunTemplate } from '../../lib/types';
+import type { AccessCond, CommMode, FileSettings, SunTemplate } from '../../lib/types';
+import { FREE, NEVER } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { linkTemplate } from '../../lib/secureLink';
 import { app, call, tagUid } from '../../state/app';
@@ -18,21 +21,24 @@ import Explain from '../../components/Explain.vue';
 import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
+import AccessPicker from '../../chip/files/AccessPicker.vue';
+import { keyStates } from '../../chip/chipState';
+import { RIGHTS, accessColor, accessInk, accessLabel, keyColor, keyInk, keyShort } from '../../chip/keys';
+import { RIGHT_SHORT } from '../../chip/panel/names';
 import { checkThisLink } from './read-write-check/handoff';
+import KeyNeed from './read-write-check/KeyNeed.vue';
+import { openWith, type KeyChoice } from './read-write-check/keyChoice';
 import { openTask, taskById } from './tasks';
-import { useKeysReadiness } from './secure-link/keys';
-import KeysStep from './secure-link/KeysStep.vue';
 import LinkText from './secure-link/LinkText.vue';
-import { keyColor, keyInk, keyShort } from '../../chip/keys';
 import { rememberTest } from './secure-link/lastTest';
 import TestStep from './secure-link/TestStep.vue';
 import {
-  DEFAULT_FILE_SIZE, LINK_KEYS, TEMPLATE_EXAMPLE, addressProblem, authFailure, exampleLink, fileBlocker, keyRef, settingsFailure,
-  templateInput, writeFailure, type KeyMode,
+  DEFAULT_FILE_SIZE, TEMPLATE_EXAMPLE, addressProblem, authFailure, changeKeyOf, defaultRecipe, exampleLink, fileBlocker, settingsFailure,
+  templateInput, writeFailure, writeKeys,
 } from './secure-link/secureLink';
 
 const task = taskById('secure-link');
-const { summary, noteKeys, refresh } = useTagSummary();
+const { summary, refresh } = useTagSummary();
 
 const STEPS: WizardStep[] = [
   { id: 'intro', title: 'Plan' },
@@ -52,23 +58,25 @@ const wrote = ref(false);
 
 // ---------------------------------------------------------------- step 1: intro
 
+const recipe = reactive(defaultRecipe());
 const introExamples = [exampleLink(TEMPLATE_EXAMPLE), exampleLink(TEMPLATE_EXAMPLE)];
+const introBlock = computed<string | null>(() => (summary.present ? fileBlocker(summary.fileSettings) : null));
 
-const introBlock = computed<string | null>(() => {
-  if (!summary.present) return null;
-  return fileBlocker(summary.fileSettings);
-});
+// ---------------------------------------------------------------- step 2: keys (the ones writing needs now)
 
-// ---------------------------------------------------------------- step 2: keys
+const wKeys = computed(() => writeKeys(summary.fileSettings));
+const cKey = computed(() => changeKeyOf(summary.fileSettings));
+const wKeyNo = ref(wKeys.value[0] ?? 0);
+const wChoice = ref<KeyChoice | null>(null);
+const cKeyNo = ref(cKey.value ?? 0);
+const cChoice = ref<KeyChoice | null>(null);
+const needW = computed(() => wKeys.value.length > 0);
+/** C is the same key as W: one authentication covers both. */
+const cShared = computed(() => cKey.value !== null && needW.value && wKeyNo.value === cKey.value);
+const needC = computed(() => cKey.value !== null && !cShared.value);
+const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.value || !!cChoice.value));
 
-const readiness = useKeysReadiness();
-const factoryOk = ref(false);
-/** The keys chosen when leaving step 2: used for writing and for the test. */
-const keys = ref<{ mode: KeyMode; uid: string | null } | null>(null);
-
-const keysReady = computed(() => readiness.value.state === 'ready' || (readiness.value.state === 'factory' && factoryOk.value));
-
-// ---------------------------------------------------------------- step 3: web address
+// ---------------------------------------------------------------- step 3: URL and recipe
 
 /** Template of the current secure link, if the tag has one (to start from it). */
 function currentTemplate(): string {
@@ -84,12 +92,21 @@ const template = ref<SunTemplate | null>(null);
 const building = ref(false);
 const buildError = ref<string | null>(null);
 const examples = ref<[string, string] | null>(null);
+const limitText = ref('');
+const limitProblem = computed(() => {
+  const t = limitText.value.trim();
+  if (!t) return null;
+  return /^\d+$/.test(t) ? null : 'Number';
+});
+watch(limitText, (t) => {
+  recipe.readCtrLimit = /^\d+$/.test(t.trim()) ? Number(t.trim()) : null;
+});
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 watch(
-  baseTrim,
-  (b) => {
+  [baseTrim, () => JSON.stringify(recipe)],
+  ([b]) => {
     clearTimeout(timer);
     template.value = null;
     buildError.value = null;
@@ -99,7 +116,7 @@ watch(
     timer = setTimeout(async () => {
       const my = ++seq;
       try {
-        const t = await api.sunBuildTemplate(templateInput(b));
+        const t = await api.sunBuildTemplate(templateInput(b, recipe));
         if (my !== seq) return;
         template.value = t;
         examples.value = [exampleLink(b), exampleLink(b)];
@@ -118,66 +135,89 @@ const tooLong = computed(() => (template.value ? Math.max(0, template.value.file
 const addressError = computed(() => {
   if (baseProblem.value) return touched.value || base.value ? baseProblem.value : null;
   if (buildError.value) return buildError.value;
-  if (tooLong.value) return `Too long by ${tooLong.value} characters`;
+  if (tooLong.value) return `Too long by ${tooLong.value} bytes`;
   return null;
 });
-const addressReady = computed(() => !baseProblem.value && !!template.value && !building.value && !tooLong.value && !buildError.value);
+const addressReady = computed(
+  () => !baseProblem.value && !!template.value && !building.value && !tooLong.value && !buildError.value && !limitProblem.value,
+);
+
+const KEY_CHOICES: AccessCond[] = [0, 1, 2, 3, 4];
+const CTR_CHOICES: AccessCond[] = [FREE, 0, 1, 2, 3, 4, NEVER];
+const MODES: { id: CommMode; label: string }[] = [
+  { id: 'plain', label: 'Plain' },
+  { id: 'mac', label: 'MAC' },
+  { id: 'full', label: 'Full' },
+];
+const tokens = computed(() => ({ picc: baseTrim.value.includes('{PICC}'), mac: baseTrim.value.includes('{MAC}') }));
 
 // ---------------------------------------------------------------- step 4: write
 
+/** Phrase the new C needs (Never = locked forever, Anyone = free change), or null. */
+const phrase = computed(() => (recipe.access.change === NEVER ? api.CONFIRM.lockForever : recipe.access.change === FREE ? api.CONFIRM.freeChange : null));
+const typed = ref('');
+
 type Phase = 'idle' | 'running' | 'done' | 'failed';
-const progress = ref<{ connect: Phase; write: Phase; settings: Phase }>({ connect: 'idle', write: 'idle', settings: 'idle' });
-const started = computed(() => progress.value.connect !== 'idle');
+type ProgressId = 'authW' | 'write' | 'authC' | 'settings';
+const progress = ref<Record<ProgressId, Phase>>({ authW: 'idle', write: 'idle', authC: 'idle', settings: 'idle' });
+const started = computed(() => Object.values(progress.value).some((p) => p !== 'idle'));
 const failed = computed(() => Object.values(progress.value).includes('failed'));
-/** Settings of the link file after a successful set-up. */
+/** Settings of the NDEF file after a successful set-up. */
 const applied = ref<FileSettings | null>(null);
 
-const PROGRESS = [
-  { id: 'connect', text: 'Authenticate Key 0' },
-  { id: 'write', text: 'WriteData NDEF' },
-  { id: 'settings', text: 'ChangeFileSettings: SDM on' },
-] as const;
+const progressRows = computed(() => {
+  const rows: { id: ProgressId; text: string }[] = [];
+  if (needW.value) rows.push({ id: 'authW', text: `Authenticate ${keyShort(wKeyNo.value)}` });
+  rows.push({ id: 'write', text: 'WriteData NDEF' });
+  if (needC.value) rows.push({ id: 'authC', text: `Authenticate ${keyShort(cKeyNo.value)}` });
+  rows.push({ id: 'settings', text: 'ChangeFileSettings: SDM on' });
+  return rows;
+});
 
 const currentLink = computed(() => (summary.link.status === 'link' ? summary.link.url : null));
 /** Keys that make the codes of the link on the tag now (for their colours). */
 const currentKeys = computed(() => {
   const sdm = summary.fileSettings?.sdmEnabled ? summary.fileSettings.sdm : null;
-  return { picc: typeof sdm?.metaRead === 'number' && sdm.metaRead <= 4 ? sdm.metaRead : LINK_KEYS.picc, mac: typeof sdm?.fileRead === 'number' && sdm.fileRead <= 4 ? sdm.fileRead : LINK_KEYS.mac };
+  return { picc: typeof sdm?.metaRead === 'number' && sdm.metaRead <= 4 ? sdm.metaRead : 1, mac: typeof sdm?.fileRead === 'number' && sdm.fileRead <= 4 ? sdm.fileRead : 2 };
 });
+/** The PICC / MAC key of the new link is still the factory key. */
+const factoryCodes = computed(() => [recipe.picc, recipe.mac].filter((k, i) => (i === 0 ? tokens.value.picc : tokens.value.mac) && keyStates.value[k] === 'factory'));
 
 async function apply(): Promise<boolean> {
-  const k = keys.value;
   const t = template.value;
-  if (!k || !t) return false;
+  if (!t) return false;
+  // Taken now: reading the file below may end an unlocked session, which must not switch the key source.
+  const w = wChoice.value;
+  const c = cChoice.value;
   error.value = null;
-  progress.value = { connect: 'running', write: 'idle', settings: 'idle' };
-  const fail = (at: keyof typeof progress.value, msg: string) => {
+  progress.value = { authW: 'idle', write: 'idle', authC: 'idle', settings: 'idle' };
+  const fail = (at: ProgressId, msg: string) => {
     progress.value[at] = 'failed';
     error.value = msg;
     return false;
   };
+  const first: ProgressId = needW.value ? 'authW' : 'write';
 
-  if (k.mode === 'own' && tagUid.value !== k.uid) {
-    return fail('connect', 'Different tag. Put the original back.');
-  }
-  // Read the current settings (read-only) to be sure the change is still possible.
   let before: FileSettings;
   try {
     before = await call(() => api.fileGetSettings(2));
   } catch (e) {
-    return fail('connect', authFailure(e));
+    return fail(first, authFailure(e));
   }
   const blocker = fileBlocker(before);
-  if (blocker) return fail('connect', blocker);
-  if (t.fileLength > before.size) return fail('connect', 'Link too long for this tag.');
+  if (blocker) return fail(first, blocker);
+  if (t.fileLength > before.size) return fail(first, 'Link too long for this tag.');
 
-  try {
-    await call(() => api.auth(LINK_KEYS.master, keyRef(k.mode, k.uid, LINK_KEYS.master)));
-  } catch (e) {
-    return fail('connect', authFailure(e));
+  if (needW.value) {
+    progress.value.authW = 'running';
+    try {
+      if (!w) throw { code: 'input', message: 'No W key chosen', sw: null };
+      await openWith(wKeyNo.value, w, tagUid.value);
+    } catch (e) {
+      return fail('authW', authFailure(e));
+    }
+    progress.value.authW = 'done';
   }
-  noteKeys(k.mode === 'own' ? 'custom' : 'factory');
-  progress.value.connect = 'done';
 
   progress.value.write = 'running';
   try {
@@ -188,10 +228,21 @@ async function apply(): Promise<boolean> {
   wrote.value = true;
   progress.value.write = 'done';
 
+  if (needC.value) {
+    progress.value.authC = 'running';
+    try {
+      if (!c) throw { code: 'input', message: 'No C key chosen', sw: null };
+      await openWith(cKeyNo.value, c, tagUid.value);
+    } catch (e) {
+      return fail('authC', settingsFailure(e, before.sdmEnabled));
+    }
+    progress.value.authC = 'done';
+  }
+
   progress.value.settings = 'running';
   try {
     const settings = JSON.parse(JSON.stringify(t.settings)) as typeof t.settings;
-    applied.value = await call(() => api.fileChangeSettings(2, settings));
+    applied.value = await call(() => api.fileChangeSettings(2, settings, api.ackFor(typed.value)));
     app.fileSettings = { ...app.fileSettings, 2: applied.value };
   } catch (e) {
     return fail('settings', settingsFailure(e, before.sdmEnabled));
@@ -207,11 +258,11 @@ async function apply(): Promise<boolean> {
   return true;
 }
 
-// ---------------------------------------------------------------- step 5: test
+// ---------------------------------------------------------------- step 5: test (optional)
 
 const tested = ref(false);
 const testOk = ref(false);
-/** The last link read in the test, handed to "Check a link". */
+/** The last link read in the test, handed to "Check link". */
 const testedUrl = ref<string | null>(null);
 function onChecked(ok: boolean, url: string | null) {
   if (ok) rememberTest(tagUid.value);
@@ -220,7 +271,6 @@ function onChecked(ok: boolean, url: string | null) {
   testedUrl.value = url;
 }
 
-/** Opens "Check a link" with the link the test just read. */
 function checkLink() {
   if (testedUrl.value) checkThisLink(testedUrl.value);
   else openTask('check-link');
@@ -237,9 +287,7 @@ const canContinue = computed(() => {
     case 'address':
       return addressReady.value;
     case 'apply':
-      return summary.present && !!template.value;
-    case 'test':
-      return tested.value;
+      return summary.present && !!template.value && (!phrase.value || typed.value === phrase.value);
     default:
       return true;
   }
@@ -247,7 +295,7 @@ const canContinue = computed(() => {
 
 const continueLabel = computed(() => {
   if (stepId.value === 'apply') return failed.value ? 'Try again' : 'Write';
-  if (stepId.value === 'test') return 'Finish';
+  if (stepId.value === 'test') return tested.value ? 'Finish' : 'Skip test';
   return 'Continue';
 });
 
@@ -257,12 +305,9 @@ async function onContinue() {
     case 'intro':
       step.value = 1;
       break;
-    case 'keys': {
-      const r = readiness.value;
-      keys.value = r.state === 'ready' ? { mode: 'own', uid: r.uid } : { mode: 'factory', uid: tagUid.value };
+    case 'keys':
       step.value = 2;
       break;
-    }
     case 'address':
       touched.value = true;
       if (addressReady.value) step.value = 3;
@@ -288,7 +333,11 @@ async function onContinue() {
 
 function onBack() {
   error.value = null;
-  if (stepId.value === 'apply' || stepId.value === 'test') progress.value = { connect: 'idle', write: 'idle', settings: 'idle' };
+  if (stepId.value === 'apply' || stepId.value === 'test') progress.value = { authW: 'idle', write: 'idle', authC: 'idle', settings: 'idle' };
+}
+
+function badge(k: AccessCond) {
+  return { '--bc': keyColor(k), '--bi': keyInk(k) };
 }
 </script>
 
@@ -306,7 +355,7 @@ function onBack() {
       @back="onBack"
       @dismiss-error="error = null"
     >
-      <!-- 1 · What it is -->
+      <!-- 1 · Plan -->
       <template #intro>
         <div class="space-y-4">
           <dl class="info-dl">
@@ -315,9 +364,9 @@ function onBack() {
             <dt><Explain term="SDM">SDM</Explain></dt>
             <dd>
               <span class="mono">{PICC}</span> PICCData
-              <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span>
+              <span class="vbadge" :style="badge(recipe.picc)">{{ keyShort(recipe.picc) }}</span>
               <span class="mono ml-2">{MAC}</span> SDMMAC
-              <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span>
+              <span class="vbadge" :style="badge(recipe.mac)">{{ keyShort(recipe.mac) }}</span>
             </dd>
             <dt>Read 1</dt>
             <dd><LinkText :url="introExamples[0]" /></dd>
@@ -330,41 +379,73 @@ function onBack() {
         </div>
       </template>
 
-      <!-- 2 · Keys -->
+      <!-- 2 · Keys the write needs now -->
       <template #keys>
-        <KeysStep v-model:factory-ok="factoryOk" :readiness="readiness" />
+        <div class="space-y-5">
+          <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
+          <KeyNeed v-if="needW" v-model="wChoice" v-model:key-no="wKeyNo" name="sl-w" :role="cShared ? 'W · C' : 'W'" :keys="wKeys" :tag-uid="tagUid" />
+          <p v-else class="text-muted">W: Anyone · no key</p>
+          <KeyNeed v-if="needC" v-model="cChoice" v-model:key-no="cKeyNo" name="sl-c" role="C" :keys="[cKey!]" :tag-uid="tagUid" />
+          <p v-else-if="cKey === null" class="text-muted">C: Anyone · no key</p>
+        </div>
       </template>
 
-      <!-- 3 · Web address -->
+      <!-- 3 · URL and recipe -->
       <template #address>
         <div class="space-y-4">
+          <div>
+            <label class="label" for="sl-base">URL</label>
+            <input
+              id="sl-base"
+              v-model="base"
+              class="input mono h-9"
+              :class="{ invalid: !!addressError }"
+              :placeholder="TEMPLATE_EXAMPLE"
+              spellcheck="false"
+              autocomplete="off"
+              autofocus
+              @blur="touched = true"
+            />
+            <p v-if="addressError" class="field-error">{{ addressError }}</p>
+            <p class="mt-1 text-[12px] text-subtle mono">{PICC} {MAC} {UID} {CTR} {ENC:n} {MACSTART}</p>
+          </div>
+
+          <div class="recipe">
+            <label for="sl-picc">PICC</label>
+            <AccessPicker id="sl-picc" v-model="recipe.picc" :choices="KEY_CHOICES" />
+            <label for="sl-mac">MAC</label>
+            <AccessPicker id="sl-mac" v-model="recipe.mac" :choices="KEY_CHOICES" />
+            <label for="sl-ctr" title="SDMCtrRet: GetFileCounters">CtrRet</label>
+            <AccessPicker id="sl-ctr" v-model="recipe.ctrRet" :choices="CTR_CHOICES" />
+            <label for="sl-limit" title="SDMReadCtrLimit">Ctr limit</label>
             <div>
-              <label class="label" for="sl-base">URL</label>
-              <input
-                id="sl-base"
-                v-model="base"
-                class="input mono h-9"
-                :class="{ invalid: !!addressError }"
-                :placeholder="TEMPLATE_EXAMPLE"
-                spellcheck="false"
-                autocomplete="off"
-                autofocus
-                @blur="touched = true"
-              />
-              <p v-if="addressError" class="field-error">{{ addressError }}</p>
+              <input id="sl-limit" v-model="limitText" class="input mono h-8" :class="{ invalid: !!limitProblem }" placeholder="none" inputmode="numeric" autocomplete="off" />
             </div>
-            <dl class="info-dl">
-              <dt>URI</dt>
-              <dd>
-                <LinkText v-if="examples" :url="examples[0]" />
-                <LoaderCircle v-else-if="building" :size="14" class="spin text-muted" />
-                <span v-else class="text-muted">–</span>
-              </dd>
-              <dt class="mono">{PICC}</dt>
-              <dd>PICCData (UID + read ctr) <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.picc), '--bi': keyInk(LINK_KEYS.picc) }">{{ keyShort(LINK_KEYS.picc) }}</span></dd>
-              <dt class="mono">{MAC}</dt>
-              <dd>SDMMAC <span class="vbadge" :style="{ '--bc': keyColor(LINK_KEYS.mac), '--bi': keyInk(LINK_KEYS.mac) }">{{ keyShort(LINK_KEYS.mac) }}</span></dd>
-            </dl>
+            <template v-for="r in RIGHTS" :key="r">
+              <label :for="`sl-${r}`">{{ RIGHT_SHORT[r] }}</label>
+              <AccessPicker :id="`sl-${r}`" v-model="recipe.access[r]" />
+            </template>
+            <span class="lbl">Comm</span>
+            <div class="seg" role="group" aria-label="Communication mode">
+              <button v-for="m in MODES" :key="m.id" type="button" class="flex-1" :aria-pressed="recipe.commMode === m.id" @click="recipe.commMode = m.id">{{ m.label }}</button>
+            </div>
+          </div>
+
+          <dl class="info-dl">
+            <dt>URI</dt>
+            <dd>
+              <LinkText v-if="examples" :url="examples[0]" :picc-key="recipe.picc" :mac-key="recipe.mac" />
+              <LoaderCircle v-else-if="building" :size="14" class="spin text-muted" />
+              <span v-else class="text-muted">–</span>
+            </dd>
+            <template v-if="template">
+              <dt>Size</dt>
+              <dd class="tabular-nums">{{ template.fileLength }} / {{ fileSize }} bytes</dd>
+            </template>
+          </dl>
+          <ul v-if="template?.warnings.length" class="space-y-1">
+            <li v-for="w in template.warnings" :key="w" class="flex gap-1.5 text-[12px] text-warn"><TriangleAlert :size="13" class="mt-0.5 shrink-0" /> {{ w }}</li>
+          </ul>
         </div>
       </template>
 
@@ -373,7 +454,7 @@ function onBack() {
         <div class="space-y-4">
           <dl class="info-dl">
             <dt>New URI</dt>
-            <dd><LinkText :url="examples?.[0] ?? baseTrim" /></dd>
+            <dd><LinkText :url="examples?.[0] ?? baseTrim" :picc-key="recipe.picc" :mac-key="recipe.mac" /></dd>
             <template v-if="currentLink && !wrote">
               <dt>Replaces</dt>
               <dd><LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" /></dd>
@@ -382,18 +463,26 @@ function onBack() {
               <dt>Replaces</dt>
               <dd>current NDEF</dd>
             </template>
-            <dt>R</dt>
-            <dd><span class="vbadge" style="--bc: var(--access-free); --bi: var(--access-free-ink)">Anyone</span></dd>
-            <dt>W · RW · C</dt>
-            <dd><span class="vbadge" :style="{ '--bc': keyColor(0), '--bi': keyInk(0) }">Key 0</span></dd>
+            <template v-for="r in RIGHTS" :key="r">
+              <dt>{{ RIGHT_SHORT[r] }}</dt>
+              <dd><span class="vbadge" :style="{ '--bc': accessColor(recipe.access[r]), '--bi': accessInk(recipe.access[r]) }">{{ accessLabel(recipe.access[r]) }}</span></dd>
+            </template>
+            <dt>Comm</dt>
+            <dd>{{ recipe.commMode }}</dd>
             <dt>Read ctr</dt>
             <dd>0</dd>
           </dl>
 
-          <RiskNotice v-if="keys?.mode === 'factory'" variant="warning" title="Factory keys">PICC / MAC can be forged</RiskNotice>
+          <RiskNotice v-if="factoryCodes.length" variant="warning" title="Factory keys">{{ factoryCodes.map(keyShort).join(', ') }}: PICC / MAC can be forged</RiskNotice>
+
+          <div v-if="phrase">
+            <RiskNotice :variant="phrase === api.CONFIRM.lockForever ? 'irreversible' : 'warning'" :title="phrase === api.CONFIRM.lockForever ? 'C: Never' : 'C: Anyone'" />
+            <label class="label mt-2" for="sl-phrase">Type <span class="mono font-semibold text-danger">{{ phrase }}</span></label>
+            <input id="sl-phrase" v-model="typed" class="input mono max-w-md" autocomplete="off" spellcheck="false" />
+          </div>
 
           <ol v-if="started" class="space-y-2" aria-label="Progress">
-            <li v-for="p in PROGRESS" :key="p.id" class="flex items-center gap-2.5">
+            <li v-for="p in progressRows" :key="p.id" class="flex items-center gap-2.5">
               <LoaderCircle v-if="progress[p.id] === 'running'" :size="16" class="spin text-accent" />
               <Check v-else-if="progress[p.id] === 'done'" :size="16" class="text-ok" />
               <CircleX v-else-if="progress[p.id] === 'failed'" :size="16" class="text-danger" />
@@ -405,9 +494,9 @@ function onBack() {
         </div>
       </template>
 
-      <!-- 5 · Test -->
+      <!-- 5 · Test (optional) -->
       <template #test>
-        <TestStep v-if="applied?.sdm && keys" :sdm="applied.sdm" :key-mode="keys.mode" :uid="keys.uid" @checked="onChecked" />
+        <TestStep v-if="applied?.sdm" :sdm="applied.sdm" :uid="tagUid" @checked="onChecked" />
       </template>
 
       <!-- 6 · Done -->
@@ -416,16 +505,19 @@ function onBack() {
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><Check :size="26" /></div>
           <div class="max-w-xl space-y-2">
             <p class="text-[15px] font-semibold">SDM on: <span class="mono">{{ baseTrim }}</span></p>
-            <p v-if="keys?.mode === 'factory'" class="text-warn">Factory keys</p>
+            <p v-if="!tested" class="text-muted">Not tested</p>
+            <p v-else-if="!testOk" class="text-warn">Test failed</p>
           </div>
         </div>
-        <dl v-if="keys?.mode === 'own'" class="info-dl mx-auto max-w-xl">
-          <dt class="mono">{PICC}</dt>
-          <dd>PICCData · AES {{ keyShort(LINK_KEYS.picc) }}</dd>
-          <dt class="mono">{MAC}</dt>
-          <dd>SDMMAC (truncated CMAC) · session key from {{ keyShort(LINK_KEYS.mac) }} · input: URI after “https://” up to {MAC}</dd>
-          <dt>Server</dt>
-          <dd>{{ keyShort(LINK_KEYS.picc) }}, {{ keyShort(LINK_KEYS.mac) }} only · never Key 0</dd>
+        <dl v-if="applied?.sdm" class="info-dl mx-auto max-w-xl">
+          <template v-if="applied.sdm.metaRead <= 4">
+            <dt class="mono">{PICC}</dt>
+            <dd>PICCData · AES {{ keyShort(applied.sdm.metaRead) }}</dd>
+          </template>
+          <template v-if="applied.sdm.fileRead <= 4">
+            <dt class="mono">{MAC}</dt>
+            <dd>SDMMAC · session key from {{ keyShort(applied.sdm.fileRead) }}</dd>
+          </template>
         </dl>
       </template>
       <template #done-actions>
@@ -434,3 +526,19 @@ function onBack() {
     </WizardShell>
   </TaskPage>
 </template>
+
+<style scoped>
+.recipe {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 64px minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  max-width: 640px;
+}
+.recipe > label,
+.recipe > .lbl {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--c-muted);
+}
+</style>

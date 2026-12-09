@@ -1,11 +1,13 @@
-// Orchestration of the "Protect with keys" task: replaces the five keys of the
-// tag on the reader with new random keys, one existing key_change call per key,
+// Orchestration of the "Replace all keys" task: replaces the chosen keys of the
+// tag on the reader (each row can be skipped; new value random by default and
+// editable, version and old value editable), one key_change call per key,
 // keys 1..4 first and the master key (key 0) last.
 //
-// Every call is save-first in the backend: the new key is written to the
-// unlocked vault as pending before ChangeKey, then verified and marked active.
-// The runner never passes the NO BACKUP phrase, so the backend refuses any key
-// change while the vault is locked. When something fails it stops at once and
+// With Your keys unlocked every call is save-first in the backend: the new key
+// is written to the vault as pending before ChangeKey, then verified and marked
+// active. Without it the new values exist only in this window (state/knownKeys):
+// keys 1–4 go through as they are, Key 0 needs the typed NO BACKUP (Ack
+// no_backup). When something fails it stops at once and
 // records, per key, what is known: saved to the vault, written to the tag
 // (true, false, or null = unknown) and verified. `resume()` carries on from the
 // first unfinished key: a key whose new value may be on the tag is first tested
@@ -18,6 +20,8 @@ import { isCardGone, toAppError } from '../../../lib/errors';
 import { plainError } from '../../../lib/plainErrors';
 import { app, call, cardReady, refreshVault, tagUid } from '../../../state/app';
 import { useTagSummary } from '../../../state/summary';
+import { isFactoryRecord, knownKey, randomKeyHex, rememberKey } from '../../../state/knownKeys';
+import { keyVersions } from '../../../chip/keysui/keyFacts';
 
 /** Order of the key changes: the master key last, because it is needed to change the others. */
 export const KEY_ORDER = [1, 2, 3, 4, 0] as const;
@@ -43,7 +47,13 @@ export interface KeyRow {
   current: KeyRef;
   /** The current key is a factory key (for the review text). */
   currentIsFactory: boolean;
-  /** Version number given to the new key. */
+  /** Replace this key (false = skip it). */
+  include: boolean;
+  /** The new value, 32 hex (random by default, editable). */
+  newHex: string;
+  /** Typed old value (keys 1..4), overrides `current` when it is 32 hex. */
+  oldHex: string;
+  /** Version number given to the new key (0–255). */
   version: number;
   phase: 'waiting' | 'working' | 'done' | 'stopped';
   /** The new key is in the vault. */
@@ -68,7 +78,24 @@ export interface RunFailure {
   tagGone: boolean;
 }
 
-const NOTE = 'Protect with keys';
+const NOTE = 'Replace all keys';
+const HEX32 = /^[0-9A-F]{32}$/;
+
+/** The old key a row sends: the typed value when given, else what is known. */
+export function oldKeyOf(row: KeyRow): KeyRef {
+  const h = row.oldHex.replace(/\s+/g, '').toUpperCase();
+  return HEX32.test(h) ? { kind: 'hex', hex: h } : row.current;
+}
+
+/** Why a row cannot be sent as it is, or null. */
+export function rowProblem(row: KeyRow): string | null {
+  if (!row.include) return null;
+  if (!HEX32.test(row.newHex.replace(/\s+/g, '').toUpperCase())) return 'New value: 32 hex';
+  if (!Number.isInteger(row.version) || row.version < 0 || row.version > 255) return 'Version: 0–255';
+  const o = row.oldHex.replace(/\s+/g, '');
+  if (o && !HEX32.test(o.toUpperCase())) return 'Old value: 32 hex';
+  return null;
+}
 
 /** The record a vault reference without id resolves to: the active one, else the newest pending one. */
 export function currentRecord(entry: VaultEntry | null | undefined, keyNo: number, activeOnly = false): VaultKeyMeta | null {
@@ -103,25 +130,31 @@ export function buildRows(uid: string, source: KeySource, master: KeyRef): KeyRo
     const rec = currentRecord(entry, n, n !== 0);
     // Keys 1..4: a newer pending record means an earlier change was interrupted; the run tests it first.
     const pending = n === 0 ? null : newerPending(entry, n, rec);
+    const known = knownKey(n);
     let current: KeyRef;
     let currentIsFactory: boolean;
     if (n === 0) {
       current = master;
       currentIsFactory = source === 'factory';
+    } else if (known) {
+      current = { kind: 'hex', hex: known.hex };
+      currentIsFactory = known.source === 'factory';
     } else if (rec) {
       current = { kind: 'vault', uid, keyNo: n, id: rec.id };
-      // On a tag whose master key is still the factory one, a saved version-0 key is the factory key filed earlier.
-      currentIsFactory = source === 'factory' && rec.version === 0;
+      currentIsFactory = isFactoryRecord(rec);
     } else {
       current = { kind: 'default' };
       currentIsFactory = true;
     }
-    // A factory key has version 0; otherwise the next version after the saved one.
-    const base = n === 0 && source === 'factory' ? 0 : (rec?.version ?? 0);
+    // The next version after the one read from the tag (else the saved one).
+    const base = keyVersions[n]?.value ?? rec?.version ?? 0;
     return {
       keyNo: n,
       current,
       currentIsFactory,
+      include: true,
+      newHex: randomKeyHex(),
+      oldHex: '',
       version: Math.min(255, base + 1),
       phase: 'waiting',
       saved: !!pending,
@@ -144,6 +177,8 @@ export function useKeyReplacement() {
   const state = reactive({
     uid: null as string | null,
     rows: [] as KeyRow[],
+    /** Typed NO BACKUP for Key 0 when Your keys is locked. */
+    phrase: '',
     running: false,
     started: false,
     failure: null as RunFailure | null,
@@ -151,7 +186,7 @@ export function useKeyReplacement() {
     gen: -1,
   });
 
-  const finished = computed(() => state.rows.length > 0 && state.rows.every((r) => r.phase === 'done'));
+  const finished = computed(() => state.rows.some((r) => r.include) && state.rows.every((r) => !r.include || r.phase === 'done'));
   /** Something may have been written to the tag or the vault. */
   const touched = computed(() => state.rows.some((r) => r.saved || r.written !== false || r.phase === 'done'));
 
@@ -170,9 +205,9 @@ export function useKeyReplacement() {
    * last) and read its real serial number. Returns false when it is another tag.
    */
   async function confirmSameTag(uid: string, master: KeyRef): Promise<boolean> {
-    const doneRow = state.rows.find((r) => r.phase === 'done');
+    const doneRow = state.rows.find((r) => r.include && r.phase === 'done');
     const keyNo = doneRow ? doneRow.keyNo : 0;
-    const key: KeyRef = doneRow ? { kind: 'vault', uid, keyNo } : master;
+    const key: KeyRef = doneRow ? { kind: 'hex', hex: doneRow.newHex.toUpperCase() } : master;
     try {
       await call(() => api.auth(keyNo, key));
     } catch (e) {
@@ -222,17 +257,21 @@ export function useKeyReplacement() {
   /** Changes one key. Returns false when the run must stop (the failure is recorded). */
   async function changeOne(row: KeyRow, uid: string, master: KeyRef): Promise<boolean> {
     const before = pendingIds(uid, row.keyNo);
+    const hex = row.newHex.replace(/\s+/g, '').toUpperCase();
+    const vaultOpen = !!app.vault?.unlocked;
     const req: ChangeKeyRequest = {
       keyNo: row.keyNo,
-      newKey: { kind: 'random' },
-      oldKey: row.keyNo === 0 ? null : row.current,
+      newKey: { kind: 'hex', hex },
+      oldKey: row.keyNo === 0 ? null : oldKeyOf(row),
       newKeyVersion: row.version,
       masterKey: master,
       note: NOTE,
     };
     try {
-      // No confirmation phrase: with a locked vault the backend refuses (NO BACKUP is never sent).
-      const r = await call(() => api.keyChange(req));
+      // Without Your keys: Key 1–4 go through, Key 0 only with the typed NO BACKUP.
+      const allow = vaultOpen ? [] : row.keyNo === 0 ? api.ackFor(state.phrase) : (['no_backup'] as api.Ack[]);
+      const r = await call(() => api.keyChange(req, allow));
+      if (r.verified) rememberKey(row.keyNo, hex, 'replaced');
       row.saved = r.savedToVault;
       row.written = true;
       row.verified = r.verified;
@@ -252,7 +291,7 @@ export function useKeyReplacement() {
           return false;
         }
       }
-      if (r.verified && r.savedToVault) {
+      if (r.verified) {
         row.phase = 'done';
         return true;
       }
@@ -270,7 +309,9 @@ export function useKeyReplacement() {
         return false;
       }
       Object.assign(row, { saved: !!fresh, written: fresh ? null : false, pendingId: fresh });
-      if (err.code === 'confirmation_required' || (err.code === 'vault' && /locked/i.test(err.message))) {
+      if (err.code === 'confirmation_required') {
+        stop(row, `Type ${api.CONFIRM.noBackup}. Nothing changed.`);
+      } else if (err.code === 'vault' && /locked/i.test(err.message)) {
         stop(row, 'Your keys locked. Nothing changed.', { vaultLocked: true });
       } else if (isCardGone(err)) {
         stop(row, 'Tag removed.', { tagGone: true });
@@ -291,12 +332,8 @@ export function useKeyReplacement() {
     const master = state.rows.find((r) => r.keyNo === 0)!.current;
     try {
       for (const row of state.rows) {
-        if (row.phase === 'done') continue;
+        if (!row.include || row.phase === 'done') continue;
         await refreshVault();
-        if (!app.vault?.unlocked) {
-          stop(row, 'Your keys locked.', { vaultLocked: true });
-          return;
-        }
         if (!cardReady.value) {
           stop(row, 'No tag.', { tagGone: true });
           return;
@@ -320,7 +357,7 @@ export function useKeyReplacement() {
         }
         if (!(await changeOne(row, uid, master))) return;
       }
-      noteKeys('custom', 'all');
+      if (state.rows.every((r) => r.include)) noteKeys('custom', 'all');
     } finally {
       state.running = false;
       void refreshVault();

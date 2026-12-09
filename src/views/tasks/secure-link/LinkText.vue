@@ -12,9 +12,8 @@
 import { computed } from 'vue';
 import { keyColor, keyInk, keyShort } from '../../../chip/keys';
 import { linkCodeSpans } from '../../../lib/secureLink';
-import { LINK_KEYS } from './secureLink';
 
-const props = withDefaults(defineProps<{ url: string; piccKey?: number; macKey?: number }>(), { piccKey: LINK_KEYS.picc, macKey: LINK_KEYS.mac });
+const props = withDefaults(defineProps<{ url: string; piccKey?: number; macKey?: number }>(), { piccKey: 1, macKey: 2 });
 
 const parts = computed(() => {
   const s = linkCodeSpans(props.url);

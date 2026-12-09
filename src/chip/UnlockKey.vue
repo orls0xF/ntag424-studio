@@ -20,7 +20,7 @@ import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
 import { app, tagUid } from '../state/app';
 import VaultUnlock from '../components/VaultUnlock.vue';
-import { FACTORY_KEY_HEX, rememberKey } from '../state/knownKeys';
+import { FACTORY_KEY_HEX, isFactoryRecord, rememberKey } from '../state/knownKeys';
 import { activeKey, keyStates, lockAgain, present, unlock, type KeyNo } from './chipState';
 import { keyColor, keyShort } from './keys';
 
@@ -67,7 +67,7 @@ const isActive = computed(() => activeKey.value === props.keyNo);
 /** Your keys (or an earlier try) says this key is no longer the factory key: trying it would cost a wrong try. */
 const factoryWillFail = computed(() => source.value === 'factory' && (keyStates.value[props.keyNo] === 'custom' || ownSaved.value));
 /** An own key (not the factory one) is saved as in use for this slot. */
-const ownSaved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active' && k.version > 0) ?? false);
+const ownSaved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && k.status === 'active' && !isFactoryRecord(k)) ?? false);
 const canTry = computed(() => present.value && !!keyRef.value && !busy.value);
 const tip = computed(() => `One try, counted by the tag${activeKey.value !== null ? `. Locks ${keyShort(activeKey.value)}` : ''}`);
 

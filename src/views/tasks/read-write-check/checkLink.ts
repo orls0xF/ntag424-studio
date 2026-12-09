@@ -314,7 +314,7 @@ export async function checkLink(input: CheckInput): Promise<CheckOutcome> {
         kind: 'invalid',
         reason:
           choice.source === 'vault' && !choice.uid
-            ? `No saved key decrypts p=.${onlyGuess}`
+            ? `No saved key decrypts PICC.${onlyGuess}`
             : `Wrong keys or altered URI.${onlyGuess}`,
         result: best?.result ?? null,
         source: best?.source ?? null,
