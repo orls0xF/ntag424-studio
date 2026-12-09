@@ -165,7 +165,10 @@ async function turnOff(phrase: string | null) {
     <template #actions>
       <ContentEditor v-if="editing === 'content'" :file-no="fileNo" :initial-mode="fileNo === 2 ? 'hex' : undefined" @done="editing = null" @cancel="editing = null" />
       <RulesEditor v-else-if="editing === 'rules'" :file-no="fileNo" @done="editing = null" @cancel="editing = null" />
-      <RulesEditor v-else-if="editing === 'lock' && fileNo !== 2" :file-no="fileNo" preset="lock-forever" @done="editing = null" @cancel="editing = null" />
+      <template v-else-if="editing === 'lock'">
+        <RulesEditor :file-no="fileNo" preset="lock-forever" @done="editing = null" @cancel="editing = null" />
+        <button v-if="fileNo === 2" type="button" class="btn btn-sm mt-2" @click="openTask('lock-forever')"><SealIcon :size="12" /> Guided lock</button>
+      </template>
       <SecureLinkPanel v-else-if="editing === 'test'" @close="editing = null" />
       <div v-else class="act-grid">
         <button
@@ -205,7 +208,7 @@ async function turnOff(phrase: string | null) {
           :disabled-reason="view.sealed ? 'Locked forever' : null"
           danger
           :trace-id="`file:${fileNo}:action-lock`"
-          @click="fileNo === 2 ? openTask('lock-forever') : toggle('lock')"
+          @click="toggle('lock')"
         />
         <ActionButton label="Expert" :icon="Wrench" :needs-tag="false" @click="openTask('file-expert', { fileNo })" />
         <ActionButton v-if="fileNo === 2" label="SDM layout" :icon="Wrench" :needs-tag="false" @click="openTask('sun-builder')" />

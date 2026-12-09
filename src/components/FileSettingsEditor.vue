@@ -79,11 +79,11 @@ function setOffset(key: (typeof SDM_OFFSET_FIELDS)[number][0], v: string) {
       </div>
       <div class="grid grid-cols-3 gap-3">
         <div>
-          <label class="label" :for="`mr-${fileNo}`">MetaRead · p=</label>
+          <label class="label" :for="`mr-${fileNo}`">MetaRead · PICC</label>
           <AccessSelect :id="`mr-${fileNo}`" v-model="model.sdm.metaRead" :options="META_CHOICES" />
         </div>
         <div>
-          <label class="label" :for="`fr-${fileNo}`">FileRead · c=</label>
+          <label class="label" :for="`fr-${fileNo}`">FileRead · MAC</label>
           <AccessSelect :id="`fr-${fileNo}`" v-model="model.sdm.fileRead" :options="FILEREAD_CHOICES" />
         </div>
         <div>

@@ -7,8 +7,8 @@ import { FREE, NEVER } from '../../../lib/fileSettings';
 /** Who can rewrite what is on the tag. */
 export type RewriteAccess =
   | { kind: 'anyone' }
-  /** Needs this key (the write key, or the read-and-write key). */
-  | { kind: 'key'; keyNo: number }
+  /** Needs a key: `keys` = the W key and the RW key (either one works), `keyNo` = the first. */
+  | { kind: 'key'; keyNo: number; keys: number[] }
   /** Rewriting is switched off; `forever` when the protection can never be changed either. */
   | { kind: 'off'; forever: boolean }
   | { kind: 'unknown' };
@@ -20,8 +20,8 @@ export function rewriteAccess(fs: FileSettings | null): RewriteAccess {
   if (!fs) return { kind: 'unknown' };
   const { write, readWrite, change } = fs.access;
   if (write === FREE || readWrite === FREE) return { kind: 'anyone' };
-  if (isKey(write)) return { kind: 'key', keyNo: write };
-  if (isKey(readWrite)) return { kind: 'key', keyNo: readWrite };
+  const keys = [...new Set([write, readWrite].filter(isKey))];
+  if (keys.length) return { kind: 'key', keyNo: keys[0], keys };
   return { kind: 'off', forever: change === NEVER };
 }
 

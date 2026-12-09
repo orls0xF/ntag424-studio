@@ -5,7 +5,7 @@
 import { computed, ref, watch } from 'vue';
 import { CircleCheck, LoaderCircle, Nfc } from '@lucide/vue';
 import * as api from '../../lib/api';
-import type { FileSettings, KeyRef } from '../../lib/types';
+import type { FileSettings } from '../../lib/types';
 import { plainError, plainErrorWith } from '../../lib/plainErrors';
 import { linkIsDynamic, mirrorStart } from '../../lib/secureLink';
 import { toAppError } from '../../lib/errors';
@@ -16,10 +16,10 @@ import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
 import BigLink from './read-write-check/BigLink.vue';
-import KeySource from './read-write-check/KeySource.vue';
+import KeyNeed from './read-write-check/KeyNeed.vue';
 import { checkAddress } from './read-write-check/address';
 import { keyName, rewriteAccess } from './read-write-check/access';
-import { fixedKeyRef, vaultKeyRef, type KeyChoice } from './read-write-check/keyChoice';
+import { openWith, type KeyChoice } from './read-write-check/keyChoice';
 import { openTask, taskById } from './tasks';
 
 const task = taskById('write-link');
@@ -77,7 +77,8 @@ watch(
 
 const access = computed(() => rewriteAccess(settings.value));
 const needsKey = computed(() => access.value.kind === 'key');
-const writeKeyNo = computed(() => (access.value.kind === 'key' ? access.value.keyNo : 0));
+const writeKeys = computed(() => (access.value.kind === 'key' ? access.value.keys : []));
+const writeKeyNo = ref(0);
 const nowDynamic = computed(() => linkIsDynamic(settings.value, summary.ndef?.nlen ?? null));
 /** Where the tag would write its per-tap codes into the new link, if it would overlap it. */
 const overlap = computed(() => {
@@ -86,14 +87,7 @@ const overlap = computed(() => {
   return start !== null && len !== null && len > start ? len - start : 0;
 });
 const keyChoice = ref<KeyChoice | null>(null);
-const keyRef = computed<KeyRef | null>(() => {
-  const c = keyChoice.value;
-  if (!c) return null;
-  if (c.source !== 'vault') return fixedKeyRef(c);
-  const uid = c.uid ?? tagUid.value;
-  return uid ? vaultKeyRef(uid, writeKeyNo.value) : null;
-});
-const blocked = computed(() => access.value.kind === 'off' || overlap.value > 0);
+const blocked = computed(() => access.value.kind === 'off');
 
 const current = computed(() => {
   switch (summary.link.status) {
@@ -121,7 +115,7 @@ const canContinue = computed(() => {
         !loadingSettings.value &&
         settingsGen.value === app.cardGeneration &&
         !blocked.value &&
-        (!needsKey.value || !!keyRef.value)
+        (!needsKey.value || !!keyChoice.value)
       );
   }
 });
@@ -156,10 +150,10 @@ async function write() {
   let session = false;
   try {
     if (needsKey.value) {
-      const ref = keyRef.value;
-      if (!ref) return;
+      const c = keyChoice.value;
+      if (!c) return;
       try {
-        await call(() => api.auth(writeKeyNo.value, ref));
+        await openWith(writeKeyNo.value, c, tagUid.value);
       } catch (e) {
         error.value =
           toAppError(e).sw === 0x91ae
@@ -168,8 +162,9 @@ async function write() {
         step.value = 1;
         return;
       }
-      session = true;
-      if (writeKeyNo.value === 0 && ref.kind === 'default') noteKeys('factory');
+      // Keep a session the user unlocked on the chip screen.
+      session = c.source !== 'session';
+      if (writeKeyNo.value === 0 && c.source === 'factory') noteKeys('factory');
     }
     await call(() => api.ndefWrite([{ kind: 'uri', uri: url }]));
     wrote.value = true;
@@ -235,8 +230,9 @@ function openRead() {
               spellcheck="false"
               autofocus
             />
-            <p v-if="check.problem" class="field-error">
-              {{ check.problem }}
+            <p v-if="check.problem" class="field-error">{{ check.problem }}</p>
+            <p v-else-if="check.hint" class="mt-1 text-[12.5px] text-warn">
+              {{ check.hint }}
               <button v-if="check.fix" type="button" class="ml-1 text-accent underline-offset-2 hover:underline" @click="address = check.fix">
                 Use {{ check.fix }}
               </button>
@@ -270,20 +266,11 @@ function openRead() {
           <template v-else>
             <!-- Replaces a secure link -->
             <RiskNotice v-if="nowDynamic && overlap === 0" variant="warning" title="Replaces the SDM URI" />
-            <RiskNotice v-if="overlap > 0" variant="warning" title="Overlaps the SDM offsets">SDM off, or {{ overlap }} characters shorter</RiskNotice>
+            <RiskNotice v-if="overlap > 0" variant="warning" title="Overlaps the SDM offsets">SDM codes overwrite the last {{ overlap }} bytes</RiskNotice>
 
             <!-- Key -->
-            <div v-if="needsKey && overlap === 0" class="space-y-2">
-              <p class="font-semibold">Needs {{ keyName(writeKeyNo) }}</p>
-              <KeySource
-                v-model="keyChoice"
-                name="wl-key"
-                :tag-uid="tagUid"
-                :key-no="writeKeyNo"
-                :initial="summary.keys === 'factory' ? 'factory' : 'vault'"
-              />
-            </div>
-            <RiskNotice v-else-if="access.kind === 'anyone' && overlap === 0" title="W: Anyone" />
+            <KeyNeed v-if="needsKey" v-model="keyChoice" v-model:key-no="writeKeyNo" name="wl-key" role="W" :keys="writeKeys" :tag-uid="tagUid" />
+            <RiskNotice v-else-if="access.kind === 'anyone'" title="W: Anyone" />
           </template>
         </div>
       </template>

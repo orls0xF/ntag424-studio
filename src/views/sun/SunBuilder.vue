@@ -8,13 +8,14 @@ import * as api from '../../lib/api';
 import type { AccessCond, AccessRights, AppError, CommMode, SunOffsetName, SunTemplate, SunTemplateInput } from '../../lib/types';
 import { FREE, NEVER, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
 import { toAppError } from '../../lib/errors';
-import { app, call, cardReady, loadFileSettings, run } from '../../state/app';
+import { app, call, cardReady, loadFileSettings, run, tagUid } from '../../state/app';
 import { toastError } from '../../state/toasts';
 import AccessSelect from '../../components/AccessSelect.vue';
 import HexViewer from '../../components/HexViewer.vue';
 import SettingsDiff from '../../components/SettingsDiff.vue';
 import Modal from '../../components/Modal.vue';
-import SessionGate from '../../components/SessionGate.vue';
+import KeyNeed from '../tasks/read-write-check/KeyNeed.vue';
+import { openWith, type KeyChoice } from '../tasks/read-write-check/keyChoice';
 import CopyButton from '../../components/CopyButton.vue';
 import { builderSeed, lastTemplate } from './shared';
 import { useEmbed } from '../../chip/embed';
@@ -172,16 +173,24 @@ const lockForever = computed(() => !!template.value && needsLockForever(template
 const freeChange = computed(() => !!template.value && needsFreeChange(template.value.settings));
 const phraseNeeded = computed(() => (template.value ? settingsPhrase(template.value.settings) : null));
 const notWritable = computed(() => !!current.value && current.value.access.write === NEVER && current.value.access.readWrite === NEVER);
-const writeKey = computed<number | null>(() => {
+/** Keys that may write File 02 now (W, RW); [] when anyone may. */
+const writeKeys = computed<number[]>(() => {
   const a = current.value?.access;
-  if (!a || notWritable.value || a.write === FREE || a.readWrite === FREE) return null;
-  return a.write !== NEVER ? a.write : a.readWrite;
+  if (!a || notWritable.value || a.write === FREE || a.readWrite === FREE) return [];
+  return [...new Set([a.write, a.readWrite].filter((c) => c >= 0 && c <= 4))];
 });
+const writeKeyNo = ref(0);
+const writeChoice = ref<KeyChoice | null>(null);
+const changeChoice = ref<KeyChoice | null>(null);
+const changeKeyNo = ref(0);
+const writeKey = computed<number | null>(() => (writeKeys.value.length ? writeKeyNo.value : null));
 const changeKey = computed<number | null>(() => {
   const c = current.value?.access.change;
   return c === undefined || c === FREE ? null : c;
 });
-const keyConflict = computed(() => writeKey.value !== null && changeKey.value !== null && writeKey.value !== changeKey.value);
+/** C needs its own authentication (another key than W, or W is free). */
+const needChangeAuth = computed(() => changeKey.value !== null && changeKey.value !== writeKey.value);
+const keysChosen = computed(() => (writeKey.value === null || !!writeChoice.value) && (!needChangeAuth.value || !!changeChoice.value));
 const applyBlocked = computed(() => {
   if (!template.value || buildError.value) return 'Template error';
   if (!cardReady.value) return 'No tag';
@@ -216,8 +225,11 @@ async function apply() {
   if (!t) return;
   stepError.value = null;
   steps.value = { write: 'running', settings: 'idle' };
+  const wc = writeChoice.value;
+  const cc = changeChoice.value;
   const wrote = await run(
     async () => {
+      if (writeKey.value !== null && wc) await openWith(writeKey.value, wc, tagUid.value);
       await api.fileWrite(2, 0, t.ndefFileHex, null);
       return true;
     },
@@ -233,6 +245,7 @@ async function apply() {
   let fs: Awaited<ReturnType<typeof api.fileChangeSettings>> | undefined;
   let err: AppError | null = null;
   try {
+    if (needChangeAuth.value && changeKey.value !== null && cc) await openWith(changeKey.value, cc, tagUid.value);
     fs = await call(() => api.fileChangeSettings(2, settings, phraseNeeded.value ? api.ackFor(phrase.value) : []));
   } catch (e) {
     err = toAppError(e);
@@ -252,7 +265,7 @@ async function apply() {
   steps.value.settings = 'done';
 }
 
-const canRun = computed(() => !running.value && !finished.value && (!phraseNeeded.value || phrase.value === phraseNeeded.value));
+const canRun = computed(() => !running.value && !finished.value && keysChosen.value && (!phraseNeeded.value || phrase.value === phraseNeeded.value));
 </script>
 
 <template>
@@ -411,9 +424,8 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
           </li>
         </ol>
         <div class="space-y-2">
-          <SessionGate v-if="writeKey !== null" :key-no="writeKey" what="Step 1 (WriteData)" />
-          <SessionGate v-if="changeKey !== null" :key-no="changeKey" what="Step 2 (ChangeFileSettings)" />
-          <p v-if="keyConflict" class="text-xs font-medium text-warn">W: Key {{ writeKey }} · C: Key {{ changeKey }} · run separately (Expert)</p>
+          <KeyNeed v-if="writeKeys.length" v-model="writeChoice" v-model:key-no="writeKeyNo" name="sun-w" :role="changeKey === writeKey ? 'W · C' : 'W'" :keys="writeKeys" :tag-uid="tagUid" />
+          <KeyNeed v-if="needChangeAuth && changeKey !== null" v-model="changeChoice" v-model:key-no="changeKeyNo" name="sun-c" role="C" :keys="[changeKey]" :tag-uid="tagUid" />
         </div>
         <p class="text-muted">read ctr → 0</p>
         <div v-if="phraseNeeded" class="space-y-3">
@@ -431,7 +443,7 @@ const canRun = computed(() => !running.value && !finished.value && (!phraseNeede
       </div>
       <template #footer>
         <button class="btn" :disabled="running" @click="applyOpen = false">{{ finished ? 'Close' : 'Cancel' }}</button>
-        <button v-if="!finished" class="btn" :class="phraseNeeded ? 'btn-danger' : 'btn-primary'" :disabled="!canRun || keyConflict" @click="apply">
+        <button v-if="!finished" class="btn" :class="phraseNeeded ? 'btn-danger' : 'btn-primary'" :disabled="!canRun" @click="apply">
           <LoaderCircle v-if="running" :size="14" class="spin" />
           {{ steps.write === 'failed' || steps.settings === 'failed' ? 'Retry' : 'Write and apply' }}
         </button>

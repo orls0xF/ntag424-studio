@@ -16,7 +16,7 @@
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Info, LoaderCircle, RotateCcw, Settings2, TriangleAlert, X } from '@lucide/vue';
 import * as api from '../../lib/api';
-import type { AccessCond, AccessRights } from '../../lib/types';
+import type { AccessCond, AccessRights, CommMode } from '../../lib/types';
 import { NEVER } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call } from '../../state/app';
@@ -46,20 +46,31 @@ function fresh(): AccessRights | null {
   return a;
 }
 const draft = ref<AccessRights | null>(fresh());
+/** Communication mode of the file (Plain / MAC / Full), sent with the rules. */
+const mode = ref<CommMode | null>(fs.value?.commMode ?? null);
+const MODES: { id: CommMode; label: string }[] = [
+  { id: 'plain', label: 'Plain' },
+  { id: 'mac', label: 'MAC' },
+  { id: 'full', label: 'Full' },
+];
+const modeChanged = computed(() => !!fs.value && !!mode.value && mode.value !== fs.value.commMode);
 
 const plan = computed(() =>
   fs.value && draft.value
     ? planRuleChange(props.fileNo, fs.value.access, draft.value, { secureLink: fs.value.sdmEnabled, activeKey: activeKey.value, keyStates: keyStates.value })
     : null,
 );
-const dirty = computed(() => !!plan.value?.changes.length);
+const dirty = computed(() => !!plan.value?.changes.length || modeChanged.value);
 const confirmOpen = ref(false);
 
 // The rules were read again (or the tag changed): start over from them unless something was edited.
 watch(
   () => fs.value?.raw ?? null,
   (now, before) => {
-    if (now !== before && (!dirty.value || !draft.value)) draft.value = fresh();
+    if (now !== before && (!dirty.value || !draft.value)) {
+      draft.value = fresh();
+      mode.value = fs.value?.commMode ?? null;
+    }
   },
 );
 
@@ -71,6 +82,7 @@ watch(fs, (v) => {
 
 function reset() {
   draft.value = fs.value ? { ...fs.value.access } : null;
+  mode.value = fs.value?.commMode ?? null;
 }
 
 const allowed = computed(() => canDo(view.value.rights.change));
@@ -80,11 +92,12 @@ const error = ref<string | null>(null);
 async function save(typed: string | null) {
   const s = fs.value;
   const p = plan.value;
-  if (!s || !draft.value || !p || !p.changes.length || !allowed.value) return;
+  if (!s || !draft.value || !p || !dirty.value || !allowed.value) return;
   busy.value = true;
   error.value = null;
   try {
     const input = JSON.parse(JSON.stringify(withRules(s, draft.value)));
+    if (mode.value) input.commMode = mode.value;
     await holdTag(() => call(() => api.fileChangeSettings(props.fileNo, input, p.phrase ? api.ackFor(typed) : [])));
     toast('ok', p.irreversible ? `${fileName(props.fileNo)} locked forever` : `${fileName(props.fileNo)}: access rights saved`);
     confirmOpen.value = false;
@@ -125,12 +138,19 @@ const confirmLabel = computed(() => {
             <AccessPicker :id="`re-${fileNo}-${r}`" v-model="draft[r]" :disabled="busy" />
           </div>
         </div>
+        <div class="row" :class="{ changed: modeChanged }">
+          <span class="lbl" title="Communication mode">Comm</span>
+          <div class="seg min-w-0 flex-1" role="group" aria-label="Communication mode">
+            <button v-for="m in MODES" :key="m.id" type="button" class="flex-1" :aria-pressed="mode === m.id" :disabled="busy" @click="mode = m.id">{{ m.label }}</button>
+          </div>
+        </div>
       </div>
 
       <!-- Before / after -->
       <div class="preview">
-        <p v-if="!plan?.changes.length" class="text-[12px] text-subtle">No changes</p>
-        <template v-else-if="plan">
+        <p v-if="modeChanged && fs && mode" class="mb-1.5 text-[12px]"><span class="text-muted">Comm</span> {{ fs.commMode }} → <b>{{ mode }}</b></p>
+        <p v-if="!dirty" class="text-[12px] text-subtle">No changes</p>
+        <template v-else-if="plan && plan.changes.length">
           <ul class="space-y-1.5">
             <li v-for="c in plan.changes" :key="c.right" class="flex flex-wrap items-center gap-1.5 text-[12px]">
               <span class="w-[28px] shrink-0 text-muted">{{ RIGHT_SHORT[c.right] }}</span>
@@ -182,6 +202,7 @@ const confirmLabel = computed(() => {
     >
       <ul class="mb-3 space-y-1">
         <li v-for="c in plan.changes" :key="c.right" class="text-[13px]">• {{ changeLine(c) }}</li>
+        <li v-if="modeChanged && fs" class="text-[13px]">• Comm: {{ fs.commMode }} → {{ mode }}</li>
       </ul>
       <ul v-if="plan.notes.length" class="space-y-1">
         <li v-for="n in plan.notes" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>
@@ -200,7 +221,7 @@ const confirmLabel = computed(() => {
   gap: 10px;
 }
 .lbl {
-  width: 28px;
+  width: 38px;
   flex-shrink: 0;
   padding-top: 7px;
   font-size: 12px;

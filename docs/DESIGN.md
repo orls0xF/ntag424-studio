@@ -9,7 +9,7 @@ table. If none fits, add a row here first, then build it.
 |---|---|---|
 | **Key N**: an action uses or needs it, it is unlocked, content was read with it | The key drawing from the KEYS panel, small and lying, in the key's colour and current state | `KeyMark.vue` (draws `KeyGlyph.vue`) |
 | **Key state** | Solid = your own key, dashed outline = factory key, grey with "?" = not checked | `KeyGlyph.vue` states |
-| **Who has a right**: Key N, Anyone, Never | The name as a label in the access colour. On the chip it is a contact pad with the right's short name (R, W, RW, C, p=, c=); in an inspector it is a badge. Never adds the red seal. | `PermissionBadge.vue`, `.vbadge` |
+| **Who has a right**: Key N, Anyone, Never | The name as a label in the access colour. On the chip it is a contact pad with the right's short name (R, W, RW, C, PICC, MAC); in an inspector it is a badge. Never adds the red seal. | `PermissionBadge.vue`, `.vbadge` |
 | **The unlocked key grants this right** | The same label with a stronger fill and an outline in the key's colour. No icon. | `.perm.granted`, `.vbadge.granted` |
 | **Locked content**: cannot be read without a key | A padlock in the colour of the key that opens it, next to that key's label | `FileDrawer.vue`, `FileContentView.vue`, `CounterRegion.vue` |
 | **Never** | Red seal | `SealIcon.vue` |

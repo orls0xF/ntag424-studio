@@ -18,7 +18,7 @@ import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, Save, TriangleAlert } from '@l
 import * as api from '../../lib/api';
 import { copyText } from '../../lib/clipboard';
 import { app, openTask, refreshVault, run, tagUid } from '../../state/app';
-import { FACTORY_KEY_HEX, knownKey, type KnownSource } from '../../state/knownKeys';
+import { FACTORY_KEY_HEX, knownKey, noteForKey, type KnownSource } from '../../state/knownKeys';
 import { toast } from '../../state/toasts';
 import ReplaceKeyEditor from '../keysui/ReplaceKeyEditor.vue';
 import Explain from '../../components/Explain.vue';
@@ -107,7 +107,7 @@ async function saveValue() {
   if (saveWhy.value || !known.value || !tagUid.value) return;
   saving.value = true;
   try {
-    const ok = await run(() => api.vaultPutKey(tagUid.value!, props.keyNo, known.value!.hex, version.value?.value ?? 0, 'active', null), { context: 'Save to Your keys', noSessionSync: true });
+    const ok = await run(() => api.vaultPutKey(tagUid.value!, props.keyNo, known.value!.hex, version.value?.value ?? 0, 'active', noteForKey(known.value!.hex, null)), { context: 'Save to Your keys', noSessionSync: true });
     if (ok !== undefined) {
       await refreshVault();
       toast('ok', `${keyShort(props.keyNo)} saved to Your keys`);

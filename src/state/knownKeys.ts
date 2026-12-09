@@ -28,6 +28,19 @@ export function knownKey(keyNo: number): KnownKey | null {
   return known[keyNo] ?? null;
 }
 
+/** Note of a Your keys record that holds the factory key: the explicit "factory" state (a version number says nothing). */
+export const FACTORY_NOTE = 'factory';
+
+/** True when a saved record was filed as the factory key. */
+export function isFactoryRecord(rec: { note: string | null } | null | undefined): boolean {
+  return rec?.note === FACTORY_NOTE;
+}
+
+/** The note to file a key value with: FACTORY_NOTE for the factory key, else `note`. */
+export function noteForKey(hex: string, note: string | null): string | null {
+  return hex.replace(/\s+/g, '').toUpperCase() === FACTORY_KEY_HEX ? FACTORY_NOTE : note;
+}
+
 /** A fresh random AES-128 key, uppercase hex (Web Crypto CSPRNG). */
 export function randomKeyHex(): string {
   const b = new Uint8Array(16);

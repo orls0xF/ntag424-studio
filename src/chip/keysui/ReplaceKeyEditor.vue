@@ -40,21 +40,42 @@ const clean = (h: string) => normalizeHex(h);
 const newOk = computed(() => /^[0-9A-F]{32}$/.test(clean(newHex.value)));
 const vaultOpen = computed(() => !!app.vault?.unlocked);
 
-/** Where the current value of key 1–4 comes from (ChangeKey needs it), or null when it must be typed. */
+/** Where the current value of key 1–4 comes from (ChangeKey needs it). Always shown, always overridable. */
+type CurSource = 'known' | 'factory' | 'vault' | 'typed';
+const known = computed(() => (props.keyNo === 0 ? null : knownKey(props.keyNo)));
+const savedHere = computed(() => vaultOpen.value && !!tagUid.value && !!savedKey(props.keyNo).current);
+function autoSource(): CurSource {
+  if (known.value) return 'known';
+  if (keyStates.value[props.keyNo] === 'factory') return 'factory';
+  if (savedHere.value) return 'vault';
+  return 'typed';
+}
+const curSource = ref<CurSource>(autoSource());
+const CUR_LABEL: Record<CurSource, string> = { known: 'Known', factory: 'Factory', vault: 'Your keys', typed: 'Type' };
+const curOptions = computed<CurSource[]>(() => (['known', 'factory', 'vault', 'typed'] as CurSource[]).filter((o) => (o !== 'known' || !!known.value) && (o !== 'vault' || savedHere.value)));
+
 const oldRef = computed<KeyRef | null>(() => {
   if (props.keyNo === 0) return null;
-  const k = knownKey(props.keyNo);
-  if (k) return { kind: 'hex', hex: k.hex };
-  if (keyStates.value[props.keyNo] === 'factory') return { kind: 'default' };
-  if (vaultOpen.value && tagUid.value && savedKey(props.keyNo).current) return { kind: 'vault', uid: tagUid.value, keyNo: props.keyNo };
-  return /^[0-9A-F]{32}$/.test(clean(currentHex.value)) ? { kind: 'hex', hex: clean(currentHex.value) } : null;
+  switch (curSource.value) {
+    case 'known':
+      return known.value ? { kind: 'hex', hex: known.value.hex } : null;
+    case 'factory':
+      return { kind: 'default' };
+    case 'vault':
+      return savedHere.value && tagUid.value ? { kind: 'vault', uid: tagUid.value, keyNo: props.keyNo } : null;
+    default:
+      return /^[0-9A-F]{32}$/.test(clean(currentHex.value)) ? { kind: 'hex', hex: clean(currentHex.value) } : null;
+  }
 });
-const needsCurrent = computed(() => props.keyNo !== 0 && !knownKey(props.keyNo) && keyStates.value[props.keyNo] !== 'factory' && !(vaultOpen.value && savedKey(props.keyNo).current));
+const curVersion = computed(() => keyVersions[props.keyNo]?.value ?? null);
+const version = ref<number>(Math.min(255, (curVersion.value ?? 0) + 1));
+const versionOk = computed(() => Number.isInteger(version.value) && version.value >= 0 && version.value <= 255);
 const needsPhrase = computed(() => props.keyNo === 0 && !vaultOpen.value);
 
 const blocked = computed<string | null>(() => {
   if (activeKey.value !== 0) return `Needs ${keyShort(0)} unlocked`;
   if (!newOk.value) return 'New key: 32 hex';
+  if (!versionOk.value) return 'Version: 0–255';
   if (props.keyNo !== 0 && !oldRef.value) return 'Current value: 32 hex';
   if (needsPhrase.value && phrase.value !== api.CONFIRM.noBackup) return `Type ${api.CONFIRM.noBackup}`;
   return null;
@@ -65,12 +86,11 @@ async function apply() {
   busy.value = true;
   error.value = null;
   const hex = clean(newHex.value);
-  const v = keyVersions[props.keyNo]?.value ?? 0;
   const req: ChangeKeyRequest = {
     keyNo: props.keyNo,
     newKey: { kind: 'hex', hex },
     oldKey: oldRef.value,
-    newKeyVersion: v >= 255 ? 1 : v + 1,
+    newKeyVersion: version.value,
     masterKey: null,
     note: null,
   };
@@ -114,9 +134,17 @@ async function apply() {
         </div>
       </div>
 
-      <div v-if="needsCurrent">
-        <label class="label" :for="`rk-cur-${id}`">Current value</label>
-        <input :id="`rk-cur-${id}`" v-model="currentHex" class="input mono text-[12px]" placeholder="32 hex" autocomplete="off" spellcheck="false" :disabled="busy" />
+      <div>
+        <label class="label" :for="`rk-ver-${id}`">Version<span v-if="curVersion !== null" class="text-subtle"> · now {{ curVersion }}</span></label>
+        <input :id="`rk-ver-${id}`" v-model.number="version" type="number" min="0" max="255" class="input mono w-24 text-[12px]" :class="{ invalid: !versionOk }" :disabled="busy" />
+      </div>
+
+      <div v-if="keyNo !== 0">
+        <p class="label">Current value<span v-if="curSource === 'known' && known" class="text-subtle"> · {{ known.source }}</span></p>
+        <div class="seg w-full" role="group" aria-label="Current value from">
+          <button v-for="o in curOptions" :key="o" type="button" class="flex-1" :aria-pressed="curSource === o" :disabled="busy" @click="curSource = o">{{ CUR_LABEL[o] }}</button>
+        </div>
+        <input v-if="curSource === 'typed'" :id="`rk-cur-${id}`" v-model="currentHex" class="input mono mt-1.5 text-[12px]" placeholder="32 hex" aria-label="Current value" autocomplete="off" spellcheck="false" :disabled="busy" />
       </div>
 
       <p v-if="vaultOpen" class="note info">Saved to Your keys first.</p>
