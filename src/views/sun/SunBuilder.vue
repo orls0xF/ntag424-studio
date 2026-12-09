@@ -459,7 +459,7 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
           <KeyNeed v-if="writeKeys.length" v-model="writeChoice" v-model:key-no="writeKeyNo" name="sun-w" :role="changeKey === writeKey ? 'W · C' : 'W'" :keys="writeKeys" :tag-uid="tagUid" />
           <KeyNeed v-if="needChangeAuth && changeKey !== null" v-model="changeChoice" v-model:key-no="changeKeyNo" name="sun-c" role="C" :keys="[changeKey]" :tag-uid="tagUid" />
         </div>
-        <p class="text-muted">read ctr {{ settingsSame ? 'unchanged' : '→ 0' }}</p>
+        <p class="text-muted">read ctr {{ settingsSame ? 'unchanged' : app.fileSettings[2]?.sdmEnabled ? 'may → 0' : '→ 0' }}</p>
         <div v-if="phraseNeeded" class="space-y-3">
           <p class="flex items-center gap-2 font-semibold text-danger">
             <TriangleAlert :size="16" class="shrink-0" />

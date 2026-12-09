@@ -404,7 +404,7 @@ function badge(k: AccessCond) {
           </dl>
           <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
           <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible">{{ introBlock }}</RiskNotice>
-          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces current SDM">read ctr → 0</RiskNotice>
+          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces current SDM">read ctr may → 0</RiskNotice>
         </div>
       </template>
 
@@ -498,7 +498,7 @@ function badge(k: AccessCond) {
             <dt>Comm</dt>
             <dd>{{ recipe.commMode }}</dd>
             <dt>Read ctr</dt>
-            <dd>{{ settingsSame ? 'unchanged (settings stay)' : '→ 0' }}</dd>
+            <dd>{{ settingsSame ? 'unchanged (settings stay)' : summary.fileSettings?.sdmEnabled ? 'may → 0' : '→ 0' }}</dd>
           </dl>
 
           <RiskNotice v-if="factoryCodes.length" variant="warning" title="Factory keys">{{ factoryCodes.map(keyShort).join(', ') }}: PICC / MAC can be forged</RiskNotice>

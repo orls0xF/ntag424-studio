@@ -45,6 +45,8 @@ onActivated(() => {
 
 // ---- SDM counter
 const counter = ref<number | null>(null);
+// Another tag (or the same one placed again): the counter shown is stale.
+watch(() => app.cardGeneration, () => (counter.value = null));
 async function readCounter() {
   const c = await run(() => api.fileGetCounters(props.fileNo), { context: 'GetFileCounters' });
   if (c !== undefined) counter.value = c;
@@ -402,7 +404,7 @@ async function applyRaw(phrase: string | null) {
     >
       <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
       <p v-if="freeChange" class="mt-3 font-medium text-danger">C: Anyone</p>
-      <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">SDM on · read ctr → 0</p>
+      <p v-if="draft.sdmEnabled && fileNo === 2" class="mt-3 text-muted">SDM on · read ctr {{ settings?.sdmEnabled ? 'may → 0' : '→ 0' }}</p>
     </ConfirmDialog>
     <ConfirmDialog
       :open="rawOpen"
