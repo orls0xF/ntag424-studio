@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.1 — 2026-12-09
+
+- Branding: logo (antenna + chip + five key contacts), app icons for all platforms, favicon and top bar mark, README banner/social preview; README rewritten (download table, status, features, safety, build)
+
 ## v0.1.0 — first release
 
 Alpha: checked against NXP vectors and in the browser demo, not yet end to end on hardware.
