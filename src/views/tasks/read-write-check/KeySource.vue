@@ -19,6 +19,7 @@ import { Eye, EyeOff } from '@lucide/vue';
 import { normalizeHex } from '../../../lib/hex';
 import { app } from '../../../state/app';
 import { knownKey } from '../../../state/knownKeys';
+import { keyStates } from '../../../chip/chipState';
 import ChoiceOption from './ChoiceOption.vue';
 import VaultUnlock from '../../../components/VaultUnlock.vue';
 import { entryName, savedSlots, type KeyChoice } from './keyChoice';
@@ -44,10 +45,21 @@ const known = computed(() => {
   const k = props.offerKnown && props.keyNo !== null ? knownKey(props.keyNo) : null;
   return k && k.source !== 'factory' ? k : null;
 });
-const source = ref<KeyChoice['source']>(sessionOk.value ? 'session' : known.value ? 'known' : props.initial);
+/** The app already has this key: it is the factory key (accepted by the tag, or checked). */
+const factoryKnown = computed(
+  () => props.keyNo !== null && (knownKey(props.keyNo)?.source === 'factory' || keyStates.value[props.keyNo] === 'factory'),
+);
+/** Pre-select a source that needs nothing more from the user when there is one. */
+function bestSource(): KeyChoice['source'] {
+  if (sessionOk.value) return 'session';
+  if (known.value) return 'known';
+  if (factoryKnown.value) return 'factory';
+  return props.initial;
+}
+const source = ref<KeyChoice['source']>(bestSource());
 // The unlocked key or the known value went away: back to the first choice.
 watch([sessionOk, known], () => {
-  if ((source.value === 'session' && !sessionOk.value) || (source.value === 'known' && !known.value)) source.value = props.initial;
+  if ((source.value === 'session' && !sessionOk.value) || (source.value === 'known' && !known.value)) source.value = bestSource();
 });
 const picked = ref<string>('');
 /** The user chose a saved tag themselves: keep it. */

@@ -16,6 +16,8 @@ import type { AccessCond, CommMode, FileSettings, SunTemplate } from '../../lib/
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { linkTemplate } from '../../lib/secureLink';
+import { splitUri, uriFile } from '../../lib/ndef';
+import { tagSettingsHex, useEncodedSettings } from '../../lib/encodedSettings';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 import Explain from '../../components/Explain.vue';
@@ -43,8 +45,8 @@ const { summary, refresh } = useTagSummary();
 
 const STEPS: WizardStep[] = [
   { id: 'intro', title: 'Plan' },
-  { id: 'keys', title: 'Keys' },
   { id: 'address', title: 'URL' },
+  { id: 'keys', title: 'Keys' },
   { id: 'apply', title: 'Write' },
   { id: 'test', title: 'Test' },
   { id: 'done', title: 'Done' },
@@ -59,7 +61,16 @@ const wrote = ref(false);
 
 // ---------------------------------------------------------------- step 1: intro
 
-const recipe = reactive(defaultRecipe());
+const recipe = reactive(defaultRecipe(summary.fileSettings));
+// The file settings arrive after the dialog opened: start from them once.
+watch(
+  () => summary.fileSettings,
+  (fs, old) => {
+    if (!fs || old) return;
+    Object.assign(recipe, defaultRecipe(fs));
+    if (!touched.value) base.value = currentTemplate();
+  },
+);
 const introExamples = [exampleLink(TEMPLATE_EXAMPLE), exampleLink(TEMPLATE_EXAMPLE)];
 const introBlock = computed<string | null>(() => (summary.present ? fileBlocker(summary.fileSettings) : null));
 
@@ -74,7 +85,7 @@ const cChoice = ref<KeyChoice | null>(null);
 const needW = computed(() => wKeys.value.length > 0);
 /** C is the same key as W: one authentication covers both. */
 const cShared = computed(() => cKey.value !== null && needW.value && wKeyNo.value === cKey.value);
-const needC = computed(() => cKey.value !== null && !cShared.value);
+const needC = computed(() => cKey.value !== null && !cShared.value && !settingsSame.value);
 const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.value || !!cChoice.value));
 
 // ---------------------------------------------------------------- step 3: URL and recipe
@@ -82,7 +93,15 @@ const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.va
 /** Template of the current secure link, if the tag has one (to start from it). */
 function currentTemplate(): string {
   const url = summary.link.dynamic ? summary.link.url : null;
-  return url ? linkTemplate(url, true) : sdmDefaults.value.url;
+  if (!url) return sdmDefaults.value.url;
+  // Keep where the tag starts the MAC input: {MACSTART} unless it is the builder's default (right after the URI prefix).
+  const sdm = summary.fileSettings?.sdm;
+  const { textStart } = uriFile(url);
+  if (sdm?.macInputOffset != null && sdm.macOffset != null && sdm.macInputOffset !== textStart) {
+    const at = url.length - splitUri(url).text.length + (sdm.macInputOffset - textStart);
+    if (at >= 0 && at <= url.length) return linkTemplate(url.slice(0, at) + '{MACSTART}' + url.slice(at), true);
+  }
+  return linkTemplate(url, true);
 }
 const base = ref(currentTemplate());
 const baseTrim = computed(() => base.value.trim());
@@ -90,6 +109,9 @@ const baseProblem = computed(() => addressProblem(base.value));
 const touched = ref(false);
 
 const template = ref<SunTemplate | null>(null);
+/** The tag already has exactly these file settings (e.g. only the URL text after the codes changed): no ChangeFileSettings, no C key. */
+const plannedSettings = useEncodedSettings(() => template.value?.settings ?? null);
+const settingsSame = computed(() => !!summary.fileSettings && !!plannedSettings.value.hex && tagSettingsHex(summary.fileSettings) === plannedSettings.value.hex);
 const building = ref(false);
 const buildError = ref<string | null>(null);
 const examples = ref<[string, string] | null>(null);
@@ -171,7 +193,7 @@ const progressRows = computed(() => {
   if (needW.value) rows.push({ id: 'authW', text: `Authenticate ${keyShort(wKeyNo.value)}` });
   rows.push({ id: 'write', text: 'WriteData NDEF' });
   if (needC.value) rows.push({ id: 'authC', text: `Authenticate ${keyShort(cKeyNo.value)}` });
-  rows.push({ id: 'settings', text: 'ChangeFileSettings: SDM on' });
+  if (!settingsSame.value) rows.push({ id: 'settings', text: 'ChangeFileSettings: SDM on' });
   return rows;
 });
 
@@ -228,6 +250,13 @@ async function apply(): Promise<boolean> {
   }
   wrote.value = true;
   progress.value.write = 'done';
+
+  if (settingsSame.value) {
+    // Same SDM layout as on the tag: the settings stay as they are.
+    applied.value = before;
+    await refresh();
+    return true;
+  }
 
   if (needC.value) {
     progress.value.authC = 'running';
@@ -306,12 +335,13 @@ async function onContinue() {
     case 'intro':
       step.value = 1;
       break;
-    case 'keys':
-      step.value = 2;
-      break;
     case 'address':
       touched.value = true;
-      if (addressReady.value) step.value = 3;
+      // Keys already known (unlocked, typed, factory) or not needed: skip asking.
+      if (addressReady.value) step.value = keysReady.value ? 3 : 2;
+      break;
+    case 'keys':
+      step.value = 3;
       break;
     case 'apply':
       busy.value = true;
@@ -471,7 +501,7 @@ function badge(k: AccessCond) {
             <dt>Comm</dt>
             <dd>{{ recipe.commMode }}</dd>
             <dt>Read ctr</dt>
-            <dd>0</dd>
+            <dd>{{ settingsSame ? 'unchanged (settings stay)' : '→ 0' }}</dd>
           </dl>
 
           <RiskNotice v-if="factoryCodes.length" variant="warning" title="Factory keys">{{ factoryCodes.map(keyShort).join(', ') }}: PICC / MAC can be forged</RiskNotice>

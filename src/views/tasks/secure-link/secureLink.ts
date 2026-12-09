@@ -28,7 +28,12 @@ export interface Recipe {
 }
 
 /** The defaults (Settings → Set up SDM defaults). */
-export function defaultRecipe(): Recipe {
+export function defaultRecipe(current: FileSettings | null = null): Recipe {
+  // A tag that already has SDM: start from what it has, so only what you change changes.
+  if (current?.sdmEnabled && current.sdm) {
+    const c = current.sdm;
+    return { picc: c.metaRead, mac: c.fileRead, ctrRet: c.ctrRet, readCtrLimit: c.readCtrLimitEnabled ? c.readCtrLimit : null, commMode: current.commMode, access: { ...current.access } };
+  }
   const d = sdmDefaults.value;
   return { picc: d.piccKey, mac: d.macKey, ctrRet: d.ctrRetKey, readCtrLimit: null, commMode: d.commMode, access: { read: d.read, write: d.write, readWrite: d.readWrite, change: d.change } };
 }
