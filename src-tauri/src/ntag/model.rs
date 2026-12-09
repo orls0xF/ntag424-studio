@@ -45,8 +45,13 @@ const SDM_OPT_READ_CTR: u8 = 0x40;
 const SDM_OPT_READ_CTR_LIMIT: u8 = 0x20;
 /// SDMOptions bit 4: SDMENCFileData.
 const SDM_OPT_ENC_FILE_DATA: u8 = 0x10;
+/// SDMOptions bit 3: TTStatus mirroring (NT4H2421Tx only, RFU on NT4H2421Gx).
+const SDM_OPT_TT_STATUS: u8 = 0x08;
 /// SDMOptions bit 0: ASCII encoding.
 const SDM_OPT_ASCII: u8 = 0x01;
+/// Length in the file of the mirrored TTStatus (`TTPermStatus || TTCurrStatus`,
+/// already ASCII, NT4H2421Tx §9.3.5).
+pub const TT_STATUS_LEN: u32 = 2;
 
 // ---------------------------------------------------------------------------
 // Communication mode
@@ -201,6 +206,9 @@ pub struct SdmSettings {
     pub enc_file_data: bool,
     /// SDMOptions bit 0: ASCII encoding (the only encoding of the NTAG 424 DNA).
     pub ascii_encoding: bool,
+    /// SDMOptions bit 3: TTStatus mirroring (NTAG 424 DNA TagTamper only).
+    #[serde(default)]
+    pub tt_status: bool,
     /// SDMMetaRead: `0..4` encrypted PICCData, `E` plain UID/counter, `F` none.
     pub meta_read: u8,
     /// SDMFileRead: `0..4` key for SDMMAC/SDMENCFileData, `F` no SDM for reading.
@@ -214,6 +222,10 @@ pub struct SdmSettings {
     pub read_ctr_offset: Option<u32>,
     /// Mirror position of the encrypted PICCData (MetaRead = 0..4).
     pub picc_data_offset: Option<u32>,
+    /// Mirror position of TTStatus (2 bytes), present when `tt_status`.
+    /// Inside the plaintext half of SDMENCFileData it is mirrored encrypted.
+    #[serde(default)]
+    pub tt_status_offset: Option<u32>,
     /// Start of the SDMMAC input (FileRead != F).
     pub mac_input_offset: Option<u32>,
     /// Position of SDMENCFileData (FileRead != F and SDMENCFileData).
@@ -241,6 +253,9 @@ impl SdmSettings {
         }
         if self.enc_file_data {
             o |= SDM_OPT_ENC_FILE_DATA;
+        }
+        if self.tt_status {
+            o |= SDM_OPT_TT_STATUS;
         }
         if self.ascii_encoding {
             o |= SDM_OPT_ASCII;
@@ -398,12 +413,14 @@ pub fn decode_file_settings(file_no: u8, raw: &[u8]) -> AppResult<FileSettings> 
             read_ctr_limit_enabled: opts & SDM_OPT_READ_CTR_LIMIT != 0,
             enc_file_data: opts & SDM_OPT_ENC_FILE_DATA != 0,
             ascii_encoding: opts & SDM_OPT_ASCII != 0,
+            tt_status: opts & SDM_OPT_TT_STATUS != 0,
             meta_read: ((sar >> 12) & 0xF) as u8,
             file_read: ((sar >> 8) & 0xF) as u8,
             ctr_ret: (sar & 0xF) as u8,
             uid_offset: None,
             read_ctr_offset: None,
             picc_data_offset: None,
+            tt_status_offset: None,
             mac_input_offset: None,
             enc_offset: None,
             enc_length: None,
@@ -413,6 +430,7 @@ pub fn decode_file_settings(file_no: u8, raw: &[u8]) -> AppResult<FileSettings> 
         s.uid_offset = r.opt_u24(s.has_uid_offset(), "UIDOffset")?;
         s.read_ctr_offset = r.opt_u24(s.has_read_ctr_offset(), "SDMReadCtrOffset")?;
         s.picc_data_offset = r.opt_u24(s.has_picc_data_offset(), "PICCDataOffset")?;
+        s.tt_status_offset = r.opt_u24(s.tt_status, "TTStatusOffset")?;
         s.mac_input_offset = r.opt_u24(s.has_mac(), "SDMMACInputOffset")?;
         s.enc_offset = r.opt_u24(s.has_enc(), "SDMENCOffset")?;
         s.enc_length = r.opt_u24(s.has_enc(), "SDMENCLength")?;
@@ -465,6 +483,9 @@ pub fn encode_change_file_settings(input: &FileSettingsInput) -> AppResult<Vec<u
         }
         if s.has_picc_data_offset() {
             push_u24(&mut out, required(s.picc_data_offset, "PICCDataOffset")?);
+        }
+        if s.tt_status {
+            push_u24(&mut out, required(s.tt_status_offset, "TTStatusOffset")?);
         }
         if s.has_mac() {
             push_u24(&mut out, required(s.mac_input_offset, "SDMMACInputOffset")?);
@@ -599,6 +620,7 @@ pub fn validate_sdm(s: &SdmSettings, file_size: Option<u32>) -> AppResult<()> {
     check24(s.uid_offset, "UIDOffset")?;
     check24(s.read_ctr_offset, "SDMReadCtrOffset")?;
     check24(s.picc_data_offset, "PICCDataOffset")?;
+    check24(s.tt_status_offset, "TTStatusOffset")?;
     check24(s.mac_input_offset, "SDMMACInputOffset")?;
     check24(s.enc_offset, "SDMENCOffset")?;
     check24(s.enc_length, "SDMENCLength")?;
@@ -631,6 +653,21 @@ pub fn validate_sdm(s: &SdmSettings, file_size: Option<u32>) -> AppResult<()> {
             name: "PICCData mirror",
             start: o,
             len: PICC_DATA_ASCII_LEN,
+        });
+    }
+
+    // NT4H2421Tx Table 71: TTStatus may not overlap UID, SDMReadCtr, PICCData
+    // or SDMMAC; inside SDMENCFileData both bytes must be in the plaintext half.
+    let tt = if s.tt_status {
+        Some(required(s.tt_status_offset, "TTStatusOffset")?)
+    } else {
+        None
+    };
+    if let Some(o) = tt {
+        regions.push(Region {
+            name: "TTStatus mirror",
+            start: o,
+            len: TT_STATUS_LEN,
         });
     }
 
@@ -671,6 +708,20 @@ pub fn validate_sdm(s: &SdmSettings, file_size: Option<u32>) -> AppResult<()> {
                     "SDMENCOffset + SDMENCLength ({}) must not be after SDMMACOffset ({mac})",
                     u64::from(enc) + u64::from(len)
                 )));
+            }
+            if let Some(o) = tt {
+                let (o, enc, len) = (u64::from(o), u64::from(enc), u64::from(len));
+                let overlaps = o + u64::from(TT_STATUS_LEN) > enc && o < enc + len;
+                if overlaps && !(o >= enc && o + u64::from(TT_STATUS_LEN) <= enc + len / 2) {
+                    return Err(AppError::input(format!(
+                        "TTStatusOffset ({o}) must be outside SDMENCFileData or with both bytes in its plaintext half ({enc}..{})",
+                        enc + len / 2
+                    )));
+                }
+                // Encrypted TTStatus is part of SDMENCFileData, not a separate region.
+                if overlaps {
+                    regions.retain(|r| r.name != "TTStatus mirror");
+                }
             }
             regions.push(Region {
                 name: "SDMENCFileData",
@@ -716,6 +767,57 @@ pub fn validate_sdm(s: &SdmSettings, file_size: Option<u32>) -> AppResult<()> {
         }
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Tag Tamper (NT4H2421Tx)
+// ---------------------------------------------------------------------------
+
+/// One Tag Tamper status byte (NT4H2421Tx §10.2): ASCII `C`, `O` or `I`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TtState {
+    /// `43h` 'C': the loop is (was) closed.
+    Close,
+    /// `4Fh` 'O': the loop is (was) open.
+    Open,
+    /// `49h` 'I': the feature is not enabled, no measurement.
+    Invalid,
+    /// Any other byte (e.g. a link edited by hand).
+    Unknown,
+}
+
+impl TtState {
+    pub fn from_byte(b: u8) -> Self {
+        match b {
+            b'C' => TtState::Close,
+            b'O' => TtState::Open,
+            b'I' => TtState::Invalid,
+            _ => TtState::Unknown,
+        }
+    }
+}
+
+/// `TTPermStatus || TTCurrStatus`, from GetTTStatus or a SUN mirror.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtStatus {
+    /// Permanent status: `Open` once the loop was ever seen open.
+    pub perm: TtState,
+    /// Status measured now.
+    pub curr: TtState,
+    /// The two bytes, uppercase hex.
+    pub raw: String,
+}
+
+impl TtStatus {
+    pub fn from_bytes(b: [u8; 2]) -> Self {
+        TtStatus {
+            perm: TtState::from_byte(b[0]),
+            curr: TtState::from_byte(b[1]),
+            raw: hex::encode_upper(b),
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

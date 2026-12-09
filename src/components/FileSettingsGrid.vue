@@ -34,6 +34,8 @@ const flags = computed(() => {
     { label: 'Read ctr mirror', on: s.readCtrMirror },
     { label: 'Read ctr limit', on: s.readCtrLimitEnabled },
     { label: 'ENC file data', on: s.encFileData },
+    // SDMOptions bit 3 exists only on the TagTamper chip: shown only when set.
+    ...(s.ttStatus ? [{ label: 'Tamper mirror', on: true }] : []),
     { label: 'ASCII', on: s.asciiEncoding },
   ];
 });
@@ -41,7 +43,7 @@ const offsets = computed(() => {
   const s = sdm.value;
   if (!s) return [];
   const p = sdmFieldPresence(s);
-  return SDM_OFFSET_FIELDS.filter(([k]) => p[k]).map(([k, label]) => ({ label, value: s[k] }));
+  return SDM_OFFSET_FIELDS.filter(([k]) => p[k]).map(([k, label]) => ({ label, value: s[k] ?? null }));
 });
 </script>
 

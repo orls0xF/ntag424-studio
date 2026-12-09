@@ -7,7 +7,7 @@
 import type {
   AccessCond, AppError, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, FileData, FileSettings,
   FileSettingsInput, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecordInput, OriginalityResult, RawApduResult,
-  ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, VaultEntry, VaultStatus,
+  ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, TtStatus, VaultEntry, VaultStatus,
   VersionInfo,
 } from './types';
 import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSettingsRaw, needsFreeChange, needsLockForever } from './fileSettings';
@@ -71,7 +71,7 @@ interface VaultFile {
 }
 
 /** Simulated tag set-ups selectable in the demo (status bar, "Demo tag" menu). */
-export type DemoPreset = 'secure-link' | 'blank' | 'simple-link' | 'protected' | 'locked';
+export type DemoPreset = 'secure-link' | 'blank' | 'simple-link' | 'protected' | 'locked' | 'tag-tamper' | 'tag-tamper-open';
 
 /** Demo presets, in menu order. */
 export const DEMO_PRESETS: { id: DemoPreset; label: string }[] = [
@@ -80,7 +80,13 @@ export const DEMO_PRESETS: { id: DemoPreset; label: string }[] = [
   { id: 'simple-link', label: 'URI, factory keys' },
   { id: 'protected', label: 'SDM, own keys' },
   { id: 'locked', label: 'Locked forever, own keys' },
+  { id: 'tag-tamper', label: 'TagTamper, factory keys' },
+  { id: 'tag-tamper-open', label: 'TagTamper, seal opened' },
 ];
+
+/** TagTamper presets: NT4H2421Tx with a SUN link that mirrors the tamper status (`{TT}`, inside the MAC input). */
+const isTagTamper = (p: DemoPreset) => p === 'tag-tamper' || p === 'tag-tamper-open';
+const TT_TEMPLATE = 'https://google.it/?p={PICC}&t={TT}&c={MAC}';
 
 const SECURE_URL = `https://google.it/?p=${'0'.repeat(32)}&c=${'0'.repeat(16)}`;
 /** File 02 settings (GetFileSettings layout) for the secure link: SDM with encrypted PICCData (key 0) and a MAC (key 1). */
@@ -104,15 +110,24 @@ function initialFiles(preset: DemoPreset = 'secure-link'): Map<number, MockFile>
   const ccData = new Uint8Array(32);
   ccData.set(cc);
   // AccessRights bytes, LSB first: EEE0 = read/write free, change key 0; E000 = write needs key 0; EFFF = nothing can change.
-  const f2raw = {
+  const f2raws: Partial<Record<DemoPreset, string>> = {
     'secure-link': SDM_SETTINGS('E0EE'),
     blank: '0000E0EE000100',
     'simple-link': '0000E0EE000100',
     protected: SDM_SETTINGS('00E0'),
     locked: SDM_SETTINGS('FFEF'),
-  }[preset];
-  const f2 = decodeFileSettings(2, f2raw);
-  const uri = preset === 'blank' ? null : preset === 'simple-link' ? 'https://example.com/hello' : SECURE_URL;
+  };
+  const f2raw = f2raws[preset];
+  let f2 = decodeFileSettings(2, f2raw ?? SDM_SETTINGS('E0EE'));
+  let uri = preset === 'blank' ? null : preset === 'simple-link' ? 'https://example.com/hello' : SECURE_URL;
+  if (isTagTamper(preset)) {
+    const t = buildSunTemplate({
+      urlTemplate: TT_TEMPLATE, metaReadKey: 0, fileReadKey: 1, ctrRetKey: FREE, readCtrLimit: null,
+      access: { read: FREE, write: FREE, readWrite: FREE, change: 0 }, commMode: 'plain',
+    });
+    f2 = { ...f2, ...t.settings, sdm: t.settings.sdm };
+    uri = t.urlPreview;
+  }
   return new Map<number, MockFile>([
     [1, { fileType: 0, size: 32, settings: { commMode: 'plain', access: { read: FREE, write: 0, readWrite: 0, change: 0 }, sdmEnabled: false, sdm: null }, data: ccData }],
     [2, { fileType: 0, size: 256, settings: { commMode: f2.commMode, access: f2.access, sdmEnabled: f2.sdmEnabled, sdm: f2.sdm }, data: ndefImage(uri) }],
@@ -133,6 +148,8 @@ const state = {
   lrp: false,
   lrpKnown: false,
   failedCtr: { enabled: true, limit: 1000, decrement: 10 },
+  /** NT4H2421Tx Tag Tamper: `on` once enabled (for good), `key` = TTStatusKey, `wireOpen` = the physical loop, `perm` = TTPermStatus. */
+  tt: { on: false, key: FREE as AccessCond, wireOpen: false, perm: 'C' },
   versionFrame: 0,
   vaultFiles: new Map<string, VaultFile>([
     [
@@ -273,7 +290,16 @@ async function mirroredImage(fileNo: number): Promise<Uint8Array> {
   const f = file(fileNo);
   if (!f.settings.sdmEnabled || !f.settings.sdm) return f.data.slice();
   state.sdmCounter += 1;
-  return mirrorSdm(f.data, f.settings.sdm, uidBytes(), state.sdmCounter, (n) => state.keys[n]?.key ?? new Uint8Array(16));
+  const tt = isTagTamper(currentPreset) ? ttMeasure() : null;
+  return mirrorSdm(f.data, f.settings.sdm, uidBytes(), state.sdmCounter, (n) => state.keys[n]?.key ?? new Uint8Array(16), tt);
+}
+
+/** One Tag Tamper measurement (NT4H2421Tx §10.2): `TTPermStatus + TTCurrStatus` as ASCII; 'II' while the feature is off. */
+function ttMeasure(): string {
+  if (!state.tt.on) return 'II';
+  const curr = state.tt.wireOpen ? 'O' : 'C';
+  if (curr === 'O') state.tt.perm = 'O';
+  return state.tt.perm + curr;
 }
 
 // ---------------------------------------------------------------- vault helpers
@@ -344,7 +370,7 @@ function versionInfo(): VersionInfo {
   return {
     vendorId: 4,
     hwType: 4,
-    hwSubType: 2,
+    hwSubType: isTagTamper(currentPreset) ? 8 : 2,
     hwMajor: 0x30,
     hwMinor: 0,
     hwStorageSize: 0x11,
@@ -360,8 +386,8 @@ function versionInfo(): VersionInfo {
     fabKey: 0x04,
     productionWeek: 23,
     productionYear: 2023,
-    productName: 'NTAG 424 DNA',
-    raw,
+    productName: isTagTamper(currentPreset) ? 'NTAG 424 DNA TagTamper' : 'NTAG 424 DNA',
+    raw: isTagTamper(currentPreset) ? raw.slice(0, 4) + '08' + raw.slice(6) : raw,
   };
 }
 
@@ -483,6 +509,45 @@ const handlers: Record<string, Handler> = {
     exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
     if (state.session) tick();
     return { uid: REAL_UID, signature: sig, valid: true, message: 'Signature valid for the NXP originality key (simulated).' };
+  },
+
+  tt_get_status: (): TtStatus => {
+    requireCard();
+    if (!isTagTamper(currentPreset)) {
+      exchange(wrap(0xf7, ''), '', 0x911c, 'GetTTStatus');
+      fail('card', 'Command not supported (not a TagTamper tag)', 0x911c);
+    }
+    const k = state.tt.key;
+    if (k === NEVER) {
+      exchange(wrap(0xf7, ''), '', 0x919d, 'GetTTStatus');
+      fail('card', 'Permission denied: TTStatusKey is set to no access', 0x919d);
+    }
+    if (k !== FREE && state.session?.keyNo !== k) {
+      exchange(wrap(0xf7, ''), '', 0x91ae, 'GetTTStatus');
+      fail('card', `Authentication error: GetTTStatus needs key ${k}`, 0x91ae);
+    }
+    const tt = ttMeasure();
+    exchange(wrap(0xf7, ''), state.session ? bytesToHex(randomBytes(16)) + bytesToHex(randomBytes(8)) : bytesToHex(new TextEncoder().encode(tt)), 0x9100, 'GetTTStatus');
+    if (state.session) tick();
+    const st = (c: string) => (c === 'C' ? 'close' : c === 'O' ? 'open' : 'invalid') as TtStatus['perm'];
+    return { perm: st(tt[0]), curr: st(tt[1]), raw: bytesToHex(new TextEncoder().encode(tt)) };
+  },
+  config_tag_tamper: (a) => {
+    requireCard();
+    const enable = !!a.enable;
+    const key = num(a, 'statusKey');
+    if (!(key <= 4 || key === FREE || key === NEVER)) fail('input', 'TTStatusKey must be a key 0-4, E (free) or F (no access)');
+    if (enable && !((a.allow as string[] | null) ?? []).includes('tag_tamper')) fail('confirmation_required', 'Tag Tamper cannot be disabled once enabled. Not confirmed: nothing was sent.');
+    requireSession(0);
+    const cmd = wrap(0x5c, '07' + bytesToHex(randomBytes(16)) + bytesToHex(randomBytes(8)));
+    if (!isTagTamper(currentPreset)) {
+      exchange(cmd, '', 0x919e, 'SetConfiguration Tag Tamper');
+      fail('card', 'Parameter error: option 07h needs an NTAG 424 DNA TagTamper', 0x919e);
+    }
+    exchange(cmd, bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration Tag Tamper');
+    tick();
+    if (enable) state.tt.on = true;
+    state.tt.key = key;
   },
 
   // files
@@ -751,6 +816,7 @@ const handlers: Record<string, Handler> = {
       if (!allow.includes(ack)) fail('confirmation_required', `${msg} Not confirmed: nothing was sent.`);
     };
     if (option === 0x00 && (data[0] ?? 0) & 0x02) need('random_id', 'Random ID cannot be disabled once enabled.');
+    if (option === 0x07 && (data[0] ?? 0) & 0x01) need('tag_tamper', 'Tag Tamper cannot be disabled once enabled.');
     const lrp = option === 0x05 && !!((data[4] ?? 0) & 0x02);
     if (lrp && !state.lrp) need('lrp', 'LRP mode cannot be disabled.');
     if (option === 0x0a && data.length === 5 && data[0] & 1) {
@@ -763,6 +829,10 @@ const handlers: Record<string, Handler> = {
     exchange(wrap(0x5c, option.toString(16).padStart(2, '0') + bytesToHex(randomBytes(Math.ceil((data.length + 1) / 16) * 16 + 8))), bytesToHex(randomBytes(8)), 0x9100, `SetConfiguration ${option.toString(16).padStart(2, '0').toUpperCase()}`);
     tick();
     if (option === 0x00 && data[0] & 0x02) state.randomId = true;
+    if (option === 0x07 && data.length === 2 && isTagTamper(currentPreset)) {
+      if (data[0] & 1) state.tt.on = true;
+      state.tt.key = data[1];
+    }
     if (option === 0x0a && data.length === 5) state.failedCtr = { enabled: !!(data[0] & 1), limit: data[1] | (data[2] << 8), decrement: data[3] | (data[4] << 8) };
     if (lrp && !state.lrp) {
       state.lrp = true;
@@ -1027,6 +1097,7 @@ export const demoControls = {
     state.lrp = false;
     state.lrpKnown = false;
     state.failedCtr = { enabled: false, limit: 1000, decrement: 10 };
+    state.tt = preset === 'tag-tamper-open' ? { on: true, key: FREE, wireOpen: true, perm: 'O' } : { on: false, key: FREE, wireOpen: false, perm: 'C' };
     const vault = state.vaultFiles.get('/Users/demo/Documents/ntag424.vault');
     const row = vault?.entries.find((e) => e.uid === REAL_UID);
     if (row) {

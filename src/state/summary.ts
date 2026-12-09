@@ -6,7 +6,8 @@
 // everything when the tag is removed or replaced:
 //   tagInfo, GetFileSettings of files 1, 2 and 3, the link (file 2) like a
 //   phone does, files 1 and 3 when they can be read without a key (or with the
-//   key currently unlocked), and the tap counter when it can be read.
+//   key currently unlocked), the tap counter when it can be read, and on an
+//   NTAG 424 DNA TagTamper the tamper loop (GetTTStatus, only with no key unlocked).
 // It never authenticates by itself. The keys check (one authentication attempt
 // with the factory key) and the genuine-chip check run only when asked.
 //
@@ -25,7 +26,7 @@
 
 import { computed, effectScope, reactive, readonly, watch } from 'vue';
 import * as api from '../lib/api';
-import type { AccessCond, CryptoMode, FileSettings, Hex, NdefReadInfo } from '../lib/types';
+import type { AccessCond, CryptoMode, FileSettings, Hex, NdefReadInfo, TtStatus } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
 import { linkIsDynamic } from '../lib/secureLink';
 import { hexToBytes } from '../lib/hex';
@@ -123,6 +124,16 @@ export interface TagSummary {
   counterWith: 'free' | number | null;
   /** Plain message when the tap counter could not be read. */
   counterNote: string | null;
+  /** The tag is an NTAG 424 DNA TagTamper (GetVersion HW subtype 08h). */
+  tagTamper: boolean;
+  /** Last GetTTStatus answer, null when not read. */
+  tt: TtStatus | null;
+  /** How `tt` was read: 'free' (no key unlocked) or the unlocked key number. */
+  ttWith: 'free' | number | null;
+  /** Status word of the last GetTTStatus refusal (919D no access, 91AE needs a key). */
+  ttSw: number | null;
+  /** Plain message when GetTTStatus failed (e.g. needs a key, no access). */
+  ttNote: string | null;
   /** Something may have changed on the tag since the last read; it will be read again. */
   stale: boolean;
 }
@@ -146,6 +157,10 @@ const state = reactive({
   /** How the counter was read: 'free' or the unlocked key number. */
   counterWith: null as 'free' | number | null,
   counterNote: null as string | null,
+  tt: null as TtStatus | null,
+  ttWith: null as 'free' | number | null,
+  ttSw: null as number | null,
+  ttNote: null as string | null,
   /** Something may have changed on the tag since the last read. */
   stale: false,
   /** Callers holding the tag (see holdTag): no automatic re-read meanwhile. */
@@ -173,7 +188,44 @@ function reset(): void {
   state.counter = null;
   state.counterWith = null;
   state.counterNote = null;
+  state.tt = null;
+  state.ttWith = null;
+  state.ttSw = null;
+  state.ttNote = null;
   state.stale = false;
+}
+
+const isTagTamper = computed(() => ((app.tag?.version.hwSubType ?? 0) & 0x0f) === 0x08);
+
+/**
+ * GetTTStatus (TagTamper only): measures the loop. Without a session it is sent
+ * plain; inside one it is encrypted, and a refusal ends the session, so the
+ * automatic read skips it while a key is unlocked (`manual` sends it anyway).
+ */
+async function readTt(current: () => boolean, manual = false): Promise<void> {
+  if (!isTagTamper.value || (!manual && app.session)) return;
+  try {
+    const keyNo = app.session?.keyNo ?? null;
+    const t = await call(() => api.ttGetStatus());
+    if (!current()) return;
+    state.tt = t;
+    state.ttWith = keyNo ?? 'free';
+    state.ttSw = null;
+    state.ttNote = null;
+  } catch (e) {
+    if (!current()) return;
+    const sw = toAppError(e).sw;
+    state.ttSw = sw;
+    state.ttNote = sw === 0x919d ? 'No access (set to Never)' : sw === 0x91ae ? 'Needs its key' : plainError(e);
+  }
+}
+
+/** Reads the tamper loop now. Returns the status, or null when it could not be read. */
+async function readTtNow(): Promise<TtStatus | null> {
+  if (!cardReady.value) return null;
+  const gen = app.cardGeneration;
+  await readTt(() => gen === app.cardGeneration, true);
+  return state.tt;
 }
 
 /** True when one of the conditions is free access or the given key. */
@@ -308,6 +360,7 @@ async function readDetails(): Promise<void> {
       if (!current()) return;
     }
     await readCounter(current);
+    await readTt(current);
   } finally {
     if (token === readToken) state.loading = false;
   }
@@ -568,6 +621,11 @@ const summary: Readonly<TagSummary> = readonly(
     counter: computed(() => state.counter),
     counterWith: computed(() => state.counterWith),
     counterNote: computed(() => state.counterNote),
+    tagTamper: isTagTamper,
+    tt: computed(() => state.tt),
+    ttWith: computed(() => state.ttWith),
+    ttSw: computed(() => state.ttSw),
+    ttNote: computed(() => state.ttNote),
     stale: computed(() => state.stale),
   }),
 ) as Readonly<TagSummary>;
@@ -638,5 +696,5 @@ function install(): void {
 /** The shared tag summary and its actions. Safe to call from any component. */
 export function useTagSummary() {
   install();
-  return { summary, refresh, refreshFull, checkKeys, checkKey, checkGenuine, noteKeys, readContents, readCounterNow, holdTag };
+  return { summary, refresh, refreshFull, checkKeys, checkKey, checkGenuine, noteKeys, readContents, readCounterNow, readTtNow, holdTag };
 }

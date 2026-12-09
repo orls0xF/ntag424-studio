@@ -31,6 +31,7 @@ UI. If you need to change it, change it here first and keep every side aligned.
    | `key_change` when the new key cannot be saved to an unlocked vault (a random key is then returned once in `newKeyHex`) | `no_backup` · `NO BACKUP` (Key 0 only) |
    | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`); `native_in_session` with those codes | `raw_risk` · `RAW RISK` |
    | `config_set` option `04` with bit 2 (chained WriteData in MAC/Full off, permanent) | `chained_write_off` · `NO CHAINED WRITE` |
+   | `config_tag_tamper` with `enable`, or `config_set` option `07` with bit 0 (Tag Tamper on, permanent) | `tag_tamper` · `TAMPER FOREVER` |
 | `config_set`: option `00` UseRID / `05` LRP bit / risky `0A` values; `file_change_settings_raw`: Change `F` / `E` in the bytes | same Acks as the specific commands |
 
 4. **Key change is save-first when Your keys is unlocked**: before sending
@@ -107,6 +108,18 @@ snake_case Rust params.
   `SDMMAC = MACt(SesKey, file[MACInputOffset..MACOffset])` (the ASCII text, may be empty).
   SV1 (`C3 3C …`) gives the ENC key for SDMENCFileData, IV `E(SesENC, Ctr || 00×13)`.
 - Counter: `SDMReadCtr` resets to 0 when SDM is (re)enabled.
+- **TagTamper** (NT4H2421Tx datasheet Rev 3.0, GetVersion HW subtype `08`):
+  `GetTTStatus` = `90 F7 00 00 00` (§11.9.1) measures the loop and answers
+  `TTPermStatus || TTCurrStatus`, ASCII `C` close / `O` open / `I` invalid (feature
+  off); Plain without auth, Full with it; `919D` = TTStatusKey F, `91AE` = needs
+  TTStatusKey. SetConfiguration option `07` (Table 50) = `TTConfig` (bit 0 enables,
+  permanent, §10.1) `|| TTStatusKey` (0-4, E free = default, F none). SDMOptions
+  bit 3 = TTStatus mirror; `TTStatusOffset` (3 bytes) sits after PICCDataOffset
+  (Tables 69/73); 2 ASCII bytes, no hex encoding (§9.3.5), not overlapping
+  UID/Ctr/PICCData/SDMMAC; inside SDMENCFileData only in its plaintext half
+  (then encrypted). Template tokens `{TT}` (plain) and `{ENC:n:TT}` (encrypted, at
+  the plaintext start); the verifier returns `ttStatus`. Not modelled: any
+  read-back of TTStatusKey (the chip has none).
 - **LRP** (datasheet §9.2, §9.3, AN12304, AN12321): AuthenticateLRPFirst = `71`
   with `KeyNo 06 020000000000`; part 1 answers `01 || RndB` (plain); part 2 sends
   `RndA || MACLRP(SesAuthMAC, RndA || RndB)`, answer `ELRP(SesAuthENC, TI || PDCap2 || PCDCap2) ||
@@ -141,6 +154,7 @@ Tag
 - `session_info() -> SessionInfo | null`
 - `tag_get_card_uid() -> string` (needs session)
 - `originality_check() -> OriginalityResult`
+- `tt_get_status() -> TtStatus` (TagTamper only; Plain, or Full in a session)
 
 Files
 - `file_get_settings(fileNo) -> FileSettings`
@@ -161,6 +175,7 @@ Configuration
 - `config_set_random_id(confirm)`, `config_enable_lrp(confirm)`,
   `config_failed_ctr(enabled, limit, decrement, confirm: string | null)` (limit/decrement sent as given, also when disabled).
 - `config_set(option, dataHex, allow)`: any SetConfiguration option (needs key 0).
+- `config_tag_tamper(enable, statusKey, allow)`: option `07` (needs key 0; `enable` needs `tag_tamper`).
 
 SUN
 - `sun_build_template(input: SunTemplateInput) -> SunTemplate` (pure)

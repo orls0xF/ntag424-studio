@@ -51,6 +51,8 @@ pub mod cmd {
     pub const GET_FILE_COUNTERS: u8 = 0xF6;
     /// `Read_Sig`.
     pub const READ_SIG: u8 = 0x3C;
+    /// GetTTStatus (NT4H2421Tx only, datasheet §11.9.1).
+    pub const GET_TT_STATUS: u8 = 0xF7;
 }
 
 /// Minimum length of the concatenated `GetVersion` answer (7 + 7 + 14 bytes).
@@ -492,6 +494,26 @@ pub fn read_sig(t: &mut dyn Transport, session: Option<&mut Session>) -> AppResu
         )));
     }
     Ok(sig)
+}
+
+/// `GetTTStatus` (NT4H2421Tx, datasheet §10.3.2 / §11.9.1): triggers a tamper
+/// loop measurement and returns `TTPermStatus || TTCurrStatus`, each an ASCII
+/// byte (`C` close, `O` open, `I` invalid = feature not enabled). Plain
+/// without a session (TTStatusKey = E), Full with one.
+pub fn get_tt_status(t: &mut dyn Transport, session: Option<&mut Session>) -> AppResult<[u8; 2]> {
+    let mode = if session.is_some() {
+        CommMode::Full
+    } else {
+        CommMode::Plain
+    };
+    let r = command(t, session, mode, cmd::GET_TT_STATUS, &[], &[])?;
+    match r.as_slice() {
+        [perm, curr] => Ok([*perm, *curr]),
+        _ => Err(AppError::protocol(format!(
+            "GetTTStatus returned {} bytes, expected 2",
+            r.len()
+        ))),
+    }
 }
 
 /// Re-export of the status word helper for callers that only import commands.

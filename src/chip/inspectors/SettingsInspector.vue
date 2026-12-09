@@ -11,7 +11,7 @@ import { CONFIRM } from '../../lib/api';
 import { toast } from '../../state/toasts';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import Explain from '../../components/Explain.vue';
-import { activeKey, present } from '../chipState';
+import { activeKey, present, summary } from '../chipState';
 import { FAILED_CTR_FACTORY, configFacts, enableLrp, failedCtrRisky, setFailedCtr, setOption, setRandomId, type ConfigResult, type FailedCtr } from '../chipConfig';
 import ActionButton from '../ActionButton.vue';
 import PanelZones from '../panel/PanelZones.vue';
@@ -109,13 +109,14 @@ async function confirmCtr(phrase: string | null) {
 }
 
 // ---- Any option (raw): option byte + data; 05 composes PDCap2 with 2.5 / 2.6.
-const OPTIONS = [
+const OPTIONS = computed(() => [
   { v: 0x00, label: '00 · PICC config' },
   { v: 0x04, label: '04 · Secure messaging config' },
   { v: 0x05, label: '05 · Capabilities (PDCap2)' },
+  ...(summary.tagTamper ? [{ v: 0x07, label: '07 · Tag Tamper (TTConfig, TTStatusKey)' }] : []),
   { v: 0x0a, label: '0A · Failed-auth counter' },
   { v: 0x0b, label: '0B · HW config' },
-];
+]);
 const optForm = ref(false);
 const optText = ref('05');
 const optData = ref('');
@@ -140,6 +141,7 @@ const optPhrase = computed<string | null>(() => {
   const b = (i: number) => parseInt(d.slice(i * 2, i * 2 + 2) || '0', 16);
   if (optByte.value === 0x00 && b(0) & 0x02) return CONFIRM.randomId;
   if (optByte.value === 0x04 && b(0) & 0x04) return CONFIRM.chainedWriteOff;
+  if (optByte.value === 0x07 && b(0) & 0x01) return CONFIRM.tagTamper;
   if (optByte.value === 0x05 && b(4) & 0x02 && configFacts.value.lrp.state !== 'on') return CONFIRM.lrp;
   if (optByte.value === 0x0a && d.length === 10 && failedCtrRisky({ enabled: !!(b(0) & 1), limit: b(1) | (b(2) << 8), decrement: b(3) | (b(4) << 8) })) return CONFIRM.keyLockout;
   return null;
@@ -315,7 +317,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
     :title="`SetConfiguration ${optText.toUpperCase()}`"
     :confirm-label="optPhrase ? 'Set anyway' : 'Set'"
     :phrase="optPhrase"
-    :irreversible="optPhrase === CONFIRM.randomId || optPhrase === CONFIRM.lrp"
+    :irreversible="optPhrase === CONFIRM.randomId || optPhrase === CONFIRM.lrp || optPhrase === CONFIRM.tagTamper"
     :busy="optBusy"
     @close="optOpen = false"
     @confirm="confirmOpt"

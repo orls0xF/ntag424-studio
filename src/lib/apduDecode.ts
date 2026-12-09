@@ -41,11 +41,12 @@ const NATIVE: Record<number, NativeInfo> = {
   0xad: { name: 'ReadData', description: 'Reads bytes from a file.', risk: 'info' },
   0x8d: { name: 'WriteData', description: 'Writes bytes to a file.', risk: 'write' },
   0x3c: { name: 'Read_Sig', description: 'Reads the 56-byte originality signature.', risk: 'info' },
+  0xf7: { name: 'GetTTStatus', description: 'Measures the tamper loop; returns permanent and current status (TagTamper only).', risk: 'info' },
   0x6f: { name: 'GetFileIDs', description: 'Lists file numbers.', risk: 'info' },
   0x61: { name: 'GetISOFileIDs', description: 'Lists ISO file identifiers.', risk: 'info' },
   0xc4: { name: 'ChangeKey', description: 'Changes a key. A wrong value can lock you out of the tag permanently.', risk: 'danger' },
   0x5f: { name: 'ChangeFileSettings', description: 'Changes access rights and SDM. Setting Change to F is permanent.', risk: 'danger' },
-  0x5c: { name: 'SetConfiguration', description: 'Changes PICC configuration. Random ID and LRP are permanent.', risk: 'danger' },
+  0x5c: { name: 'SetConfiguration', description: 'Changes PICC configuration. Random ID, LRP and Tag Tamper are permanent.', risk: 'danger' },
 };
 
 const ISO_INS: Record<number, NativeInfo> = {

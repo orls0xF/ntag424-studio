@@ -60,6 +60,7 @@ export function sdmOptionsByte(s: SdmSettings): number {
     (s.readCtrMirror ? 0x40 : 0) |
     (s.readCtrLimitEnabled ? 0x20 : 0) |
     (s.encFileData ? 0x10 : 0) |
+    (s.ttStatus ? 0x08 : 0) |
     (s.asciiEncoding ? 0x01 : 0)
   );
 }
@@ -73,6 +74,7 @@ export function sdmFieldPresence(s: SdmSettings) {
     uidOffset: s.uidMirror && metaPlain,
     readCtrOffset: s.readCtrMirror && metaPlain,
     piccDataOffset: metaEnc,
+    ttStatusOffset: !!s.ttStatus,
     macInputOffset: fileReadOn,
     encOffset: fileReadOn && s.encFileData,
     encLength: fileReadOn && s.encFileData,
@@ -102,6 +104,7 @@ export const SDM_OFFSET_FIELDS = [
   ['uidOffset', 'UIDOffset'],
   ['readCtrOffset', 'SDMReadCtrOffset'],
   ['piccDataOffset', 'PICCDataOffset'],
+  ['ttStatusOffset', 'TTStatusOffset'],
   ['macInputOffset', 'SDMMACInputOffset'],
   ['encOffset', 'SDMENCOffset'],
   ['encLength', 'SDMENCLength'],
@@ -118,6 +121,7 @@ function sdmFlagsDisplay(s: SdmSettings): string {
   if (s.readCtrMirror) f.push('ReadCtr');
   if (s.readCtrLimitEnabled) f.push('CtrLimit');
   if (s.encFileData) f.push('ENCFileData');
+  if (s.ttStatus) f.push('TTStatus');
   if (s.asciiEncoding) f.push('ASCII');
   return f.length ? f.join(', ') : 'none';
 }
@@ -228,6 +232,7 @@ export function decodeFileSettings(fileNo: number, rawHex: string): FileSettings
       readCtrMirror: (opt & 0x40) !== 0,
       readCtrLimitEnabled: (opt & 0x20) !== 0,
       encFileData: (opt & 0x10) !== 0,
+      ttStatus: (opt & 0x08) !== 0,
       asciiEncoding: (opt & 0x01) !== 0,
       metaRead: (sar >> 12) & 0xf,
       fileRead: (sar >> 8) & 0xf,
@@ -235,6 +240,7 @@ export function decodeFileSettings(fileNo: number, rawHex: string): FileSettings
       uidOffset: null,
       readCtrOffset: null,
       piccDataOffset: null,
+      ttStatusOffset: null,
       macInputOffset: null,
       encOffset: null,
       encLength: null,
@@ -337,6 +343,11 @@ export function validateSdm(s: SdmSettings, fileSize: number): string[] {
   if (p.readCtrOffset && s.readCtrOffset !== 0xffffff) add('Counter mirror', s.readCtrOffset, 3 * ascii);
   if (p.piccDataOffset) add('PICCData', s.piccDataOffset, 16 * ascii);
   if (p.encOffset) add('ENC data', s.encOffset, s.encLength ?? 0);
+  // NT4H2421Tx Table 71: TTStatus inside ENC data must sit in its plaintext half.
+  const tt = p.ttStatusOffset ? (s.ttStatusOffset ?? null) : null;
+  const ttEnc = tt !== null && ttInEnc(s);
+  if (tt !== null && !ttEnc) add('TT status', tt, 2);
+  if (ttEnc && tt + 2 > (s.encOffset ?? 0) + (s.encLength ?? 0) / 2) w.push('TT status inside ENC data must be in its first half.');
   if (p.macOffset) add('SDMMAC', s.macOffset, 8 * ascii);
   for (let i = 0; i < ranges.length; i++) {
     for (let j = i + 1; j < ranges.length; j++) {
@@ -357,6 +368,14 @@ export function validateSdm(s: SdmSettings, fileSize: number): string[] {
   if (s.ctrRet !== NEVER && !s.readCtrMirror) w.push('CtrRet must be Never when the read counter is disabled.');
   if (!s.asciiEncoding) w.push('Only ASCII encoding is supported by NTAG 424 DNA.');
   return w;
+}
+
+/** True when the TTStatus mirror lies inside SDMENCFileData (mirrored encrypted). */
+export function ttInEnc(s: SdmSettings): boolean {
+  const p = sdmFieldPresence(s);
+  const o = s.ttStatusOffset ?? null;
+  if (!p.ttStatusOffset || o === null || !p.encOffset || s.encOffset === null) return false;
+  return o + 2 > s.encOffset && o < s.encOffset + (s.encLength ?? 0);
 }
 
 /** A highlighted byte range in a hex viewer. */
@@ -385,6 +404,8 @@ export function sdmRanges(s: SdmSettings | null): HexRange[] {
   if (p.readCtrOffset && s.readCtrOffset !== null && s.readCtrOffset !== 0xffffff)
     out.push({ name: 'Counter', start: s.readCtrOffset, len: 6, tone: meta });
   if (p.piccDataOffset && s.piccDataOffset !== null) out.push({ name: 'PICCData', start: s.piccDataOffset, len: 32, tone: meta });
+  if (p.ttStatusOffset && s.ttStatusOffset != null && !ttInEnc(s))
+    out.push({ name: 'TT status', start: s.ttStatusOffset, len: 2, tone: 'free' });
   if (p.encOffset && s.encOffset !== null) out.push({ name: 'ENC data', start: s.encOffset, len: s.encLength ?? 0, tone: file });
   if (p.macOffset && s.macOffset !== null) out.push({ name: 'SDMMAC', start: s.macOffset, len: 16, tone: file });
   return out;

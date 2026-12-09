@@ -46,7 +46,7 @@ const commMode = ref<CommMode>(start.commMode);
 /** The form was filled from a seed (another view) or the tag, or edited: the tag's settings no longer replace it. */
 let seeded = false;
 
-const TOKENS = [
+const TOKENS_BASE = [
   { t: '{PICC}', help: 'PICCData · 32 hex · MetaRead key' },
   { t: '{UID}', help: 'UID · 14 hex · MetaRead Anyone' },
   { t: '{CTR}', help: 'Read ctr · 6 hex · MetaRead Anyone' },
@@ -54,6 +54,12 @@ const TOKENS = [
   { t: '{MACSTART}', help: 'MAC input start · 0 B' },
   { t: '{ENC:32}', help: 'ENC file data · n×32 hex · needs {MAC}' },
 ];
+/** TagTamper only (NT4H2421Tx §9.3.5): the loop status, plain or inside the ENC plaintext. */
+const TOKENS_TT = [
+  { t: '{TT}', help: 'Tamper status · 2 chars (C / O / I) · plain' },
+  { t: '{ENC:32:TT}', help: 'ENC file data with the tamper status encrypted · needs {MAC}' },
+];
+const TOKENS = computed(() => (summary.tagTamper ? [...TOKENS_BASE, ...TOKENS_TT] : TOKENS_BASE));
 
 const input = ref<HTMLInputElement | null>(null);
 function insertToken(tok: string) {
@@ -144,7 +150,7 @@ onMounted(() => {
 const TONE = computed<Partial<Record<SunOffsetName, string>>>(() => {
   const meta = rangeTone(metaReadKey.value);
   const file = rangeTone(fileReadKey.value);
-  return { PICCData: meta, UID: meta, SDMReadCtr: meta, SDMENCFileData: file, SDMMAC: file };
+  return { PICCData: meta, UID: meta, SDMReadCtr: meta, SDMENCFileData: file, SDMMAC: file, TTStatus: 'free' };
 });
 function toneStyle(tone: string | null | undefined): Record<string, string> | undefined {
   if (!tone) return undefined;

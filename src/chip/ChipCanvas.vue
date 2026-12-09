@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The chip drawing: the board, the NFC antenna around the chip (the tag is an
 // antenna and a chip), and the chip with its regions: Identity, SDM read counter,
-// Files (three files with their access-right pads), Keys, Configuration. The
+// Files (three files with their access-right pads), Keys, Configuration and, on an
+// NTAG 424 DNA TagTamper, the Tamper loop. The
 // copper traces between keys and pads (BoardTraces.vue) run in the gutter
 // between the files and the keys column. Without a tag the chip is greyed out
 // with "No tag"; without a reader, "No reader".
@@ -15,6 +16,7 @@ import CounterRegion from './CounterRegion.vue';
 import MemoryRegion from './MemoryRegion.vue';
 import KeyRing from './KeyRing.vue';
 import ChipSettingsRegion from './ChipSettingsRegion.vue';
+import TamperRegion from './TamperRegion.vue';
 import Region from './Region.vue';
 import BoardTraces from './BoardTraces.vue';
 import { chip, present, select, summary } from './chipState';
@@ -66,6 +68,7 @@ const INSET = computed(() => (compact.value ? 24 : 30));
               <KeyRing />
             </Region>
             <ChipSettingsRegion />
+            <TamperRegion v-if="summary.tagTamper" />
           </div>
         </div>
       </div>

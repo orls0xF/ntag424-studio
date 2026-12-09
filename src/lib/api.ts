@@ -5,7 +5,7 @@ import type {
   AccessCond, ApduLogEntry, ChangeKeyRequest, ChangeKeyResult, CommMode, CryptoMode, FileData,
   FileSettings, FileSettingsInput, Hex, KeyRef, KeyStatus, NdefInfo, NdefReadInfo, NdefRecordInput,
   OriginalityResult, RawApduResult, ReaderInfo, ReaderStatus, SessionInfo, SunTemplate,
-  SunTemplateInput, SunVerifyInput, SunVerifyResult, TagInfo, VaultEntry, VaultStatus,
+  SunTemplateInput, SunVerifyInput, SunVerifyResult, TagInfo, TtStatus, VaultEntry, VaultStatus,
 } from './types';
 
 /**
@@ -13,7 +13,7 @@ import type {
  * it in `allow` (Rust `Ack`, architecture rule 3). Rust refuses the command
  * before any APDU without it; how a person confirms it is the UI's job.
  */
-export type Ack = 'lock_forever' | 'free_change' | 'key_lockout' | 'random_id' | 'lrp' | 'no_backup' | 'raw_risk' | 'chained_write_off';
+export type Ack = 'lock_forever' | 'free_change' | 'key_lockout' | 'random_id' | 'lrp' | 'no_backup' | 'raw_risk' | 'chained_write_off' | 'tag_tamper';
 
 /** Phrases a person types in the UI to confirm an effect (UI only: Rust checks the Ack). */
 export const CONFIRM = {
@@ -25,6 +25,7 @@ export const CONFIRM = {
   noBackup: 'NO BACKUP',
   console: 'RAW RISK',
   chainedWriteOff: 'NO CHAINED WRITE',
+  tagTamper: 'TAMPER FOREVER',
 } as const;
 
 const PHRASE_ACK: Record<string, Ack> = {
@@ -36,6 +37,7 @@ const PHRASE_ACK: Record<string, Ack> = {
   [CONFIRM.noBackup]: 'no_backup',
   [CONFIRM.console]: 'raw_risk',
   [CONFIRM.chainedWriteOff]: 'chained_write_off',
+  [CONFIRM.tagTamper]: 'tag_tamper',
 };
 
 /** The effect a typed phrase confirms: none unless it is exactly one of the phrases. */
@@ -140,6 +142,8 @@ export const authLogout = () => invoke<void>('auth_logout');
 export const sessionInfo = () => invoke<SessionInfo | null>('session_info');
 export const tagGetCardUid = () => invoke<Hex>('tag_get_card_uid');
 export const originalityCheck = () => invoke<OriginalityResult>('originality_check');
+/** GetTTStatus (TagTamper only): measures the loop; plain, or Full inside a session. */
+export const ttGetStatus = () => invoke<TtStatus>('tt_get_status');
 
 // files
 export const fileGetSettings = (fileNo: number) => invoke<FileSettings>('file_get_settings', { fileNo });
@@ -175,6 +179,9 @@ export const configEnableLrp = (allow: Ack[]) =>
 export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, allow: Ack[] = []) =>
   changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, allow }));
 
+/** SetConfiguration 07h (key 0): `enable` is permanent (needs 'tag_tamper'); statusKey 0-4, 0xE or 0xF. */
+export const configTagTamper = (enable: boolean, statusKey: AccessCond, allow: Ack[] = []) =>
+  changing('content', invoke<void>('config_tag_tamper', { enable, statusKey, allow }));
 /** Generic SetConfiguration: option byte and data hex (Random ID / LRP / risky counter bits need their Ack). */
 export const configSet = (option: number, dataHex: Hex, allow: Ack[] = []) =>
   changing(option === 0x05 ? 'keys' : 'content', invoke<void>('config_set', { option, dataHex, allow }));

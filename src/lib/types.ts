@@ -71,6 +71,14 @@ export interface SessionInfo {
   cmdCtr: number;
   mode: CryptoMode;
 }
+/** One TagTamper status byte: 'C' close, 'O' open, 'I' invalid (feature off). */
+export type TtState = 'close' | 'open' | 'invalid' | 'unknown';
+/** TTPermStatus || TTCurrStatus (GetTTStatus or SUN mirror). */
+export interface TtStatus {
+  perm: TtState;
+  curr: TtState;
+  raw: Hex;
+}
 export interface OriginalityResult {
   uid: Hex;
   signature: Hex | null;
@@ -94,6 +102,8 @@ export interface SdmSettings {
   readCtrMirror: boolean;
   readCtrLimitEnabled: boolean;
   encFileData: boolean;
+  /** SDMOptions bit 3: TagTamper status mirroring (NTAG 424 DNA TagTamper only). */
+  ttStatus?: boolean;
   asciiEncoding: boolean;
   metaRead: AccessCond; // 0..4 encrypted PICCData, E plain, F none
   fileRead: AccessCond; // 0..4 key for SDMMAC, F none
@@ -101,6 +111,8 @@ export interface SdmSettings {
   uidOffset: number | null;
   readCtrOffset: number | null;
   piccDataOffset: number | null;
+  /** 2-byte TTStatus mirror; inside the plaintext half of ENC data it is encrypted. */
+  ttStatusOffset?: number | null;
   macInputOffset: number | null;
   encOffset: number | null;
   encLength: number | null;
@@ -197,6 +209,8 @@ export interface ChangeKeyResult {
  *   {UID}   plain UID (14 hex)                       — metaRead = E
  *   {CTR}   plain read counter (6 hex)               — metaRead = E
  *   {ENC:n} encrypted file data, n hex chars (n multiple of 32)
+ *   {ENC:n:TT} same, with the TagTamper status in its first 2 plaintext bytes
+ *   {TT}    plain TagTamper status (2 chars: TTPermStatus, TTCurrStatus)
  *   {MAC}   SDMMAC (16 hex)
  *   {MACSTART}  zero-width marker: where the MAC input starts (default: first byte of the URL text after the
  *              abbreviated NDEF URI prefix, e.g. after "https://" or "https://www.")
@@ -214,7 +228,7 @@ export interface SunTemplateInput {
   mode?: CryptoMode;
 }
 /** Names of the regions in SunTemplate.offsets (pinned by a test in sun.rs). */
-export type SunOffsetName = 'URIText' | 'PICCData' | 'UID' | 'SDMReadCtr' | 'SDMENCFileData' | 'SDMMACInput' | 'SDMMAC';
+export type SunOffsetName = 'URIText' | 'PICCData' | 'UID' | 'SDMReadCtr' | 'SDMENCFileData' | 'SDMMACInput' | 'SDMMAC' | 'TTStatus';
 
 export interface SunTemplate {
   urlPreview: string; // with zero placeholders
@@ -246,6 +260,7 @@ export interface SunVerifyResult {
   macReceived: Hex | null;
   macValid: boolean | null;
   encPlainHex: Hex | null;
+  ttStatus: TtStatus | null;
   counterFresh: boolean | null;
   verdict: 'valid' | 'invalid' | 'replay' | 'incomplete';
   notes: string[];

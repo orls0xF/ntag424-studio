@@ -443,7 +443,7 @@ function badge(k: AccessCond) {
               @blur="touched = true"
             />
             <p v-if="addressError" class="field-error">{{ addressError }}</p>
-            <p class="mt-1 text-[12px] text-subtle mono">{PICC} {MAC} {UID} {CTR} {ENC:n}</p>
+            <p class="mt-1 text-[12px] text-subtle mono">{PICC} {MAC} {UID} {CTR} {ENC:n}<template v-if="summary.tagTamper"> {TT} {ENC:n:TT}</template></p>
           </div>
 
           <div class="recipe">

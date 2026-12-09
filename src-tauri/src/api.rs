@@ -51,7 +51,7 @@ use crate::ntag::commands::{self, KeyChangeOutcome, cmd};
 use crate::ntag::crypto::Key16;
 use crate::ntag::model::{
     self, ACCESS_FREE, ACCESS_NEVER, CommMode, CryptoMode, FileSettings, FileSettingsInput,
-    VersionInfo,
+    TtStatus, VersionInfo,
 };
 use crate::ntag::ndef::{self, NdefInfo, NdefRecordInput};
 use crate::ntag::originality::{self, OriginalityResult};
@@ -96,6 +96,8 @@ pub enum Ack {
     RawRisk,
     /// `config_set` option 04h bit 2: chained WriteData in MAC/Full mode off, for good.
     ChainedWriteOff,
+    /// `config_tag_tamper` / `config_set` option 07h bit 0: Tag Tamper on, for good.
+    TagTamper,
 }
 /// A failed-auth limit below this, with the counter enabled, needs [`Ack::KeyLockout`].
 const FAILED_CTR_SAFE_LIMIT: u16 = 10;
@@ -110,6 +112,8 @@ const RAW_RISKY_COMMANDS: [u8; 3] = [
 const SET_CONFIG_PICC: u8 = 0x00;
 /// SetConfiguration option: capability data (LRP).
 const SET_CONFIG_CAPABILITIES: u8 = 0x05;
+/// SetConfiguration option: Tag Tamper configuration (NT4H2421Tx Table 50).
+const SET_CONFIG_TAG_TAMPER: u8 = 0x07;
 /// SetConfiguration option: failed authentication counter.
 const SET_CONFIG_FAILED_CTR: u8 = 0x0A;
 
@@ -1404,6 +1408,9 @@ fn check_config_acks(option: u8, data: &[u8], allow: &[Ack], lrp_known: bool) ->
             "Chained WriteData in MAC/Full mode cannot be enabled again.",
         )?;
     }
+    if option == SET_CONFIG_TAG_TAMPER && data.first().is_some_and(|b| b & 0x01 != 0) {
+        require_ack(allow, Ack::TagTamper, TT_PERMANENT)?;
+    }
     if option == SET_CONFIG_FAILED_CTR
         && let Ok(d) = <[u8; 5]>::try_from(data)
         && failed_ctr_is_risky(&d)
@@ -1763,6 +1770,57 @@ pub async fn config_enable_lrp(app: AppHandle, allow: Option<Vec<Ack>>) -> AppRe
             *card.session = None;
             card.set_known_mode(CryptoMode::Lrp);
             Ok(())
+        })
+    })
+    .await
+}
+
+const TT_PERMANENT: &str = "Tag Tamper cannot be disabled once enabled.";
+
+/// `GetTTStatus` (NTAG 424 DNA TagTamper): measures the tamper loop. Plain
+/// without a session, Full with one (needed when TTStatusKey is a key).
+#[tauri::command]
+pub async fn tt_get_status(app: AppHandle) -> AppResult<TtStatus> {
+    blocking(app, |st| {
+        st.with_card(|card| {
+            card.prepare()?;
+            card.label("GetTTStatus");
+            let (t, s) = card.parts();
+            Ok(TtStatus::from_bytes(commands::get_tt_status(t, s)?))
+        })
+    })
+    .await
+}
+
+/// SetConfiguration option 07h (needs key 0): `enable` turns Tag Tamper on
+/// for good (needs [`Ack::TagTamper`]); `status_key` is the TTStatusKey for
+/// GetTTStatus: 0-4, E (free) or F (no access).
+#[tauri::command]
+pub async fn config_tag_tamper(
+    app: AppHandle,
+    enable: bool,
+    status_key: u32,
+    allow: Option<Vec<Ack>>,
+) -> AppResult<()> {
+    let allow = allow.unwrap_or_default();
+    blocking(app, move |st| {
+        let key = byte_arg(status_key, "TTStatusKey")?;
+        if key > model::MAX_KEY_NO && key != ACCESS_FREE && key != ACCESS_NEVER {
+            return Err(AppError::input(
+                "TTStatusKey must be a key 0-4, E (free) or F (no access)",
+            ));
+        }
+        if enable {
+            require_ack(&allow, Ack::TagTamper, TT_PERMANENT)?;
+        }
+        st.with_card(|card| {
+            card.label("SetConfiguration Tag Tamper");
+            op_set_configuration(
+                card,
+                SET_CONFIG_TAG_TAMPER,
+                &[u8::from(enable), key],
+                "Configuring Tag Tamper",
+            )
         })
     })
     .await

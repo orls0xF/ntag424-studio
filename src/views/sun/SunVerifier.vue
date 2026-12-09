@@ -5,7 +5,9 @@ import { spacedHex } from '../../lib/hex';
 import { computed, onActivated, ref, watch } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, Radio, ShieldCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
-import type { KeyRef, SdmSettings, SunVerifyResult } from '../../lib/types';
+import type { KeyRef, SdmSettings, SunVerifyResult, TtState } from '../../lib/types';
+/** Words for one TagTamper status byte. */
+const TT_WORD: Record<TtState, string> = { close: 'closed', open: 'open', invalid: 'off', unknown: '?' };
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { isDemo, loadMock } from '../../lib/bridge';
 import { app, cardReady, loadFileSettings, run } from '../../state/app';
@@ -166,6 +168,7 @@ function inkOf(cond: number): Record<string, string> {
             <span v-if="sdm.piccDataOffset !== null" class="chip chip-neutral" :style="inkOf(sdm.metaRead)">PICCData @{{ sdm.piccDataOffset }}</span>
             <span v-if="sdm.uidOffset !== null" class="chip chip-neutral">UID @{{ sdm.uidOffset }}</span>
             <span v-if="sdm.readCtrOffset !== null && sdm.readCtrOffset !== 0xffffff" class="chip chip-neutral">Ctr @{{ sdm.readCtrOffset }}</span>
+            <span v-if="sdm.ttStatus && sdm.ttStatusOffset != null" class="chip chip-neutral">Tamper @{{ sdm.ttStatusOffset }}</span>
             <span v-if="sdm.macInputOffset !== null" class="chip chip-neutral">MAC input @{{ sdm.macInputOffset }}</span>
             <span v-if="sdm.macOffset !== null" class="chip chip-neutral" :style="inkOf(sdm.fileRead)">MAC @{{ sdm.macOffset }}</span>
           </div>
@@ -259,6 +262,13 @@ function inkOf(cond: number): Record<string, string> {
             </dd>
             <dt>MAC input</dt>
             <dd class="font-mono text-[12px] break-all">{{ result.macInput || '(empty)' }}</dd>
+            <template v-if="result.ttStatus">
+              <dt>Tamper loop</dt>
+              <dd class="flex items-center gap-2">
+                <span class="chip" :class="result.ttStatus.curr === 'open' ? 'chip-warn' : result.ttStatus.curr === 'close' ? 'chip-ok' : 'chip-neutral'">now {{ TT_WORD[result.ttStatus.curr] }}</span>
+                <span class="chip" :class="result.ttStatus.perm === 'open' ? 'chip-warn' : result.ttStatus.perm === 'close' ? 'chip-ok' : 'chip-neutral'">ever opened: {{ result.ttStatus.perm === 'open' ? 'yes' : result.ttStatus.perm === 'close' ? 'no' : TT_WORD[result.ttStatus.perm] }}</span>
+              </dd>
+            </template>
             <template v-if="result.encPlainHex">
               <dt>Decrypted file data</dt>
               <dd class="hex">{{ result.encPlainHex }}</dd>

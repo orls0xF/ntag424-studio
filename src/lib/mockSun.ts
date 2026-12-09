@@ -2,13 +2,13 @@
 // template builder, SDM mirroring on read and the offline verifier. Mirrors the
 // behaviour documented in docs/ARCHITECTURE.md; the Rust core is authoritative.
 
-import type { SdmSettings, SunTemplate, SunTemplateInput, SunVerifyResult } from './types';
-import { FREE, NEVER, sdmFieldPresence } from './fileSettings';
+import type { SdmSettings, SunTemplate, SunTemplateInput, SunVerifyResult, TtState } from './types';
+import { FREE, NEVER, sdmFieldPresence, ttInEnc } from './fileSettings';
 import { bytesToHex, hexToBytes, leBytes, utf8Bytes } from './hex';
 import { URI_PREFIXES, splitUri, uriFile } from './ndef';
 import { aesCbcDecrypt, aesCbcEncrypt, aesEncryptBlock, cmac, macTruncate, randomBytes } from './mockCrypto';
 
-const TOKEN_RE = /\{(PICC|UID|CTR|MAC|MACSTART|ENC:(\d+))\}/g;
+const TOKEN_RE = /\{(PICC|UID|CTR|MAC|MACSTART|TT|ENC:(\d+)(:TT)?)\}/g;
 
 /** An input error, as the Rust builder raises it. */
 function inputError(message: string): never {
@@ -50,8 +50,10 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
     else if (kind === 'UID') len = 14;
     else if (kind === 'CTR') len = 6;
     else if (kind === 'MAC') len = 16;
+    else if (kind === 'TT') len = 2;
     else if (kind === 'ENC') {
       len = parseInt(m[2] ?? '0', 10);
+      if (m[3]) toks.push({ kind: 'ENCTT', pos: text.length, len: 2 });
       if (len < 32 || len % 32 !== 0) warnings.push(`{ENC:${m[2]}} length must be a positive multiple of 32.`);
     }
     if (toks.some((t) => t.kind === kind)) warnings.push(`Token {${m[1]}} is used more than once; only the first one is mirrored.`);
@@ -69,7 +71,9 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
   const mac = at('MAC');
   const enc = at('ENC');
   const macStart = at('MACSTART');
-  const sdmEnabled = !!(picc || uid || ctr || mac || enc);
+  const tt = at('TT') ?? (enc && mac ? at('ENCTT') : null);
+  if (at('TT') && at('ENCTT')) inputError('Use {TT} or {ENC:n:TT}, not both: the tag mirrors the TagTamper status once');
+  const sdmEnabled = !!(picc || uid || ctr || mac || enc || tt);
 
   let metaRead = NEVER;
   if (picc) {
@@ -95,6 +99,7 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
         readCtrMirror: picc ? true : !!ctr,
         readCtrLimitEnabled: input.readCtrLimit !== null,
         encFileData: !!(enc && mac),
+        ttStatus: !!tt,
         asciiEncoding: true,
         metaRead,
         fileRead,
@@ -103,6 +108,7 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
         uidOffset: !picc && uid ? off(uid) : null,
         readCtrOffset: !picc && ctr ? off(ctr) : null,
         piccDataOffset: picc ? off(picc) : null,
+        ttStatusOffset: off(tt),
         macInputOffset,
         encOffset: enc && mac ? off(enc) : null,
         encLength: enc && mac ? enc.len : null,
@@ -128,6 +134,9 @@ export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
   if (sdm?.piccDataOffset != null) offsets.push({ name: 'PICCData', offset: sdm.piccDataOffset, length: 32 });
   if (sdm?.uidOffset != null) offsets.push({ name: 'UID', offset: sdm.uidOffset, length: 14 });
   if (sdm?.readCtrOffset != null && sdm.readCtrOffset !== 0xffffff) offsets.push({ name: 'SDMReadCtr', offset: sdm.readCtrOffset, length: 6 });
+  if (sdm?.ttStatusOffset != null) offsets.push({ name: 'TTStatus', offset: sdm.ttStatusOffset, length: 2 });
+  if (at('TT') && !(mac && macInputOffset !== null && tt!.pos + textStart >= macInputOffset && tt!.pos + textStart + 2 <= textStart + mac.pos))
+    warnings.push('{TT} is outside the MAC input: anyone can change the TagTamper status in the link.');
   if (sdm?.encOffset != null) offsets.push({ name: 'SDMENCFileData', offset: sdm.encOffset, length: sdm.encLength ?? 0 });
   if (sdm?.macInputOffset != null && sdm.macOffset != null)
     offsets.push({ name: 'SDMMACInput', offset: sdm.macInputOffset, length: sdm.macOffset - sdm.macInputOffset });
@@ -171,6 +180,7 @@ export async function mirrorSdm(
   uid: Uint8Array,
   counter: number,
   keyFor: (n: number) => Uint8Array,
+  tt: string | null = null,
 ): Promise<Uint8Array> {
   const out = image.slice();
   const ctr = Uint8Array.from(leBytes(counter, 3));
@@ -196,10 +206,16 @@ export async function mirrorSdm(
     if (useCtr) block.set(useCtr, q);
     put(sdm.piccDataOffset, bytesToHex(await aesEncryptBlock(keyFor(sdm.metaRead), block)));
   }
+  // NT4H2421Tx §9.3.5: TTPermStatus || TTCurrStatus, already ASCII; inside ENC data it replaces plaintext before encryption.
+  const src = image.slice();
+  if (tt && p.ttStatusOffset && sdm.ttStatusOffset != null) {
+    src.set(ascii(tt), sdm.ttStatusOffset);
+    put(sdm.ttStatusOffset, tt);
+  }
   if (p.encOffset && sdm.encOffset !== null && sdm.encLength) {
     const encKey = await sdmEncKey(keyFor(sdm.fileRead), useUid, useCtr);
     const iv = await aesEncryptBlock(encKey, svBlock([...ctr], null, null));
-    const plain = image.slice(sdm.encOffset, sdm.encOffset + sdm.encLength / 2);
+    const plain = src.slice(sdm.encOffset, sdm.encOffset + sdm.encLength / 2);
     put(sdm.encOffset, bytesToHex(await aesCbcEncrypt(encKey, iv, plain)));
   }
   if (p.macOffset && sdm.macOffset !== null && sdm.macInputOffset !== null) {
@@ -231,6 +247,7 @@ export async function verifySun(
     macReceived: null,
     macValid: null,
     encPlainHex: null,
+    ttStatus: null,
     counterFresh: null,
     verdict: 'incomplete',
     notes,
@@ -312,6 +329,23 @@ export async function verifySun(
     }
   } else {
     notes.push('SDMMAC is not configured: the link cannot be authenticated.');
+  }
+
+  if (p.ttStatusOffset && sdm.ttStatusOffset != null) {
+    const state = (c: string): TtState => (c === 'C' ? 'close' : c === 'O' ? 'open' : c === 'I' ? 'invalid' : 'unknown');
+    let tt: string | null = null;
+    if (ttInEnc(sdm)) {
+      const rel = sdm.ttStatusOffset - (sdm.encOffset ?? 0);
+      if (res.encPlainHex) tt = String.fromCharCode(...hexToBytes(res.encPlainHex).slice(rel, rel + 2));
+      else notes.push('The TagTamper status is encrypted: decrypt SDMENCFileData to read it.');
+    } else {
+      const s = text.slice(sdm.ttStatusOffset - textStart, sdm.ttStatusOffset - textStart + 2);
+      if (s.length === 2) tt = s;
+    }
+    if (tt) {
+      res.ttStatus = { perm: state(tt[0]), curr: state(tt[1]), raw: bytesToHex(ascii(tt)) };
+      notes.push(`TagTamper status: permanent ${res.ttStatus.perm}, current ${res.ttStatus.curr}.`);
+    }
   }
 
   if (broken || res.macValid === false) res.verdict = 'invalid';

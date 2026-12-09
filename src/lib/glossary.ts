@@ -32,6 +32,10 @@ export const GLOSSARY = {
     title: 'Random ID',
     text: 'A different UID at every select. Irreversible.',
   },
+  'tag tamper': {
+    title: 'Tag Tamper',
+    text: 'A wire loop on the chip; an opening is stored for good.',
+  },
   originality: {
     title: 'Originality signature',
     text: 'NXP ECC signature over the UID.',

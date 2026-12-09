@@ -83,7 +83,8 @@ export function fitsSettings(url: string, sdm: SdmSettings): boolean {
   const link = url.trim();
   if (!isWebLink(link)) return false;
   const file = uriFile(link).file;
-  const ranges = sdmRanges(sdm).filter((r) => r.len > 0);
+  // The TagTamper status is ASCII 'C' / 'O' / 'I', not hex: not part of the shape check.
+  const ranges = sdmRanges(sdm).filter((r) => r.len > 0 && r.name !== 'TT status');
   return (
     ranges.length > 0 &&
     ranges.every((r) => r.start + r.len <= file.length && /^[0-9A-Fa-f]+$/.test(String.fromCharCode(...file.slice(r.start, r.start + r.len))))

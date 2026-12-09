@@ -53,6 +53,8 @@ but **not yet end to end on real hardware**. Use spare tags.
 - **SUN / SDM**: type the URL with `{PICC}` `{MAC}` `{UID}` `{CTR}` `{ENC:n}`
   wherever you want; every SDM setting is editable; test and verify links (AES
   and LRP), read counter and its limit.
+- **NTAG 424 DNA TagTamper**: tamper loop on the chip (now / ever opened), turn
+  detection on, who may read it, and the status in SUN links (`{TT}`, encrypted or plain).
 - **Configuration**: Random ID, LRP, failed-auth counter, secure messaging and
   HW options, or any SetConfiguration option as bytes.
 - **Console**: raw APDUs, and native commands inside the session (Plain / MAC /

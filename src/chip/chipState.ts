@@ -1,7 +1,7 @@
 // State of the chip screen, on top of the shared tag summary (src/state/summary.ts,
 // which does all the reading) and the app state (src/state/app.ts).
 //
-//   chip.selected      the part shown in the inspector ('identity' | 'counter' | 'settings' | 'file:1..3' | 'key:0..4'), or null
+//   chip.selected      the part shown in the inspector ('identity' | 'counter' | 'settings' | 'tamper' | 'file:1..3' | 'key:0..4'), or null
 //   chip.hoveredKey    key under the pointer: the traces show what it opens
 //   chip.wave          bumped (throttled) for every command sent to the tag: the antenna runs a wave
 //   chip.view[n]       'text' | 'hex': how file n's content is shown
@@ -14,12 +14,12 @@
 //   canDo(conds)       true when a tag is present and allowFor is 'free' or 'unlocked'
 //   unlock(n, keyRef)  one authentication attempt (one wrong try when it fails); lockAgain()
 //   reread()           read the tag again (read-only); holdTag(fn) to run several commands without a re-read in between
-//   readTapCounter()   read the tap counter now; checkGenuine() NXP originality check
+//   readTapCounter()   read the tap counter now; readTamper() the tamper loop (TagTamper); checkGenuine() NXP originality check
 //
 // The tag is read again automatically after every command that may change it
 // (api.onTagChange), as soon as nothing else is talking to the tag.
 
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import * as api from '../lib/api';
 import type { AccessCond, FileSettings, KeyRef } from '../lib/types';
 import { FREE, NEVER } from '../lib/fileSettings';
@@ -32,13 +32,15 @@ import { FILE_NAMES } from './panel/names';
 import { FILE_NUMBERS, useTagSummary, type FileNo, type FileSnapshot, type KeysState } from '../state/summary';
 import { KEY_NUMBERS, RIGHT_LABELS, RIGHTS, isKeyNo, keyLabel, keysOf, whoLabel, type KeyNo, type Right } from './keys';
 import { describeContent, type ContentView } from './content';
+// Circular on purpose (chipConfig reads the summary from here); used only inside computeds.
+import { ttFacts } from './chipConfig';
 
 export type { FileNo, KeyNo };
 
 /** A part of the chip that can be selected (and shown in the inspector). */
-export type ChipPart = 'identity' | 'counter' | 'settings' | `file:${FileNo}` | `key:${KeyNo}`;
+export type ChipPart = 'identity' | 'counter' | 'settings' | 'tamper' | `file:${FileNo}` | `key:${KeyNo}`;
 /** Kind of a part, for the inspector registry. */
-export type PartKind = 'identity' | 'counter' | 'settings' | 'file' | 'key';
+export type PartKind = 'identity' | 'counter' | 'settings' | 'tamper' | 'file' | 'key';
 
 /** Kind of a part: 'file:2' → 'file'. */
 export function partKind(p: ChipPart): PartKind {
@@ -53,8 +55,13 @@ export function partKey(p: ChipPart | null): KeyNo | null {
   return p?.startsWith('key:') ? (Number(p.slice(4)) as KeyNo) : null;
 }
 
-const { summary, refresh, refreshFull, readContents, readCounterNow, holdTag, checkGenuine } = useTagSummary();
+const { summary, refresh, refreshFull, readContents, readCounterNow, readTtNow, holdTag, checkGenuine } = useTagSummary();
 export { summary, holdTag, checkGenuine };
+
+/** Measures the tamper loop now (GetTTStatus, TagTamper only). */
+export function readTamper() {
+  return readTtNow();
+}
 
 /** Reads the tap counter now (free, or with the unlocked key). */
 export function readTapCounter(): Promise<number | null> {
@@ -228,6 +235,11 @@ export const keyOpens = computed<Record<KeyNo, Opening[]>>(() => {
   }
   out[0].push({ id: 'keys:replace', label: 'Replace any key', part: 'key:0' });
   out[0].push({ id: 'settings:change', label: 'Change chip settings', part: 'settings' });
+  if (summary.tagTamper) {
+    const k = ttFacts.value.readCond;
+    if (isKeyNo(k)) out[k].push({ id: 'tamper:read', label: 'Read tamper loop', part: 'tamper' });
+    out[0].push({ id: 'tamper:change', label: 'Tag Tamper setup', part: 'tamper' });
+  }
   return out;
 });
 
@@ -302,6 +314,13 @@ export function installChip(): void {
   void api.onApduLog((e) => {
     if (e.direction === 'out') bumpWave();
   });
+  // The tamper loop exists only on a TagTamper: close its inspector when another tag is placed.
+  watch(
+    () => summary.tagTamper,
+    (tt) => {
+      if (!tt && chip.selected === 'tamper' && summary.identified) select(null);
+    },
+  );
 }
 
 /** All key numbers (for v-for). */

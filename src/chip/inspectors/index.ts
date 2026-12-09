@@ -11,6 +11,7 @@
 //   'identity'  IdentityInspector    –
 //   'counter'   CounterInspector     –
 //   'settings'  SettingsInspector    –
+//   'tamper'    TamperInspector      –   (NTAG 424 DNA TagTamper only)
 // With nothing selected the panel shows ChipGuide.
 
 import type { Component } from 'vue';
@@ -22,6 +23,7 @@ import KeyInspector from './KeyInspector.vue';
 import IdentityInspector from './IdentityInspector.vue';
 import CounterInspector from './CounterInspector.vue';
 import SettingsInspector from './SettingsInspector.vue';
+import TamperInspector from './TamperInspector.vue';
 
 /** How one kind of part is shown in the inspector. */
 export interface InspectorDef {
@@ -61,6 +63,12 @@ export const INSPECTORS: Record<PartKind, InspectorDef> = {
     component: SettingsInspector,
     props: () => ({}),
     title: () => 'Configuration',
+    tag: () => null,
+  },
+  tamper: {
+    component: TamperInspector,
+    props: () => ({}),
+    title: () => 'Tamper loop',
     tag: () => null,
   },
 };

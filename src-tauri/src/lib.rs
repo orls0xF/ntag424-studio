@@ -47,6 +47,8 @@ pub fn run() {
             api::key_generate,
             api::key_change,
             api::config_set_random_id,
+            api::tt_get_status,
+            api::config_tag_tamper,
             api::config_enable_lrp,
             api::config_failed_ctr,
             api::config_set,

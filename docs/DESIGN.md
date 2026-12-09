@@ -17,6 +17,7 @@ table. If none fits, add a row here first, then build it.
 | **Reader or tag status** | A small green (ok) or grey (absent) dot, in the top bar only | `TopBar.vue` |
 | **Warning** | Amber triangle. Irreversible actions are red. | `TriangleAlert`, `.danger` |
 | **Editable value** | Input look: recessed fill, thin border, pencil at the right | `ActionButton` with `edit` |
+| **Tamper loop** (TagTamper only): its state | A copper wire loop from two gold pads: whole = closed, a gap with amber ends = open, dashed = detection off or not read | `TamperRegion.vue` |
 | **Your keys** (the encrypted vault, not a tag key) | Padlock closed or open, for the vault's own state | `TopBar.vue`, `VaultView.vue` |
 
 There is no other picture of a key: no generic key icon and no coloured dot for

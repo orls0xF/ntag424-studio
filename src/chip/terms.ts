@@ -14,6 +14,7 @@ export const TERMS = {
   lrp: GLOSSARY.LRP,
   randomId: GLOSSARY['random UID'],
   signature: GLOSSARY.originality,
+  tagTamper: GLOSSARY['tag tamper'],
 } as const satisfies Record<string, Term>;
 
 /** Technical names of the files: 'File 01 · CC'. */

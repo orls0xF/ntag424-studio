@@ -14,6 +14,7 @@
 //!
 //! so with a short record the URL text (after the abbreviated prefix such as
 //! `https://`) starts at file offset 7. AES and LRP modes (§9.3.4–§9.3.9).
+//! TagTamper status mirroring (`{TT}`, `{ENC:n:TT}`) follows NT4H2421Tx §9.3.5.
 
 use serde::{Deserialize, Serialize};
 
@@ -25,8 +26,8 @@ use crate::ntag::lrp::LrpKey;
 use crate::ntag::model::{
     ACCESS_FREE, ACCESS_NEVER, AccessRights, CommMode, CryptoMode, FileSettingsInput,
     MAC_ASCII_LEN, MAX_KEY_NO, MAX_U24, NO_MIRROR_OFFSET, PICC_DATA_ASCII_LEN,
-    PICC_DATA_ASCII_LEN_LRP, READ_CTR_ASCII_LEN, SdmSettings, UID_ASCII_LEN,
-    validate_file_settings_input,
+    PICC_DATA_ASCII_LEN_LRP, READ_CTR_ASCII_LEN, SdmSettings, TT_STATUS_LEN, TtState, TtStatus,
+    UID_ASCII_LEN, validate_file_settings_input,
 };
 use crate::ntag::ndef::{
     NDEF_FILE_SIZE, record_header_len, split_uri_prefix, t4t_wrap, uri_payload,
@@ -45,7 +46,9 @@ const SV1_PREFIX: [u8; 6] = [0xC3, 0x3C, 0x00, 0x01, 0x00, 0x80];
 ///
 /// `url_template` tokens: `{PICC}` encrypted PICCData (32 hex), `{UID}` plain
 /// UID (14 hex), `{CTR}` plain read counter (6 hex), `{ENC:n}` encrypted file
-/// data (n hex chars, n a multiple of 32), `{MAC}` SDMMAC (16 hex), and
+/// data (n hex chars, n a multiple of 32; `{ENC:n:TT}` also mirrors the
+/// TagTamper status encrypted, in the first 2 plaintext bytes), `{TT}` plain
+/// TagTamper status (2 ASCII chars), `{MAC}` SDMMAC (16 hex), and
 /// `{MACSTART}` a zero-width marker where the MAC input starts (default: the
 /// first byte of the URL text after the abbreviated URI prefix).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +81,8 @@ pub const OFFSET_PICC_DATA: &str = "PICCData";
 pub const OFFSET_UID: &str = "UID";
 /// [`SunOffset::name`] of the plain SDMReadCtr mirror.
 pub const OFFSET_READ_CTR: &str = "SDMReadCtr";
+/// [`SunOffset::name`] of the TTStatus mirror (plain, or inside SDMENCFileData).
+pub const OFFSET_TT_STATUS: &str = "TTStatus";
 /// [`SunOffset::name`] of the SDMENCFileData region.
 pub const OFFSET_ENC_FILE_DATA: &str = "SDMENCFileData";
 /// [`SunOffset::name`] of the bytes covered by SDMMAC (may be empty).
@@ -170,6 +175,8 @@ pub struct SunVerifyResult {
     pub mac_valid: Option<bool>,
     /// Decrypted SDMENCFileData, uppercase hex.
     pub enc_plain_hex: Option<String>,
+    /// Mirrored TagTamper status (plain, or decrypted from SDMENCFileData).
+    pub tt_status: Option<TtStatus>,
     /// Whether the counter is greater than `last_counter`.
     pub counter_fresh: Option<bool>,
     /// Overall verdict.
@@ -234,7 +241,9 @@ enum Token {
     Picc,
     Uid,
     Ctr,
-    Enc(u32),
+    /// `{ENC:n}`; `true` for `{ENC:n:TT}` (TTStatus at the plaintext start).
+    Enc(u32, bool),
+    Tt,
     Mac,
     MacStart,
 }
@@ -245,7 +254,8 @@ impl Token {
             Token::Picc => picc_len(mode),
             Token::Uid => UID_ASCII_LEN,
             Token::Ctr => READ_CTR_ASCII_LEN,
-            Token::Enc(n) => n,
+            Token::Enc(n, _) => n,
+            Token::Tt => TT_STATUS_LEN,
             Token::Mac => MAC_ASCII_LEN,
             Token::MacStart => 0,
         }
@@ -256,7 +266,8 @@ impl Token {
             Token::Picc => "{PICC}",
             Token::Uid => "{UID}",
             Token::Ctr => "{CTR}",
-            Token::Enc(_) => "{ENC:n}",
+            Token::Enc(_, _) => "{ENC:n}",
+            Token::Tt => "{TT}",
             Token::Mac => "{MAC}",
             Token::MacStart => "{MACSTART}",
         }
@@ -270,8 +281,13 @@ fn parse_token(name: &str) -> AppResult<Token> {
         "CTR" => Ok(Token::Ctr),
         "MAC" => Ok(Token::Mac),
         "MACSTART" => Ok(Token::MacStart),
+        "TT" => Ok(Token::Tt),
         _ => {
             if let Some(n) = name.strip_prefix("ENC:") {
+                let (n, tt) = match n.trim().strip_suffix(":TT") {
+                    Some(n) => (n, true),
+                    None => (n, false),
+                };
                 let n: u32 = n.trim().parse().map_err(|_| {
                     AppError::input(format!(
                         "{{ENC:n}} needs a number of hex characters; got {{{name}}}"
@@ -282,10 +298,10 @@ fn parse_token(name: &str) -> AppResult<Token> {
                         "{{ENC:n}} length must be a non-zero multiple of 32 hex characters; got {n}"
                     )));
                 }
-                Ok(Token::Enc(n))
+                Ok(Token::Enc(n, tt))
             } else {
                 Err(AppError::input(format!(
-                    "Unknown token {{{name}}}: use {{PICC}}, {{UID}}, {{CTR}}, {{ENC:n}}, {{MAC}} or {{MACSTART}}"
+                    "Unknown token {{{name}}}: use {{PICC}}, {{UID}}, {{CTR}}, {{ENC:n}}, {{ENC:n:TT}}, {{TT}}, {{MAC}} or {{MACSTART}}"
                 )))
             }
         }
@@ -345,6 +361,16 @@ fn to_u24(v: usize) -> AppResult<u32> {
         .ok_or_else(|| AppError::input("Offset does not fit in 3 bytes"))
 }
 
+/// Offset of a plain (not encrypted) TTStatus mirror in `settings`.
+fn sdm_tt_plain(settings: &FileSettingsInput) -> Option<u32> {
+    let s = settings.sdm.as_ref()?;
+    let o = s.tt_status_offset.filter(|_| s.tt_status)?;
+    match (s.enc_offset.filter(|_| s.has_enc()), s.enc_length) {
+        (Some(e), Some(l)) if o >= e && o < e + l => None,
+        _ => Some(o),
+    }
+}
+
 /// Builds the NDEF file content and SDM settings for a SUN URL template.
 pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     let template = input.url_template.trim();
@@ -356,7 +382,14 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
     let picc = pos(|t| *t == Token::Picc);
     let uid = pos(|t| *t == Token::Uid);
     let ctr = pos(|t| *t == Token::Ctr);
-    let enc = pos(|t| matches!(t, Token::Enc(_)));
+    let enc = pos(|t| matches!(t, Token::Enc(_, _)));
+    let tt = pos(|t| *t == Token::Tt);
+    let enc_tt = matches!(enc, Some((Token::Enc(_, true), _)));
+    if tt.is_some() && enc_tt {
+        return Err(AppError::input(
+            "Use {TT} or {ENC:n:TT}, not both: the tag mirrors the TagTamper status once",
+        ));
+    }
     let mac = pos(|t| *t == Token::Mac);
     let mac_start = pos(|t| *t == Token::MacStart);
 
@@ -445,6 +478,8 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
         uid_offset: None,
         read_ctr_offset: None,
         picc_data_offset: None,
+        tt_status: tt.is_some() || enc_tt,
+        tt_status_offset: None,
         mac_input_offset: None,
         enc_offset: None,
         enc_length: None,
@@ -467,7 +502,13 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
         sdm.read_ctr_offset = Some(o);
         add(OFFSET_READ_CTR, o, READ_CTR_ASCII_LEN);
     }
+    if let Some((_, p)) = tt {
+        let o = off(p)?;
+        sdm.tt_status_offset = Some(o);
+        add(OFFSET_TT_STATUS, o, TT_STATUS_LEN);
+    }
     let mut mac_input_len = None;
+    let mut mac_range = None;
     if let Some((_, mac_pos)) = mac {
         let mac_off = off(mac_pos)?;
         let input_off = match mac_start {
@@ -477,7 +518,7 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
         if input_off > mac_off {
             return Err(AppError::input("{MACSTART} must come before {MAC}"));
         }
-        if let Some((Token::Enc(n), p)) = enc {
+        if let Some((Token::Enc(n, with_tt), p)) = enc {
             let enc_off = off(p)?;
             if enc_off < input_off {
                 return Err(AppError::input(
@@ -490,12 +531,17 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
             sdm.enc_offset = Some(enc_off);
             sdm.enc_length = Some(n);
             add(OFFSET_ENC_FILE_DATA, enc_off, n);
+            if with_tt {
+                sdm.tt_status_offset = Some(enc_off);
+                add(OFFSET_TT_STATUS, enc_off, TT_STATUS_LEN);
+            }
         }
         sdm.mac_input_offset = Some(input_off);
         sdm.mac_offset = Some(mac_off);
         add(OFFSET_MAC_INPUT, input_off, mac_off - input_off);
         add(OFFSET_MAC, mac_off, MAC_ASCII_LEN);
         mac_input_len = Some(mac_off - input_off);
+        mac_range = Some((input_off, mac_off));
     }
     offsets.sort_by_key(|o| (o.offset, o.length));
 
@@ -553,12 +599,25 @@ pub fn build_template(input: &SunTemplateInput) -> AppResult<SunTemplate> {
                 .to_string(),
         );
     }
-    if let Some((Token::Enc(n), p)) = enc {
+    if let Some((Token::Enc(n, with_tt), p)) = enc {
+        let tt_note = if with_tt {
+            " The tag puts the TagTamper status in its first 2 bytes."
+        } else {
+            ""
+        };
         warnings.push(format!(
-            "The {{ENC:{n}}} placeholder at file offset {} contains '0' characters: write the {} bytes of plaintext there (the second half of the placeholder is ignored).",
+            "The {{ENC:{n}}} placeholder at file offset {} contains '0' characters: write the {} bytes of plaintext there (the second half of the placeholder is ignored).{tt_note}",
             file.file_offset(p),
             n / 2
         ));
+    }
+    if let Some(o) = sdm_tt_plain(&settings)
+        && !mac_range.is_some_and(|(i, m)| o >= i && o + TT_STATUS_LEN <= m)
+    {
+        warnings.push(
+            "{TT} is outside the MAC input: anyone can change the TagTamper status in the link."
+                .to_string(),
+        );
     }
     if input.access.read != ACCESS_FREE {
         warnings.push(
@@ -749,6 +808,7 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
         mac_received: None,
         mac_valid: None,
         enc_plain_hex: None,
+        tt_status: None,
         counter_fresh: None,
         verdict: SunVerdict::Incomplete,
         notes: Vec::new(),
@@ -957,6 +1017,49 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
                 out.missing("UID or counter unknown: SDMENCFileData cannot be decrypted.")
             }
             (None, _, _, _) => {}
+        }
+    }
+
+    // --- TagTamper status (NT4H2421Tx §9.3.5) -------------------------------------------
+    if sdm.tt_status {
+        let tt_len = TT_STATUS_LEN as usize;
+        let enc_rel = match (
+            sdm.tt_status_offset,
+            sdm.enc_offset.filter(|_| sdm.has_enc()),
+        ) {
+            (Some(o), Some(e)) if o >= e && o < e + sdm.enc_length.unwrap_or(0) => {
+                Some((o - e) as usize)
+            }
+            _ => None,
+        };
+        let bytes = match enc_rel {
+            Some(rel) => match res.enc_plain_hex.as_deref().map(hex::decode) {
+                Some(Ok(pt)) => pt.get(rel..rel + tt_len).map(<[u8]>::to_vec),
+                _ => {
+                    out.note(
+                        "The TagTamper status is encrypted: decrypt SDMENCFileData to read it.",
+                    );
+                    None
+                }
+            },
+            None => {
+                field(&file, sdm.tt_status_offset, tt_len, "TTStatus", &mut out).map(<[u8]>::to_vec)
+            }
+        };
+        if let Some(b) = bytes.and_then(|b| <[u8; 2]>::try_from(b).ok()) {
+            let st = TtStatus::from_bytes(b);
+            let word = |t: TtState| match t {
+                TtState::Close => "close",
+                TtState::Open => "open",
+                TtState::Invalid => "invalid",
+                TtState::Unknown => "unknown",
+            };
+            out.note(format!(
+                "TagTamper status: permanent {}, current {}.",
+                word(st.perm),
+                word(st.curr)
+            ));
+            res.tt_status = Some(st);
         }
     }
 

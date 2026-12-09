@@ -12,7 +12,7 @@
 // its errors are shown as they are.
 
 import type { AccessRights, AppError, CommMode, FileSettings, SunTemplateInput } from '../../../lib/types';
-import { FREE, NEVER } from '../../../lib/fileSettings';
+import { FREE, NEVER, ttInEnc } from '../../../lib/fileSettings';
 import { toAppError } from '../../../lib/errors';
 import { plainErrorWith } from '../../../lib/plainErrors';
 import { sdmDefaults } from '../../../state/settings';
@@ -49,11 +49,17 @@ export function tagTemplate(url: string | null, fs: FileSettings | null): string
   if (!url) return null;
   const sdm = fs?.sdm;
   const { textStart } = uriFile(url);
-  if (sdm?.macInputOffset != null && sdm.macOffset != null && sdm.macInputOffset !== textStart) {
-    const at = url.length - splitUri(url).text.length + (sdm.macInputOffset - textStart);
-    if (at >= 0 && at <= url.length) return linkTemplate(url.slice(0, at) + '{MACSTART}' + url.slice(at), true);
+  const pos = (off: number) => url.length - splitUri(url).text.length + (off - textStart);
+  // Markers inserted from the end so earlier positions stay valid: [index, text, chars replaced].
+  const marks: [number, string, number][] = [];
+  if (sdm?.macInputOffset != null && sdm.macOffset != null && sdm.macInputOffset !== textStart) marks.push([pos(sdm.macInputOffset), '{MACSTART}', 0]);
+  // TagTamper status mirrored in plain (2 ASCII chars) becomes {TT} again.
+  if (sdm?.ttStatus && sdm.ttStatusOffset != null && !ttInEnc(sdm)) marks.push([pos(sdm.ttStatusOffset), '{TT}', 2]);
+  let out = url;
+  for (const [at, text, n] of marks.sort((x, y) => y[0] - x[0])) {
+    if (at >= 0 && at + n <= out.length) out = out.slice(0, at) + text + out.slice(at + n);
   }
-  return linkTemplate(url, true);
+  return linkTemplate(out, true);
 }
 
 /** Size of the NDEF file when its settings are not known yet (NTAG 424 DNA: 256 bytes). */
