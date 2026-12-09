@@ -22,6 +22,7 @@ import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import HexViewer from '../../components/HexViewer.vue';
 import { canDo, fileViews, holdTag, summary, type FileNo } from '../chipState';
 import { fileName } from '../panel/names';
+import { parseNdef } from '../../lib/ndef';
 
 const props = withDefaults(defineProps<{ fileNo: FileNo; initialMode?: 'text' | 'hex' }>(), { initialMode: undefined });
 const emit = defineEmits<{ done: []; cancel: [] }>();
@@ -121,6 +122,33 @@ async function write() {
 }
 
 const previewHex = computed(() => (typed.value ? bytesToHex(typed.value) : ''));
+
+/** The file as it will be after the write (from the bytes read now), or null when that is not known. */
+const after = computed<Uint8Array | null>(() => {
+  const p = payload.value;
+  const cur = currentBytes();
+  if (!p || problem.value || !cur || !size.value) return null;
+  const img = new Uint8Array(size.value);
+  img.set(cur.slice(0, size.value));
+  img.set(p, start.value);
+  return img;
+});
+/** The write would leave file 01 / 02 unreadable for phones: the warning shown, or null. */
+const formatWarning = computed<string | null>(() => {
+  const img = after.value;
+  if (!img) return null;
+  if (props.fileNo === 1) {
+    const cclen = (img[0] << 8) | img[1];
+    return cclen >= 15 && cclen <= img.length && (img[2] === 0x20 || img[2] === 0x30) && img[7] === 0x04 ? null : 'Not a valid CC';
+  }
+  if (props.fileNo === 2) {
+    const nlen = (img[0] << 8) | img[1];
+    if (nlen > img.length - 2 || (nlen > 0 && !parseNdef(img.slice(2, 2 + nlen)).length)) return 'Not valid NDEF';
+    const nowLen = currentBytes()?.length ?? null;
+    if (secureLink.value && nowLen !== null && nlen + 2 !== nowLen) return 'Length changes: SDM offsets stay where they are';
+  }
+  return null;
+});
 const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
 </script>
 
@@ -136,11 +164,7 @@ const secureLink = computed(() => props.fileNo === 2 && summary.link.dynamic);
       <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close editor" @click="emit('cancel')"><X :size="14" /></button>
     </div>
 
-    <p v-if="fileNo === 1" class="note warn"><TriangleAlert :size="14" class="mt-0.5 shrink-0" /> Must stay a valid CC.</p>
-    <p v-else-if="fileNo === 2" class="note warn">
-      <TriangleAlert :size="14" class="mt-0.5 shrink-0" />
-      <span>Must stay valid NDEF.<template v-if="secureLink"> SDM offsets are fixed.</template></span>
-    </p>
+    <p v-if="formatWarning" class="note warn"><TriangleAlert :size="14" class="mt-0.5 shrink-0" /> {{ formatWarning }}</p>
 
     <label class="sr-only" :for="`ce-${uid}`">{{ mode === 'text' ? 'Text to write' : 'Bytes to write, in hex' }}</label>
     <textarea

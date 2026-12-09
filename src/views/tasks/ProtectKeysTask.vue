@@ -456,7 +456,7 @@ function onBack(from: number) {
               <ShieldCheck :size="26" />
             </div>
             <div>
-              <p class="text-[15px] font-semibold">{{ listLabels(replaced) }} replaced · verified{{ rs.rows.some((r) => r.include && r.saved) ? ' · saved' : '' }}</p>
+              <p class="text-[15px] font-semibold">{{ replaced.length === 5 ? 'All keys' : listLabels(replaced) }} replaced · verified{{ rs.rows.some((r) => r.include && r.saved) ? ' · saved' : '' }}</p>
             </div>
           </div>
           <KeyList :rows="rs.rows" mode="progress" />

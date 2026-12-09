@@ -12,6 +12,7 @@ import { byteHex } from '../../lib/hex';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, connectReader, refreshReader } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
+import SealIcon from '../../chip/SealIcon.vue';
 import KeyMark from '../../chip/KeyMark.vue';
 import EmptyState from '../../components/EmptyState.vue';
 import Explain from '../../components/Explain.vue';
@@ -94,7 +95,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
           <template v-if="summary.link.status === 'link' && summary.link.url">
             <BigLink :url="summary.link.url" />
             <p class="mt-1 flex items-center gap-2 text-[12px] text-muted">
-              <span class="vbadge" :class="summary.link.dynamic ? 'vbadge-ok' : ''">{{ summary.link.dynamic ? 'SDM' : 'static' }}</span>
+              <span class="vbadge">{{ summary.link.dynamic ? 'SDM' : 'static' }}</span>
               <template v-if="summary.link.dynamic">last read · read ctr +1 per read</template>
             </p>
           </template>
@@ -115,8 +116,9 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
             <dd>
               <span v-if="rewrite.kind === 'anyone'" class="vbadge" :style="condStyle(FREE)"><TriangleAlert :size="11" class="text-warn" /> Anyone</span>
               <span v-else-if="rewrite.kind === 'key'" class="vbadge" :style="condStyle(rewrite.keyNo)">{{ keyName(rewrite.keyNo) }}</span>
-              <template v-else-if="rewrite.kind === 'off' && rewrite.forever">Never · locked forever</template>
-              <template v-else-if="rewrite.kind === 'off'">Never</template>
+              <template v-else-if="rewrite.kind === 'off'"
+                ><span class="vbadge vbadge-danger"><SealIcon :size="11" /> Never</span><span v-if="rewrite.forever" class="text-muted">locked forever</span></template
+              >
               <template v-else-if="summary.loading">…</template>
               <template v-else>unknown</template>
             </dd>
@@ -204,11 +206,11 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
       </div>
 
       <!-- Actions -->
-      <footer class="sticky bottom-0 z-[1] -mx-6 -mb-6 flex flex-wrap items-center gap-2 rounded-b-2xl border-t border-line-strong bg-surface-2 px-6 py-3">
+      <footer class="sticky -bottom-6 z-[1] -mx-6 -mb-6 flex flex-wrap items-center gap-2 rounded-b-2xl border-t border-line-strong bg-surface-2 px-6 py-3">
         <button class="btn" :disabled="summary.loading" @click="refresh">
           <LoaderCircle v-if="summary.loading" :size="14" class="spin" /><RefreshCw v-else :size="14" /> Read again
         </button>
-        <button class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyMark :key-no="0" :length="28" /> Check keys</button>
+        <button v-if="summary.keys === 'unknown' || summary.keys === 'checking'" class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyMark :key-no="0" :length="28" /> Check Key 0</button>
         <button class="btn" :disabled="summary.checkingGenuine" @click="checkGenuine"><BadgeCheck :size="14" /> Check signature</button>
         <button v-if="summary.link.dynamic && summary.link.url" class="btn" @click="checkThisLink(summary.link.url)"><SearchCheck :size="14" /> Check link</button>
         <button v-if="summary.link.status === 'empty'" class="btn" @click="openTask('write-link')">Write URI</button>

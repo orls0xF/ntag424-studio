@@ -16,7 +16,7 @@ const rows = computed(() => [
   {
     id: 'rid',
     label: 'Random ID',
-    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'pending' : configFacts.value.randomId.state === 'on' ? 'on' : 'off',
+    value: !present.value || configFacts.value.randomId.state === 'unknown' ? '–' : configFacts.value.randomIdPending ? 'next select' : configFacts.value.randomId.state === 'on' ? 'on' : 'off',
     tone: configFacts.value.randomId.state === 'on' ? 'warn' : '',
     term: TERMS.randomId as { title: string; text: string } | null,
   },

@@ -11,7 +11,8 @@
 // are kept; write, read-write and change become "never" (F). Keys are not touched.
 import { settings } from '../../state/settings';
 import { computed, ref, watch } from 'vue';
-import { CircleAlert, CircleCheck, CircleX, LoaderCircle, Lock, LockOpen, Nfc } from '@lucide/vue';
+import { CircleAlert, CircleCheck, CircleX, LoaderCircle, Nfc } from '@lucide/vue';
+import SealIcon from '../../chip/SealIcon.vue';
 import * as api from '../../lib/api';
 import type { FileSettings, FileSettingsInput } from '../../lib/types';
 import { isCardGone, toAppError } from '../../lib/errors';
@@ -307,10 +308,10 @@ if (summary.present) void refresh();
       <template #about>
         <div class="space-y-4">
           <dl class="info-dl">
-            <dt class="flex items-center gap-1.5"><Lock :size="13" class="text-danger" /> Frozen</dt>
-            <dd>File 02 · NDEF content · W, RW, C → Never · <Explain term="SDM">SDM</Explain> layout</dd>
-            <dt class="flex items-center gap-1.5"><LockOpen :size="13" class="text-ok" /> Unchanged</dt>
-            <dd>R (NDEF read) · SDM PICC / MAC · keys (Key 0)</dd>
+            <dt class="flex items-center gap-1.5"><SealIcon :size="13" class="text-danger" /> Frozen</dt>
+            <dd>File 02 · NDEF content · W, RW, C → Never<template v-if="fs?.sdmEnabled"> · <Explain term="SDM">SDM</Explain> layout</template></dd>
+            <dt>Unchanged</dt>
+            <dd>R<template v-if="fs?.sdmEnabled"> · PICC / MAC</template> · Keys</dd>
           </dl>
 
           <!-- Tag state -->

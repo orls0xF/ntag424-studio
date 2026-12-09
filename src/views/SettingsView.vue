@@ -39,7 +39,7 @@ const setTheme = (t: Theme) => (theme.value = t);
 
     <h3 class="info-title">Set up SDM defaults</h3>
     <label class="label" for="set-url">URL template</label>
-    <input id="set-url" v-model="settings.sdm.url" class="input mono text-[12px]" spellcheck="false" />
+    <input id="set-url" v-model="settings.sdm.url" class="input mono text-[12px]" placeholder="https://…{PICC}…{MAC}" spellcheck="false" />
     <div class="mt-2.5 grid grid-cols-3 gap-2">
       <div v-for="[k, l] in SDM_KEYS" :key="k">
         <label class="label" :for="`set-${k}`">{{ l }}</label>

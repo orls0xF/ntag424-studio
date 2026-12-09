@@ -191,13 +191,13 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
       <template #link>
         <div class="max-w-3xl space-y-3">
           <div>
-            <label class="label" for="cl-url">URI</label>
+            <label class="sr-only" for="cl-url">URI</label>
             <textarea
               id="cl-url"
               v-model="url"
               rows="3"
               class="textarea font-mono text-[13px]"
-              placeholder="https://example.com/?p=…&c=…"
+              placeholder="https://…"
               spellcheck="false"
               autofocus
               @keydown.enter.exact.prevent="canContinue && !busy && onContinue(0)"
@@ -268,20 +268,23 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
                 <dt>SDM layout</dt>
                 <dd>{{ outcome.source ? SOURCE[outcome.source] : '—' }}</dd>
                 <template v-if="outcome.result">
-                  <dt>UID</dt>
-                  <dd class="mono">{{ outcome.result.uid ?? '—' }}</dd>
-                  <dt>SDM read counter</dt>
-                  <dd class="mono">{{ outcome.result.counter ?? '—' }}</dd>
+                  <!-- the verdict line above already names the UID (valid) and the counter (valid, replayed) -->
+                  <template v-if="!(outcome.kind === 'genuine' && !outcome.tagName)">
+                    <dt>UID</dt>
+                    <dd class="mono">{{ outcome.result.uid ?? '—' }}</dd>
+                  </template>
+                  <template v-if="outcome.kind !== 'genuine' && outcome.kind !== 'reused'">
+                    <dt>Read ctr</dt>
+                    <dd class="mono">{{ outcome.result.counter ?? '—' }}</dd>
+                  </template>
                   <dt>PICCDataTag</dt>
-                  <dd class="mono">{{ outcome.result.piccDataTag === null ? '—' : outcome.result.piccDataTag.toString(16).toUpperCase().padStart(2, '0') + 'h' }}</dd>
+                  <dd class="mono">{{ outcome.result.piccDataTag === null ? '—' : '0x' + outcome.result.piccDataTag.toString(16).toUpperCase().padStart(2, '0') }}</dd>
                   <dt>MAC received</dt>
                   <dd class="mono">{{ outcome.result.macReceived ?? '—' }}</dd>
                   <dt>MAC expected</dt>
                   <dd class="mono">{{ outcome.result.macExpected ?? '—' }}</dd>
                   <dt>MAC input</dt>
                   <dd class="font-mono text-[12px] break-all">{{ outcome.result.macInput || '(empty)' }}</dd>
-                  <dt>Verifier verdict</dt>
-                  <dd class="mono">{{ outcome.result.verdict }}</dd>
                 </template>
               </dl>
               <ul v-if="outcome.result?.notes.length" class="space-y-1">

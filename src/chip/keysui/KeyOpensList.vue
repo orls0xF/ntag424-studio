@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // What one key grants on this tag, for the INFO zone of the key inspector:
 // one row per part of the chip (File 02 · NDEF, SDM read counter, Keys,
-// Configuration) with a badge per right or role (R, W, RW, C, p=, c=, …).
+// Configuration) with a badge per right or role (R, W, RW, C, PICC, MAC, …).
 // Same data as the key traces (keyOpens in chipState): each badge takes part in
 // the traces (data-opens). Plain information: nothing here is clickable.
 //

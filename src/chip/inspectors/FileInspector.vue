@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // File inspector, in two zones.
 //   INFO     type, size, comm mode, "Locked forever"; the four access rights
-//            (files/FileRules.vue); SDM of file 2 (p= / c= and the key that makes
+//            (files/FileRules.vue); SDM of file 2 (PICC / MAC and the key that makes
 //            each, the read counter); the content (files/FileContentView.vue)
 //   ACTIONS  real buttons, enabled only when the key they need (or free access)
 //            allows it; a disabled one shows a padlock in that key's colour:
@@ -25,7 +25,7 @@ import { computed, ref, watch } from 'vue';
 import { FlaskConical, Link, SearchCheck, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
 import * as api from '../../lib/api';
 import { CONFIRM } from '../../lib/api';
-import { FREE, settingsToInput } from '../../lib/fileSettings';
+import { FREE, NEVER, settingsToInput } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call, openAuth, openTask } from '../../state/app';
 import { toast } from '../../state/toasts';
@@ -55,17 +55,17 @@ const comm = computed(() => (view.value.settings ? COMM[view.value.settings.comm
 const sdmOn = computed(() => props.fileNo === 2 && !!view.value.settings?.sdmEnabled);
 const sdm = computed(() => (sdmOn.value ? view.value.settings!.sdm : null));
 const secure = computed(() => sdmOn.value && summary.link.dynamic);
-/** p= (PICCData, encrypted UID + counter) and c= (SDMMAC): the key that makes each. */
+/** What the tag writes into the URI (PICC = encrypted UID + counter, or the plain mirrors; MAC) and the key that makes each. */
 const roles = computed(() => {
   const s = sdm.value;
   if (!s) return [];
-  const out: { param: string; what: string; key: number | null; cond: number }[] = [];
-  if (isKeyNo(s.metaRead)) out.push({ param: 'PICC', what: 'PICCData', key: s.metaRead, cond: s.metaRead });
+  const out: { name: string; key: number | null; cond: number }[] = [];
+  if (isKeyNo(s.metaRead)) out.push({ name: 'PICC', key: s.metaRead, cond: s.metaRead });
   else if (s.metaRead === FREE) {
-    if (s.uidMirror) out.push({ param: 'uid=', what: 'UID', key: null, cond: FREE });
-    if (s.readCtrMirror) out.push({ param: 'ctr=', what: 'SDMReadCtr', key: null, cond: FREE });
+    const plain = [s.uidMirror && 'UID', s.readCtrMirror && 'Ctr'].filter(Boolean).join(' + ');
+    if (plain) out.push({ name: plain, key: null, cond: FREE });
   }
-  if (isKeyNo(s.fileRead)) out.push({ param: 'MAC', what: 'SDMMAC', key: s.fileRead, cond: s.fileRead });
+  if (isKeyNo(s.fileRead)) out.push({ name: 'MAC', key: s.fileRead, cond: s.fileRead });
   return out;
 });
 
@@ -143,11 +143,10 @@ async function turnOff(phrase: string | null) {
         <p class="info-title"><Explain term="SDM">SDM</Explain></p>
         <dl class="info-dl">
           <dt>State</dt>
-          <dd><span class="vbadge" :class="sdmOn ? 'vbadge-ok' : ''">{{ sdmOn ? 'on' : 'off' }}</span></dd>
-          <template v-for="r in roles" :key="r.param">
-            <dt class="mono">{{ r.param }}</dt>
+          <dd>{{ sdmOn ? 'on' : 'off' }}</dd>
+          <template v-for="r in roles" :key="r.name">
+            <dt>{{ r.name }}</dt>
             <dd>
-              <span class="text-muted">{{ r.what }}</span>
               <span
                 class="vbadge cx-dimmable"
                 :style="{ '--bc': accessColor(r.cond), '--bi': accessInk(r.cond), '--hit-color': accessColor(r.cond) }"
@@ -160,7 +159,7 @@ async function turnOff(phrase: string | null) {
             <dt>Read ctr</dt>
             <dd class="tabular-nums">
               {{ summary.counter ?? '–' }}
-              <span class="vbadge" :style="{ '--bc': accessColor(sdm.ctrRet), '--bi': accessInk(sdm.ctrRet) }" title="GetFileCounters">{{ accessLabel(sdm.ctrRet) }}</span>
+              <span class="vbadge" :style="{ '--bc': accessColor(sdm.ctrRet), '--bi': accessInk(sdm.ctrRet) }" title="GetFileCounters"><SealIcon v-if="sdm.ctrRet === NEVER" :size="11" />{{ accessLabel(sdm.ctrRet) }}</span>
             </dd>
           </template>
         </dl>
@@ -233,7 +232,7 @@ async function turnOff(phrase: string | null) {
         @close="offOpen = false"
         @confirm="turnOff"
       >
-        <p>URI kept. PICC / MAC stop changing.</p>
+        <p>URI kept, with zeros in place of PICC / MAC.</p>
       </ConfirmDialog>
     </template>
   </PanelZones>

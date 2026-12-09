@@ -2,7 +2,7 @@
 // One file of the chip's memory: its technical name ("File 02 · NDEF"), the
 // content, the fill bar, and on its right edge a column of contact pads, one
 // per access right (R, W, RW, C; for an SDM file also the keys that make the
-// p= / c= codes). Pads are where the keys' copper traces land (BoardTraces.vue).
+// PICC / MAC codes). Pads are where the keys' copper traces land (BoardTraces.vue).
 //
 // Content states (FileView.contentState, see chipState.ts):
 //   open    free, or opened with the unlocked key: text by default, hex on request
@@ -47,7 +47,7 @@ const fill = computed(() => {
   if (used === null || !size) return null;
   return Math.min(100, Math.round((used / size) * 100));
 });
-/** SDM on this file: the keys that make the per-read codes (SDMMetaRead → p=, SDMFileRead → c=). */
+/** SDM on this file: the keys that make the per-read codes (SDMMetaRead → PICC, SDMFileRead → MAC). */
 const sdm = computed(() => (view.value.settings?.sdmEnabled ? view.value.settings.sdm : null));
 const sdmPads = computed(() => {
   const s = sdm.value;
@@ -77,7 +77,7 @@ function setMode(m: 'text' | 'hex') {
   >
     <div class="body">
       <!-- Header: technical name, badges, size -->
-      <header class="flex min-w-0 items-center gap-2">
+      <header class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <p class="name">
           <span>File 0{{ fileNo }}</span>
           <span class="text-subtle">·</span>
@@ -208,6 +208,7 @@ function setMode(m: 'text' | 'hex') {
 }
 .name {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -281,7 +282,7 @@ function setMode(m: 'text' | 'hex') {
 .open {
   padding: 6px 10px;
 }
-/* The p= / c= codes are named by the pads; no legend or note under the link here. */
+/* The PICC / MAC codes are named by the pads; no legend or note under the link here. */
 .open :deep(.legend) {
   display: none;
 }

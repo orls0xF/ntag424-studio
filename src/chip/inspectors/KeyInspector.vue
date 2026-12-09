@@ -39,7 +39,7 @@ const state = computed(() => keyStates.value[props.keyNo]);
 const isOpen = computed(() => activeKey.value === props.keyNo);
 const version = computed(() => keyVersions[props.keyNo]);
 const how = computed(() => evidenceText(props.keyNo, state.value));
-const tone = computed(() => (state.value === 'custom' ? 'vbadge-ok' : ''));
+const tone = '';
 
 const versionText = computed(() => {
   const v = version.value;

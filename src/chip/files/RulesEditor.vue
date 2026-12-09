@@ -61,6 +61,17 @@ const plan = computed(() =>
     : null,
 );
 const dirty = computed(() => !!plan.value?.changes.length || modeChanged.value);
+const modeLabel = (m: CommMode) => MODES.find((x) => x.id === m)?.label ?? m;
+/** Who reads / writes before → after (RW counts for both), only when the rows above do not already say it. */
+function effective(line: { from: string; to: string } | null, right: 'read' | 'write') {
+  const before = fs.value?.access;
+  const after = draft.value;
+  if (!line || !before || !after) return line;
+  const same = (['readWrite', right] as const).every((r) => accessLabel(before[r]) === line.from && accessLabel(after[r]) === line.to);
+  return same ? null : line;
+}
+const effReading = computed(() => effective(plan.value?.reading ?? null, 'read'));
+const effWriting = computed(() => effective(plan.value?.writing ?? null, 'write'));
 const confirmOpen = ref(false);
 
 // The rules were read again (or the tag changed): start over from them unless something was edited.
@@ -148,7 +159,7 @@ const confirmLabel = computed(() => {
 
       <!-- Before / after -->
       <div class="preview">
-        <p v-if="modeChanged && fs && mode" class="mb-1.5 text-[12px]"><span class="text-muted">Comm</span> {{ fs.commMode }} → <b>{{ mode }}</b></p>
+        <p v-if="modeChanged && fs && mode" class="mb-1.5 text-[12px]"><span class="text-muted">Comm</span> {{ modeLabel(fs.commMode) }} → <b>{{ modeLabel(mode) }}</b></p>
         <p v-if="!dirty" class="text-[12px] text-subtle">No changes</p>
         <template v-else-if="plan && plan.changes.length">
           <ul class="space-y-1.5">
@@ -159,9 +170,9 @@ const confirmLabel = computed(() => {
               <span class="pill" :style="pill(c.to)">{{ accessLabel(c.to) }}</span>
             </li>
           </ul>
-          <p v-if="plan.reading || plan.writing" class="mt-2.5 text-[12px] leading-relaxed">
-            <template v-if="plan.reading">Read: <b>{{ plan.reading.from }}</b> → <b>{{ plan.reading.to }}</b>. </template>
-            <template v-if="plan.writing">Write: <b>{{ plan.writing.from }}</b> → <b>{{ plan.writing.to }}</b>.</template>
+          <p v-if="effReading || effWriting" class="mt-2.5 text-[12px] leading-relaxed">
+            <template v-if="effReading">Read: <b>{{ effReading.from }}</b> → <b>{{ effReading.to }}</b>. </template>
+            <template v-if="effWriting">Write: <b>{{ effWriting.from }}</b> → <b>{{ effWriting.to }}</b>.</template>
           </p>
           <ul v-if="plan.notes.length" class="mt-2.5 space-y-1.5">
             <li v-for="n in plan.notes" :key="n.text" class="note" :class="n.tone">
@@ -202,7 +213,7 @@ const confirmLabel = computed(() => {
     >
       <ul class="mb-3 space-y-1">
         <li v-for="c in plan.changes" :key="c.right" class="text-[13px]">• {{ changeLine(c) }}</li>
-        <li v-if="modeChanged && fs" class="text-[13px]">• Comm: {{ fs.commMode }} → {{ mode }}</li>
+        <li v-if="modeChanged && fs" class="text-[13px]">• Comm: {{ modeLabel(fs.commMode) }} → {{ mode && modeLabel(mode) }}</li>
       </ul>
       <ul v-if="plan.notes.length" class="space-y-1">
         <li v-for="n in plan.notes" :key="n.text" class="text-[12.5px]" :class="n.tone === 'danger' ? 'font-medium text-danger' : n.tone === 'warn' ? 'text-warn' : 'text-muted'">{{ n.text }}</li>

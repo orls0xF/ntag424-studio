@@ -364,8 +364,13 @@ export interface HexRange {
   name: string;
   start: number;
   len: number;
-  /** Colour name: sky, violet, amber, emerald, accent, danger. */
+  /** Colour: 'key-0'…'key-4' (the key that makes it), 'free' (Anyone), or accent, danger. */
   tone: string;
+}
+
+/** Range colour of an access condition: the key's colour, or Anyone's. */
+export function rangeTone(c: AccessCond): string {
+  return c >= 0 && c <= 4 ? `key-${c}` : c === 0xe ? 'free' : 'accent';
 }
 
 /** Highlighted byte ranges for a hex viewer, derived from SDM settings. */
@@ -373,11 +378,14 @@ export function sdmRanges(s: SdmSettings | null): HexRange[] {
   if (!s) return [];
   const p = sdmFieldPresence(s);
   const out: HexRange[] = [];
-  if (p.uidOffset && s.uidOffset !== null) out.push({ name: 'UID', start: s.uidOffset, len: 14, tone: 'sky' });
+  // Coloured like the chip: the key that makes each code, or Anyone for plain mirrors.
+  const meta = rangeTone(s.metaRead);
+  const file = rangeTone(s.fileRead);
+  if (p.uidOffset && s.uidOffset !== null) out.push({ name: 'UID', start: s.uidOffset, len: 14, tone: meta });
   if (p.readCtrOffset && s.readCtrOffset !== null && s.readCtrOffset !== 0xffffff)
-    out.push({ name: 'Counter', start: s.readCtrOffset, len: 6, tone: 'violet' });
-  if (p.piccDataOffset && s.piccDataOffset !== null) out.push({ name: 'PICCData', start: s.piccDataOffset, len: 32, tone: 'sky' });
-  if (p.encOffset && s.encOffset !== null) out.push({ name: 'ENC data', start: s.encOffset, len: s.encLength ?? 0, tone: 'amber' });
-  if (p.macOffset && s.macOffset !== null) out.push({ name: 'SDMMAC', start: s.macOffset, len: 16, tone: 'emerald' });
+    out.push({ name: 'Counter', start: s.readCtrOffset, len: 6, tone: meta });
+  if (p.piccDataOffset && s.piccDataOffset !== null) out.push({ name: 'PICCData', start: s.piccDataOffset, len: 32, tone: meta });
+  if (p.encOffset && s.encOffset !== null) out.push({ name: 'ENC data', start: s.encOffset, len: s.encLength ?? 0, tone: file });
+  if (p.macOffset && s.macOffset !== null) out.push({ name: 'SDMMAC', start: s.macOffset, len: 16, tone: file });
   return out;
 }

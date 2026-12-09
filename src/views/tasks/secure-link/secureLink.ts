@@ -60,7 +60,7 @@ export function tagTemplate(url: string | null, fs: FileSettings | null): string
 export const DEFAULT_FILE_SIZE = 256;
 
 /** Example template shown as the placeholder of the URL field. */
-export const TEMPLATE_EXAMPLE = 'https://verify.example.com/t?p={PICC}&c={MAC}';
+export const TEMPLATE_EXAMPLE = 'https://…{PICC}…{MAC}';
 
 /** The template request for a URL template and a recipe. */
 export function templateInput(template: string, r: Recipe): SunTemplateInput {
@@ -81,25 +81,6 @@ export function addressProblem(raw: string): string | null {
   if (!v) return 'Required';
   if (/\s/.test(v)) return 'No spaces';
   return null;
-}
-
-/** Uppercase hex string of `bytes` random bytes. Used only for example links, never for keys. */
-export function randomHex(bytes: number): string {
-  const b = new Uint8Array(bytes);
-  crypto.getRandomValues(b);
-  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
-}
-
-/** A realistic example of the link a phone opens, with made-up codes. */
-export function exampleLink(template: string): string {
-  return template
-    .trim()
-    .replace(/\{PICC\}/g, () => randomHex(16))
-    .replace(/\{MAC\}/g, () => randomHex(8))
-    .replace(/\{UID\}/g, () => randomHex(7))
-    .replace(/\{CTR\}/g, () => randomHex(3))
-    .replace(/\{ENC:(\d+)\}/g, (_, n: string) => randomHex(Math.ceil(Number(n) / 2)))
-    .replace(/\{MACSTART\}/g, '');
 }
 
 /** Why the NDEF file cannot be set up at all, or null when it can. */

@@ -184,7 +184,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     </div>
 
     <!-- Buttons -->
-    <footer class="wizard-actions sticky bottom-0 z-[1] flex items-center gap-2 rounded-b-xl border-t border-line-strong bg-surface-2 px-5 py-3">
+    <footer class="wizard-actions sticky -bottom-6 z-[1] flex items-center gap-2 rounded-b-xl border-t border-line-strong bg-surface-2 px-5 py-3">
       <slot name="footer-start" />
       <div class="flex-1" />
       <template v-if="done">

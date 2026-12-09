@@ -88,13 +88,13 @@ export function keysOf(conds: AccessCond | readonly AccessCond[]): KeyNo[] {
 
 /**
  * Who can do something allowed by any of `conds` (e.g. reading = Read or
- * Read & write): 'Anyone', 'Nobody', 'Key 2' or 'Key 2 or Key 3'.
+ * Read & write): 'Anyone', 'Never', 'Key 2' or 'Key 2 or Key 3'.
  */
 export function whoLabel(conds: AccessCond | readonly AccessCond[]): string {
   const list = Array.isArray(conds) ? conds : [conds as AccessCond];
   if (list.includes(FREE)) return 'Anyone';
   const keys = keysOf(list);
-  if (!keys.length) return 'Nobody';
+  if (!keys.length) return 'Never';
   return keys.map(keyShort).join(' or ');
 }
 

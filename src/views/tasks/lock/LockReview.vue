@@ -23,10 +23,6 @@ const before = computed(() => settingsToInput(props.current));
         <dd class="text-subtle"><ArrowRight :size="13" /></dd>
         <dd :class="r.changed ? 'font-semibold text-danger' : 'text-subtle'">{{ r.changed ? r.after : '=' }}</dd>
       </template>
-      <dt>Keys</dt>
-      <dd class="text-muted">–</dd>
-      <dd />
-      <dd class="text-subtle">=</dd>
     </dl>
 
     <p class="info-title">File 0{{ LINK_FILE }} settings</p>

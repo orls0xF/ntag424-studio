@@ -4,7 +4,7 @@
 //   ruleSentence('read', 0xE)        'Anyone can read this.'
 //   ruleSentence('write', 0)         'Key 0 can rewrite this.'
 //   ruleSentence('change', 0xF)      'Never: nobody can ever change these rules.'
-//   readWhoOf(access) / writeWhoOf(access)   'Anyone', 'Key 2 or Key 3', 'Nobody'
+//   readWhoOf(access) / writeWhoOf(access)   'Anyone', 'Key 2 or Key 3', 'Never'
 //   planRuleChange(fileNo, before, after, ctx)   the changes in plain words, warnings,
 //                                                and the confirmation phrase the tag needs (api.ts CONFIRM)
 
@@ -133,7 +133,7 @@ export function planRuleChange(fileNo: number, before: AccessRights, after: Acce
     if (!writeIsFree(before) && writeIsFree(after)) {
       notes.push({ tone: 'warn', text: 'Writable by anyone.' });
     }
-    if (ra === 'Nobody' && rb !== 'Nobody') {
+    if (ra === 'Never' && rb !== 'Never') {
       notes.push({ tone: 'warn', text: irreversible ? 'Never readable again.' : 'Unreadable.' });
     }
     if (ctx.secureLink && fileNo === 2) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The copper of the chip drawing: one trace per real relation, from a key's
 // contact (the key row, data-key-pad="N") to every pad that key grants
-// (data-wire="N": the R / W / RW / C pads of the files, the SDM p= / c= pads,
+// (data-wire="N": the R / W / RW / C pads of the files, the SDM PICC / MAC pads,
 // the tap counter's read pad, the chip settings' change pad). Nothing else is
 // drawn: no trace means no relation.
 //

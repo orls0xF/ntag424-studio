@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // SDM test of file 2, for the ACTIONS zone of the file inspector: reads the
 // NDEF file without a key (as any reader does: the SDM read counter moves on
-// by one) and verifies p= / c= on this computer with the same logic as the
+// by one) and verifies PICC / MAC on this computer with the same logic as the
 // "Check a link" task (checkLink), with the factory keys or Your keys.
 //
 // Props: none (file 2 only)
@@ -12,6 +12,7 @@ import { CircleCheck, CircleHelp, CircleX, History, LoaderCircle, SearchCheck, X
 import { FREE } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { app, tagUid } from '../../state/app';
+import { noteFactoryKeys } from '../../state/summary';
 import { FACTORY_KEY_HEX, knownKey } from '../../state/knownKeys';
 import VaultUnlock from '../../components/VaultUnlock.vue';
 import { checkLink, type CheckOutcome } from '../../views/tasks/read-write-check/checkLink';
@@ -111,6 +112,7 @@ async function testNow() {
       choice: keys,
       entries: app.vaultEntries,
     });
+    if (keys.source === 'factory' && outcome.value.kind !== 'invalid' && outcome.value.kind !== 'cant') noteFactoryKeys([metaKey.value, sigKey.value].filter((k): k is KeyNo => k !== null));
   } catch (e) {
     error.value = plainError(e);
   } finally {
@@ -140,7 +142,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
     </div>
     <VaultUnlock v-if="source === 'vault' && !app.vault?.unlocked" class="mt-2" />
     <button type="button" class="btn btn-primary mt-2 w-full" :disabled="!!blocked || busy" :title="blocked ?? (activeKey !== null ? `Locks ${keyShort(activeKey)}` : undefined)" @click="testNow">
-      <LoaderCircle v-if="busy" :size="14" class="spin" /><SearchCheck v-else :size="14" /> Read and verify
+      <LoaderCircle v-if="busy" :size="14" class="spin" /><SearchCheck v-else :size="14" /> Read &amp; verify
     </button>
     <p v-if="error" class="mt-2 text-[12px] text-danger" role="status">{{ error }}</p>
 

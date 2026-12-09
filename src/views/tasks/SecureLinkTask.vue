@@ -14,6 +14,7 @@ import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { AccessCond, CommMode, FileSettings, SunTemplate } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
+import SealIcon from '../../chip/SealIcon.vue';
 import { plainError } from '../../lib/plainErrors';
 import { tagSettingsHex, useEncodedSettings } from '../../lib/encodedSettings';
 import { app, call, tagUid } from '../../state/app';
@@ -34,7 +35,7 @@ import LinkText from './secure-link/LinkText.vue';
 import { rememberTest } from './secure-link/lastTest';
 import TestStep from './secure-link/TestStep.vue';
 import {
-  DEFAULT_FILE_SIZE, TEMPLATE_EXAMPLE, addressProblem, authFailure, changeKeyOf, defaultRecipe, exampleLink, tagTemplate, fileBlocker, settingsFailure,
+  DEFAULT_FILE_SIZE, TEMPLATE_EXAMPLE, addressProblem, authFailure, changeKeyOf, defaultRecipe, tagTemplate, fileBlocker, settingsFailure,
   templateInput, writeFailure, writeKeys,
 } from './secure-link/secureLink';
 
@@ -89,7 +90,8 @@ const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.va
 
 /** Template of the current secure link, if the tag has one (to start from it). */
 function currentTemplate(): string {
-  return tagTemplate(summary.link.dynamic ? summary.link.url : null, summary.fileSettings) ?? sdmDefaults.value.url;
+  const staticUrl = summary.link.status === 'link' && !summary.link.dynamic ? summary.link.url : null;
+  return tagTemplate(summary.link.dynamic ? summary.link.url : null, summary.fileSettings) ?? (sdmDefaults.value.url || staticUrl || '');
 }
 /** The SDMMAC also signs the URL text (MAC input from right after the URI prefix); off = empty MAC input ({MACSTART} right before {MAC}). */
 const macSignsUrl = ref(true);
@@ -105,12 +107,13 @@ const baseProblem = computed(() => addressProblem(base.value));
 const touched = ref(false);
 
 const template = ref<SunTemplate | null>(null);
+/** The template last built (with {MACSTART} when the MAC does not sign the URL). */
+const builtFull = ref<string | null>(null);
 /** The tag already has exactly these file settings (e.g. only the URL text after the codes changed): no ChangeFileSettings, no C key. */
 const plannedSettings = useEncodedSettings(() => template.value?.settings ?? null);
 const settingsSame = computed(() => !!summary.fileSettings && !!plannedSettings.value.hex && tagSettingsHex(summary.fileSettings) === plannedSettings.value.hex);
 const building = ref(false);
 const buildError = ref<string | null>(null);
-const examples = ref<[string, string] | null>(null);
 const limitText = ref('');
 const limitProblem = computed(() => {
   const t = limitText.value.trim();
@@ -129,7 +132,6 @@ watch(
     clearTimeout(timer);
     template.value = null;
     buildError.value = null;
-    examples.value = null;
     if (addressProblem(b)) return;
     building.value = true;
     timer = setTimeout(async () => {
@@ -139,7 +141,7 @@ watch(
         const t = await api.sunBuildTemplate(templateInput(full, recipe));
         if (my !== seq) return;
         template.value = t;
-        examples.value = [exampleLink(b), exampleLink(b)];
+        builtFull.value = full;
       } catch (e) {
         if (my === seq) buildError.value = plainError(e);
       } finally {
@@ -200,8 +202,15 @@ const currentKeys = computed(() => {
   const sdm = summary.fileSettings?.sdmEnabled ? summary.fileSettings.sdm : null;
   return { picc: typeof sdm?.metaRead === 'number' && sdm.metaRead <= 4 ? sdm.metaRead : 1, mac: typeof sdm?.fileRead === 'number' && sdm.fileRead <= 4 ? sdm.fileRead : 2 };
 });
-/** The PICC / MAC key of the new link is still the factory key. */
-const factoryCodes = computed(() => [recipe.picc, recipe.mac].filter((k, i) => (i === 0 ? tokens.value.picc : tokens.value.mac) && keyStates.value[k] === 'factory'));
+/** The PICC / MAC key of the new link is still the factory key: what that allows. */
+const factoryCodes = computed(() => {
+  const out: string[] = [];
+  if (tokens.value.picc && keyStates.value[recipe.picc] === 'factory') out.push(`${keyShort(recipe.picc)}: anyone decrypts PICC`);
+  if (tokens.value.mac && keyStates.value[recipe.mac] === 'factory') out.push(`${keyShort(recipe.mac)}: anyone forges MAC`);
+  return out;
+});
+/** The tag's link as a template, when it is the one about to be written (nothing replaced). */
+const sameLink = computed(() => !!builtFull.value && tagTemplate(summary.link.dynamic ? summary.link.url : null, summary.fileSettings) === builtFull.value);
 
 async function apply(): Promise<boolean> {
   const t = template.value;
@@ -421,7 +430,7 @@ function badge(k: AccessCond) {
       <template #address>
         <div class="space-y-4">
           <div>
-            <label class="label" for="sl-base">URL</label>
+            <label class="sr-only" for="sl-base">URL</label>
             <input
               id="sl-base"
               v-model="base"
@@ -434,7 +443,7 @@ function badge(k: AccessCond) {
               @blur="touched = true"
             />
             <p v-if="addressError" class="field-error">{{ addressError }}</p>
-            <p class="mt-1 text-[12px] text-subtle mono">{PICC} {MAC} {UID} {CTR} {ENC:n} {MACSTART}</p>
+            <p class="mt-1 text-[12px] text-subtle mono">{PICC} {MAC} {UID} {CTR} {ENC:n}</p>
           </div>
 
           <div class="recipe">
@@ -461,16 +470,12 @@ function badge(k: AccessCond) {
           </div>
 
           <dl class="info-dl">
-            <dt>URI</dt>
-            <dd>
-              <LinkText v-if="examples" :url="examples[0]" :picc-key="recipe.picc" :mac-key="recipe.mac" />
+            <dt>Size</dt>
+            <dd class="tabular-nums">
+              <template v-if="template">{{ template.fileLength }} / {{ fileSize }} bytes</template>
               <LoaderCircle v-else-if="building" :size="14" class="spin text-muted" />
               <span v-else class="text-muted">–</span>
             </dd>
-            <template v-if="template">
-              <dt>Size</dt>
-              <dd class="tabular-nums">{{ template.fileLength }} / {{ fileSize }} bytes</dd>
-            </template>
           </dl>
         </div>
       </template>
@@ -480,8 +485,8 @@ function badge(k: AccessCond) {
         <div class="space-y-4">
           <dl class="info-dl">
             <dt>New URI</dt>
-            <dd><LinkText :url="examples?.[0] ?? baseTrim" :picc-key="recipe.picc" :mac-key="recipe.mac" /></dd>
-            <template v-if="currentLink && !wrote">
+            <dd><LinkText :url="baseTrim" :picc-key="recipe.picc" :mac-key="recipe.mac" /></dd>
+            <template v-if="currentLink && !wrote && !sameLink">
               <dt>Replaces</dt>
               <dd><LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" /></dd>
             </template>
@@ -491,15 +496,15 @@ function badge(k: AccessCond) {
             </template>
             <template v-for="r in RIGHTS" :key="r">
               <dt>{{ RIGHT_SHORT[r] }}</dt>
-              <dd><span class="vbadge" :style="{ '--bc': accessColor(recipe.access[r]), '--bi': accessInk(recipe.access[r]) }">{{ accessLabel(recipe.access[r]) }}</span></dd>
+              <dd><span class="vbadge" :style="{ '--bc': accessColor(recipe.access[r]), '--bi': accessInk(recipe.access[r]) }"><SealIcon v-if="recipe.access[r] === NEVER" :size="11" />{{ accessLabel(recipe.access[r]) }}</span></dd>
             </template>
             <dt>Comm</dt>
-            <dd>{{ recipe.commMode }}</dd>
+            <dd>{{ MODES.find((m) => m.id === recipe.commMode)?.label }}</dd>
             <dt>Read ctr</dt>
             <dd>{{ settingsSame ? 'unchanged (settings stay)' : summary.fileSettings?.sdmEnabled ? 'may → 0' : '→ 0' }}</dd>
           </dl>
 
-          <RiskNotice v-if="factoryCodes.length" variant="warning" title="Factory keys">{{ factoryCodes.map(keyShort).join(', ') }}: PICC / MAC can be forged</RiskNotice>
+          <RiskNotice v-if="factoryCodes.length" variant="warning" title="Factory keys">{{ factoryCodes.join(' · ') }}</RiskNotice>
 
           <div v-if="phrase">
             <RiskNotice :variant="phrase === api.CONFIRM.lockForever ? 'irreversible' : 'warning'" :title="phrase === api.CONFIRM.lockForever ? 'C: Never' : 'C: Anyone'" />
@@ -530,19 +535,18 @@ function badge(k: AccessCond) {
         <div class="flex flex-col items-center gap-3 py-4 text-center">
           <div class="flex size-12 items-center justify-center rounded-full bg-ok-soft text-ok"><Check :size="26" /></div>
           <div class="max-w-xl space-y-2">
-            <p class="text-[15px] font-semibold">SDM on: <span class="mono">{{ baseTrim }}</span></p>
+            <p class="text-[15px] font-semibold">SDM on</p>
+            <LinkText :url="baseTrim" :picc-key="recipe.picc" :mac-key="recipe.mac" />
             <p v-if="!tested" class="text-muted">Not tested</p>
             <p v-else-if="!testOk" class="text-warn">Test failed</p>
           </div>
         </div>
         <dl v-if="applied?.sdm" class="info-dl mx-auto max-w-xl">
-          <template v-if="applied.sdm.metaRead <= 4">
-            <dt class="mono">{PICC}</dt>
-            <dd>PICCData · AES {{ keyShort(applied.sdm.metaRead) }}</dd>
-          </template>
-          <template v-if="applied.sdm.fileRead <= 4">
-            <dt class="mono">{MAC}</dt>
-            <dd>SDMMAC · session key from {{ keyShort(applied.sdm.fileRead) }}</dd>
+          <template v-for="r in [{ n: 'PICC', k: applied.sdm.metaRead }, { n: 'MAC', k: applied.sdm.fileRead }]" :key="r.n">
+            <template v-if="r.k <= 4">
+              <dt>{{ r.n }}</dt>
+              <dd><span class="vbadge" :style="{ '--bc': accessColor(r.k), '--bi': accessInk(r.k) }">{{ keyShort(r.k) }}</span></dd>
+            </template>
           </template>
         </dl>
       </template>

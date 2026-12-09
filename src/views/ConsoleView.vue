@@ -122,9 +122,9 @@ const RISK_CHIP = { info: 'chip-info', write: 'chip-warn', danger: 'chip-danger'
 
 <template>
   <div>
-    <p class="banner banner-warn mb-4">
+    <p v-if="app.session && !useSession" class="banner banner-warn mb-4">
       <TriangleAlert :size="16" class="mt-0.5 shrink-0" />
-      <span><b>Raw APDUs</b> · relocks the unlocked key · C4 / 5F / 5C need <span class="mono font-semibold">{{ CONFIRM.console }}</span></span>
+      <span>A raw APDU locks Key {{ app.session.keyNo }} again</span>
     </p>
 
     <EmptyState v-if="!cardReady" :icon="CreditCard" title="No tag" />

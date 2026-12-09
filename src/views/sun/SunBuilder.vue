@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { Check, CircleX, LoaderCircle, Send, TriangleAlert, Wand } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { AccessCond, AccessRights, AppError, CommMode, SunOffsetName, SunTemplate, SunTemplateInput } from '../../lib/types';
-import { FREE, NEVER, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
+import { FREE, NEVER, needsFreeChange, needsLockForever, rangeTone, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
 import { toAppError } from '../../lib/errors';
 import { tagSettingsHex, useEncodedSettings } from '../../lib/encodedSettings';
 import { app, call, cardReady, loadFileSettings, run, tagUid } from '../../state/app';
@@ -131,17 +131,26 @@ onMounted(() => {
 
 // URL preview with highlighted dynamic parts.
 // Offset names come from the backend (SunOffsetName, pinned by a test in sun.rs).
-const TONE: Partial<Record<SunOffsetName, string>> = { PICCData: 'sky', UID: 'sky', SDMReadCtr: 'violet', SDMENCFileData: 'amber', SDMMAC: 'emerald' };
-const TONE_CLASS: Record<string, string> = {
-  sky: 'bg-info-soft text-info',
-  violet: 'bg-violet-soft text-violet',
-  amber: 'bg-warn-soft text-warn',
-  emerald: 'bg-ok-soft text-ok',
-};
-const SWATCH: Record<string, string> = { sky: 'bg-info', violet: 'bg-violet', amber: 'bg-warn', emerald: 'bg-ok' };
+/** Each code in the colour of the key that makes it (Anyone's for plain mirrors), as on the chip. */
+const TONE = computed<Partial<Record<SunOffsetName, string>>>(() => {
+  const meta = rangeTone(metaReadKey.value);
+  const file = rangeTone(fileReadKey.value);
+  return { PICCData: meta, UID: meta, SDMReadCtr: meta, SDMENCFileData: file, SDMMAC: file };
+});
+function toneStyle(tone: string | null | undefined): Record<string, string> | undefined {
+  if (!tone) return undefined;
+  const k = /^key-([0-4])$/.exec(tone)?.[1];
+  const fill = k ? `var(--key-${k})` : tone === 'free' ? 'var(--access-free)' : null;
+  const ink = k ? `var(--key-${k}-ink)` : tone === 'free' ? 'var(--access-free-ink)' : null;
+  return fill && ink ? { color: ink, background: `color-mix(in srgb, ${fill} 16%, transparent)` } : undefined;
+}
+function toneWho(tone: string | undefined): string | null {
+  const k = tone ? /^key-([0-4])$/.exec(tone)?.[1] : undefined;
+  return k ? `Key ${k}` : tone === 'free' ? 'Anyone' : null;
+}
 const ranges = computed<HexRange[]>(() =>
   (template.value?.offsets ?? []).flatMap((o) => {
-    const tone = TONE[o.name];
+    const tone = TONE.value[o.name];
     return tone ? [{ name: o.name, start: o.offset, len: o.length, tone }] : [];
   }),
 );
@@ -384,7 +393,7 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
         </div>
         <div class="card-body space-y-4">
           <p class="rounded-lg border border-line bg-surface-2 p-3 font-mono text-[13px] break-all">
-            <span v-for="(s, i) in urlSegments" :key="i" :class="s.tone ? `${TONE_CLASS[s.tone]} rounded-sm` : ''" :title="s.name ?? undefined">{{ s.text }}</span>
+            <span v-for="(s, i) in urlSegments" :key="i" :class="s.tone ? 'rounded-sm' : ''" :style="toneStyle(s.tone)" :title="s.name ?? undefined">{{ s.text }}</span>
           </p>
           <dl v-if="macInput" class="info-dl">
             <dt>MAC input · {{ macInput.length }} B</dt>
@@ -399,7 +408,8 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
                 <tbody>
                   <tr v-for="o in template.offsets" :key="o.name">
                     <td class="font-medium">
-                      <span v-if="TONE[o.name]" class="mr-1.5 inline-block size-2.5 rounded-sm" :class="SWATCH[TONE[o.name] ?? '']" />{{ o.name }}
+                      {{ o.name }}
+                      <span v-if="toneWho(TONE[o.name])" class="vbadge ml-1.5" :style="toneStyle(TONE[o.name])">{{ toneWho(TONE[o.name]) }}</span>
                     </td>
                     <td class="mono">{{ o.offset }} <span class="text-subtle">0x{{ o.offset.toString(16).toUpperCase() }}</span></td>
                     <td class="mono">{{ o.length }}</td>

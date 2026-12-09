@@ -142,7 +142,7 @@ async function phoneTap() {
 
     <div v-if="isDemo" class="demo min-w-0 shrink overflow-hidden" title="Browser demo: simulated tag">
       <span class="hidden text-[11px] font-semibold min-[1600px]:inline">Demo</span>
-      <select v-model="demoPreset" class="select h-7 w-[150px] border-transparent bg-transparent text-xs text-violet min-[1600px]:w-[170px]" aria-label="Demo preset" title="Demo preset" :disabled="!app.reader?.connected" @change="loadDemoPreset">
+      <select v-model="demoPreset" class="select h-7 w-[180px] border-transparent bg-transparent text-xs text-violet" aria-label="Demo preset" title="Demo preset" :disabled="!app.reader?.connected" @change="loadDemoPreset">
         <option v-for="p in demoPresets" :key="p.id" :value="p.id">{{ p.label }}</option>
       </select>
       <button class="btn btn-ghost btn-sm text-violet" :disabled="!cardReady" title="Simulate an external NDEF read" aria-label="Simulate an external NDEF read" @click="phoneTap"><RadioTower :size="13" /><span class="hidden min-[1600px]:inline">NDEF read</span></button>

@@ -108,13 +108,10 @@ function describeCc(bytes: Uint8Array): ContentView {
       const id = (bytes[p + 2] << 8) | bytes[p + 3];
       const max = (bytes[p + 4] << 8) | bytes[p + 5];
       const read = bytes[p + 6];
-      if (t === 0x04) {
-        linkFile = fileName(id, 'NDEF');
-        facts.push({ label: linkFile, value: `${max} B · R ${read === 0x00 ? 'Anyone' : 'denied'}` });
-        // Who may write is decided by the file's own rules (the badges), not by the CC.
-      } else {
-        facts.push({ label: fileName(id, 'Data'), value: `${max} B` });
-      }
+      // The CC's read byte (what a phone sees); who may write is decided by the file's own rules.
+      const who = read === 0x00 ? 'Anyone' : read >= 0x80 && read <= 0x84 ? `Key ${read - 0x80}` : read === 0xff ? 'Never' : bytesToHex(new Uint8Array([read]));
+      const label = t === 0x04 ? (linkFile = fileName(id, 'NDEF')) : fileName(id, 'Data');
+      facts.push({ label, value: `${max} B · R ${who}` });
     }
     p += 2 + l;
   }

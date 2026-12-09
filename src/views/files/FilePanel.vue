@@ -273,7 +273,7 @@ async function applyRaw(phrase: string | null) {
           <p v-if="readError" class="field-error">{{ readError }}</p>
           <SessionGate v-if="readNeedsKey !== null" :key-no="readNeedsKey" what="Reading this file" />
           <template v-if="fileNo === 2 && settings?.sdmEnabled">
-            <p v-if="app.session" class="text-xs text-warn">Key {{ app.session.keyNo }} unlocked · no SDM mirroring · read ctr unchanged</p>
+            <p v-if="app.session" class="text-xs text-muted">Key {{ app.session.keyNo }} unlocked · no SDM mirroring · read ctr unchanged</p>
             <p v-else class="help mt-0">Offset 0 · SDM mirroring · read ctr +1</p>
           </template>
           <HexViewer v-if="data" :hex="data.data" :base-offset="data.offset" :ranges="readRanges" />

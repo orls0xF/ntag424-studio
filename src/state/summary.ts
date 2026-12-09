@@ -471,6 +471,16 @@ function noteKeys(keys: Exclude<KeysState, 'checking'>, which: number | 'all' = 
   state.keysNote = null;
 }
 
+/** SDM codes from the tag on the reader checked out with the factory value of these keys: they are factory keys. */
+export function noteFactoryKeys(keys: number[]): void {
+  if (!cardReady.value) return;
+  for (const k of new Set(keys)) {
+    if (!(k >= 0 && k <= 4)) continue;
+    state.keyStates[k] = 'factory';
+    rememberKey(k, FACTORY_KEY_HEX, 'factory');
+  }
+}
+
 /** Learns from any authentication attempt, wherever it was made. */
 function learnFromAuth(o: api.AuthOutcome): void {
   if (!(o.keyNo >= 0 && o.keyNo <= 4) || !cardReady.value) return;

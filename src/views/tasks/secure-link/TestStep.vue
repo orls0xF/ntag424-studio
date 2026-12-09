@@ -16,6 +16,7 @@ import type { SdmSettings, SunVerifyResult } from '../../../lib/types';
 import { isDemo, loadMock } from '../../../lib/bridge';
 import { plainError } from '../../../lib/plainErrors';
 import { call } from '../../../state/app';
+import { noteFactoryKeys } from '../../../state/summary';
 import LinkText from './LinkText.vue';
 import KeyNeed from '../read-write-check/KeyNeed.vue';
 import { choiceKeyRef, type KeyChoice } from '../read-write-check/keyChoice';
@@ -76,6 +77,12 @@ async function read() {
       }),
     );
     reads.value = [...reads.value, { url, counter: res.counter, verdict: res.verdict }].slice(-5);
+    if (res.verdict === 'valid' || res.verdict === 'replay') {
+      const factory: number[] = [];
+      if (piccNo.value !== null && piccChoice.value?.source === 'factory') factory.push(piccNo.value);
+      if (macNo.value !== null && (same.value ? piccChoice.value : macChoice.value)?.source === 'factory') factory.push(macNo.value);
+      noteFactoryKeys(factory);
+    }
     emit('checked', res.verdict === 'valid', url);
   } catch (e) {
     error.value = plainError(e);
@@ -123,12 +130,12 @@ const RESULT = {
         <ul class="space-y-1.5">
           <li v-for="(r, i) in [...reads].reverse()" :key="r.url" class="flex items-start gap-3" :class="i > 0 ? 'opacity-60' : ''">
             <span class="w-16 shrink-0 text-xs text-muted">{{ r.counter !== null ? `ctr ${r.counter}` : '—' }}</span>
-            <LinkText :url="r.url" class="min-w-0 flex-1" />
+            <LinkText :url="r.url" :picc-key="piccNo ?? undefined" :mac-key="macNo ?? undefined" class="min-w-0 flex-1" />
           </li>
         </ul>
       </div>
 
-      <p v-if="phoneUrl" class="text-xs text-muted">Demo read: <LinkText :url="phoneUrl" /></p>
+      <p v-if="phoneUrl" class="text-xs text-muted">Demo read: <LinkText :url="phoneUrl" :picc-key="piccNo ?? undefined" :mac-key="macNo ?? undefined" /></p>
     </template>
 
     <div class="flex flex-wrap gap-2">

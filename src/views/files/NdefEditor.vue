@@ -73,8 +73,11 @@ const tooBig = computed(() => preview.value.hex.length / 2 > size.value);
 const sdmOverlap = computed(() => {
   const s = props.settings;
   if (!s?.sdmEnabled) return false;
-  const end = preview.value.hex.length / 2;
-  return sdmRanges(s.sdm).some((r) => r.start < end);
+  const hex = preview.value.hex;
+  const end = hex.length / 2;
+  // The tag writes its codes over these bytes at every read: fine where the message holds placeholders ('0'), not over real text.
+  const placeholder = (i: number) => i >= end || hex.slice(i * 2, i * 2 + 2) === '30';
+  return sdmRanges(s.sdm).some((r) => r.name !== 'ENC data' && r.start < end && Array.from({ length: r.len }, (_, k) => r.start + k).some((i) => !placeholder(i)));
 });
 
 async function readCurrent() {

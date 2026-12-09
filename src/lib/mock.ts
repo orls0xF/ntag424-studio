@@ -153,7 +153,7 @@ const state = {
               version: 0,
               status: 'active' as KeyStatus,
               createdAt: '2026-11-30T09:00:00.000Z',
-              note: 'Factory default',
+              note: 'factory', // FACTORY_NOTE: how the app files a factory key
             })),
           },
         ],

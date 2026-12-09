@@ -127,7 +127,7 @@ export interface FileView {
   readConds: AccessCond[] | null;
   /** Conditions that allow writing (Write or Read & write). */
   writeConds: AccessCond[] | null;
-  /** 'Anyone', 'Key 2 or Key 3', 'Nobody'… */
+  /** 'Anyone', 'Key 2 or Key 3', 'Never'… */
   readWho: string;
   writeWho: string;
   /**

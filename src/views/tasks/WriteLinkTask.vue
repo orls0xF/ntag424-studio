@@ -220,13 +220,13 @@ function openRead() {
       <template #address>
         <div class="max-w-2xl space-y-3">
           <div>
-            <label class="label" for="wl-url">URI</label>
+            <label class="sr-only" for="wl-url">URI</label>
             <input
               id="wl-url"
               v-model="address"
               class="input text-[14px]"
               :class="{ invalid: !!check.problem }"
-              placeholder="https://example.com/page"
+              placeholder="https://…"
               autocomplete="off"
               spellcheck="false"
               autofocus
@@ -240,7 +240,6 @@ function openRead() {
             </p>
           </div>
 
-          <RiskNotice v-if="summary.link.dynamic" variant="warning" title="Replaces the SDM URI" />
         </div>
       </template>
 

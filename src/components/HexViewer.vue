@@ -40,10 +40,27 @@ const hover = ref<number | null>(null);
 function rangeAt(abs: number): HexRange | undefined {
   return props.ranges.find((r) => abs >= r.start && abs < r.start + r.len);
 }
+/** A key's or Anyone's colour (the chip's), for tones 'key-N' / 'free'; null for the named tones. */
+function toneVars(tone: string): { fill: string; ink: string } | null {
+  if (tone === 'free') return { fill: 'var(--access-free)', ink: 'var(--access-free-ink)' };
+  const m = /^key-([0-4])$/.exec(tone);
+  return m ? { fill: `var(--key-${m[1]})`, ink: `var(--key-${m[1]}-ink)` } : null;
+}
 function cls(abs: number): string {
   const r = rangeAt(abs);
-  const base = r ? (TONES[r.tone] ?? TONES.accent) : '';
+  const base = r && !toneVars(r.tone) ? (TONES[r.tone] ?? TONES.accent) : '';
   return hover.value === abs ? `${base} outline outline-1 outline-accent` : base;
+}
+function sty(abs: number): Record<string, string> | undefined {
+  const r = rangeAt(abs);
+  const v = r ? toneVars(r.tone) : null;
+  return v ? { color: v.ink, background: `color-mix(in srgb, ${v.fill} 16%, transparent)` } : undefined;
+}
+/** Legend label of a key-coloured range: the key's name (a colour alone never stands for a key). */
+function who(tone: string): string | null {
+  if (tone === 'free') return 'Anyone';
+  const m = /^key-([0-4])$/.exec(tone);
+  return m ? `Key ${m[1]}` : null;
 }
 const hoverInfo = computed(() => {
   if (hover.value === null) return null;
@@ -69,6 +86,7 @@ const hoverInfo = computed(() => {
                 :key="i"
                 class="inline-block w-[1.6rem] rounded-sm text-center"
                 :class="[cls(row.offset + i), i === 8 ? 'ml-2' : '']"
+                :style="sty(row.offset + i)"
                 @mouseenter="hover = row.offset + i"
               >{{ byteHex(b) }}</span>
             </td>
@@ -78,6 +96,7 @@ const hoverInfo = computed(() => {
                 :key="i"
                 class="inline-block w-[0.62rem] text-center"
                 :class="cls(row.offset + i)"
+                :style="sty(row.offset + i)"
                 @mouseenter="hover = row.offset + i"
               >{{ asciiChar(b) }}</span>
             </td>
@@ -88,7 +107,8 @@ const hoverInfo = computed(() => {
     <div class="flex min-h-8 flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-1.5 text-xs text-muted">
       <div class="flex flex-wrap items-center gap-2">
         <span v-for="r in ranges" :key="r.name + r.start" class="inline-flex items-center gap-1.5">
-          <span class="inline-block size-2.5 rounded-sm" :class="SWATCH[r.tone] ?? SWATCH.accent" />
+          <span v-if="toneVars(r.tone)" class="vbadge" :style="{ '--bc': toneVars(r.tone)!.fill, '--bi': toneVars(r.tone)!.ink }">{{ who(r.tone) }}</span>
+          <span v-else class="inline-block size-2.5 rounded-sm" :class="SWATCH[r.tone] ?? SWATCH.accent" />
           {{ r.name }} <span class="mono text-subtle">@{{ r.start }}+{{ r.len }}</span>
         </span>
       </div>

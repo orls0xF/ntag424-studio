@@ -15,7 +15,12 @@ import { linkCodeSpans } from '../../../lib/secureLink';
 
 const props = withDefaults(defineProps<{ url: string; piccKey?: number; macKey?: number }>(), { piccKey: 1, macKey: 2 });
 
+/** A template with {PICC} / {MAC} tokens: the tokens tinted like the codes. */
+const tokenParts = computed(() =>
+  /\{(PICC|MAC)\}/.test(props.url) ? props.url.split(/(\{PICC\}|\{MAC\})/).filter(Boolean).map((t) => ({ t, k: t === '{PICC}' ? props.piccKey : t === '{MAC}' ? props.macKey : null })) : null,
+);
 const parts = computed(() => {
+  if (tokenParts.value) return null;
   const s = linkCodeSpans(props.url);
   if (!s) return null;
   const u = props.url;
@@ -34,6 +39,12 @@ function tint(k: number) {
     <template v-if="parts"
       >{{ parts.head }}<span class="rounded-sm" :style="tint(piccKey)" :title="`PICCData · ${keyShort(piccKey)}`">{{ parts.p }}</span>{{ parts.mid
       }}<span class="rounded-sm" :style="tint(macKey)" :title="`SDMMAC · ${keyShort(macKey)}`">{{ parts.c }}</span>{{ parts.tail }}</template
+    >
+    <template v-else-if="tokenParts"
+      ><template v-for="(x, i) in tokenParts" :key="i"
+        ><span v-if="x.k !== null" class="rounded-sm" :style="tint(x.k)">{{ x.t }}</span
+        ><template v-else>{{ x.t }}</template></template
+      ></template
     >
     <template v-else>{{ url }}</template>
   </span>

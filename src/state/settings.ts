@@ -38,7 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
   revealSeconds: 20,
   verifyKeyChange: true,
   sdm: {
-    url: 'https://verify.example.com/t?p={PICC}&c={MAC}',
+    url: '',
     piccKey: 1,
     macKey: 2,
     ctrRetKey: 1,

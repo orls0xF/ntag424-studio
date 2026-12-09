@@ -60,9 +60,14 @@ function bestSource(): KeyChoice['source'] {
   return props.initial;
 }
 const source = ref<KeyChoice['source']>(bestSource());
+/** The app already has the key (unlocked, known, factory accepted): only that choice shows, the others on request. */
+const showAll = ref(!(sessionOk.value || known.value || factoryKnown.value));
 // The unlocked key or the known value went away: back to the first choice.
 watch([sessionOk, known], () => {
-  if ((source.value === 'session' && !sessionOk.value) || (source.value === 'known' && !known.value)) source.value = bestSource();
+  if ((source.value === 'session' && !sessionOk.value) || (source.value === 'known' && !known.value)) {
+    source.value = bestSource();
+    showAll.value = true;
+  }
 });
 const picked = ref<string>('');
 /** The user chose a saved tag themselves: keep it. */
@@ -153,9 +158,9 @@ watch(
 
 <template>
   <div class="space-y-2" role="radiogroup">
-    <ChoiceOption v-if="sessionOk" v-model="source" :name="name" value="session" title="Unlocked" :description="`Key ${keyNo} · this window`" />
-    <ChoiceOption v-if="known" v-model="source" :name="name" value="known" :title="knownPair ? 'Known values' : 'Known value'" :description="known.source" />
-    <ChoiceOption v-model="source" :name="name" value="vault" title="Your keys">
+    <ChoiceOption v-if="sessionOk && (showAll || source === 'session')" v-model="source" :name="name" value="session" title="Unlocked" :description="`Key ${keyNo} · this window`" />
+    <ChoiceOption v-if="known && (showAll || source === 'known')" v-model="source" :name="name" value="known" :title="knownPair ? 'Known values' : 'Known value'" :description="known.source" />
+    <ChoiceOption v-if="showAll || source === 'vault'" v-model="source" :name="name" value="vault" title="Your keys">
       <VaultUnlock v-if="!unlocked">
         <template #missing>
           <p class="text-muted">No keys file yet</p>
@@ -176,9 +181,9 @@ watch(
       </template>
     </ChoiceOption>
 
-    <ChoiceOption v-model="source" :name="name" value="factory" title="Factory keys" description="All zeros" />
+    <ChoiceOption v-if="showAll || source === 'factory'" v-model="source" :name="name" value="factory" title="Factory keys" description="All zeros" />
 
-    <ChoiceOption v-model="source" :name="name" value="paste" title="Paste" description="32 hex characters">
+    <ChoiceOption v-if="showAll || source === 'paste'" v-model="source" :name="name" value="paste" title="Paste" description="32 hex characters">
       <div class="max-w-md space-y-2">
         <div class="relative">
           <input
@@ -218,5 +223,6 @@ watch(
         </template>
       </div>
     </ChoiceOption>
+    <button v-if="!showAll" type="button" class="text-[12px] text-accent hover:underline" @click="showAll = true">Other source</button>
   </div>
 </template>

@@ -8,6 +8,7 @@
 //                                  progress: live status per key (Saved / Written / Verified)
 import { Check, CircleCheck, CircleDashed, CircleHelp, CircleX, Dices, LoaderCircle, TriangleAlert } from '@lucide/vue';
 import { randomKeyHex } from '../../../state/knownKeys';
+import KeyMark from '../../../chip/KeyMark.vue';
 import { keyLabel, rowProblem, type KeyRow } from './replaceKeys';
 
 defineProps<{ rows: KeyRow[]; mode: 'review' | 'progress' }>();
@@ -38,13 +39,13 @@ function steps(r: KeyRow): { label: string; state: 'yes' | 'no' | 'maybe' }[] {
 <template>
   <ol class="divide-y divide-line">
     <li v-for="r in rows" :key="r.keyNo" class="flex items-center gap-3 py-2.5">
-      <component :is="mode === 'progress' ? icon(r).is : CircleDashed" :size="18" class="shrink-0" :class="mode === 'progress' ? icon(r).cls : 'text-subtle'" aria-hidden="true" />
-      <label v-if="mode === 'review'" class="flex w-20 shrink-0 items-center gap-2 font-semibold">
+      <component :is="icon(r).is" v-if="mode === 'progress'" :size="18" class="shrink-0" :class="icon(r).cls" aria-hidden="true" />
+      <label v-if="mode === 'review'" class="flex w-28 shrink-0 items-center gap-2 font-semibold">
         <input v-model="r.include" type="checkbox" class="checkbox" :aria-label="`Replace ${keyLabel(r.keyNo)}`" />
-        {{ keyLabel(r.keyNo) }}
+        <KeyMark :key-no="r.keyNo" :length="22" /> {{ keyLabel(r.keyNo) }}
       </label>
-      <div v-else class="w-20 shrink-0 font-semibold" :class="{ 'text-subtle': !r.include }">
-        {{ keyLabel(r.keyNo) }}
+      <div v-else class="flex w-24 shrink-0 items-center gap-2 font-semibold" :class="{ 'text-subtle': !r.include }">
+        <KeyMark :key-no="r.keyNo" :length="22" /> {{ keyLabel(r.keyNo) }}
       </div>
 
       <!-- Review: old → new value, version -->

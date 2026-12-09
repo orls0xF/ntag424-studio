@@ -46,7 +46,6 @@ const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', conf
 <template>
   <div class="space-y-4">
 
-    <VaultUnlock v-if="!vaultUnlocked" />
 
     <ul class="divide-y divide-line">
       <!-- Keys -->
@@ -57,7 +56,7 @@ const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', conf
         :value="keysValue"
         :skip-label="st.keys === 'fail' ? 'Lock with factory keys' : 'Skip check'"
       >
-        <p v-if="summary.keys === 'factory'">PICC / MAC can be forged</p>
+        <p v-if="summary.keys === 'factory'">Anyone can unlock Key 0</p>
         <p v-else>Check = one factory try</p>
         <p v-if="summary.keysNote" class="mt-1 text-danger">{{ summary.keysNote }}</p>
         <template v-if="st.keys !== 'ok'" #actions>
@@ -121,7 +120,7 @@ const backupValue = computed(() => ({ none: 'not confirmed', made: 'saved', conf
       <!-- Backup -->
       <ChecklistItem v-model:skip="s.skip.backup" title="Backup" :status="st.backup" :value="backupValue" skip-label="Skip backup">
         <p v-if="s.backupError" class="mt-1 text-danger">{{ s.backupError }}</p>
-        <p v-if="!vaultUnlocked" class="mt-1">Your keys locked</p>
+        <VaultUnlock v-if="!vaultUnlocked" class="mt-1" />
         <template v-if="st.backup !== 'ok'" #actions>
           <button v-if="vaultUnlocked" type="button" class="btn btn-sm" :disabled="s.backupBusy" @click="list.backupNow()">
             <LoaderCircle v-if="s.backupBusy" :size="13" class="spin" /><DatabaseBackup v-else :size="13" /> Back up…

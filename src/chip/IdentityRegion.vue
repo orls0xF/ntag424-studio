@@ -29,7 +29,7 @@ const made = computed(() => {
     <p v-if="uidText" class="uid cx-etched" :class="{ ghost: !summary.identified, 'shrink-0': compact }">{{ uidText }}</p>
     <p v-else class="uid cx-etched hidden-uid">Random ID</p>
     <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] text-muted" :class="compact ? 'flex-nowrap overflow-hidden' : 'mt-1'">
-      <span class="font-medium text-fg">{{ summary.productName ?? 'NTAG 424 DNA' }}</span>
+      <span class="font-medium text-fg">{{ summary.productName ?? (present ? '…' : '–') }}</span>
       <template v-if="made"><span>·</span><span class="font-mono" title="Production year and week">{{ made }}</span></template>
     </p>
     </div>

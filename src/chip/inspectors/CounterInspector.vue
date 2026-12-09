@@ -2,7 +2,7 @@
 // SDM read counter inspector, in two zones.
 //   INFO     value (GetFileCounters when the access right allows it, otherwise
 //            the counter of the last link checked on this computer), where it
-//            appears in the NDEF URI (p= / plain), the c= key, who may read it, limit
+//            appears in the NDEF URI (PICC / plain), the MAC key, who may read it (R), limit
 //   ACTIONS  Read counter (not counted as a read), Set up SDM (when off), Check link
 import { computed, ref } from 'vue';
 import { RefreshCw, SearchCheck, ShieldCheck } from '@lucide/vue';
@@ -13,6 +13,7 @@ import { lastAccepted } from '../../views/tasks/read-write-check/checkLink';
 import { fileViews, present, readTapCounter, summary } from '../chipState';
 import { accessColor, accessInk, accessLabel, isKeyNo, keyColor, keyInk, keyShort } from '../keys';
 import ActionButton from '../ActionButton.vue';
+import SealIcon from '../SealIcon.vue';
 import PanelZones from '../panel/PanelZones.vue';
 
 const fs = computed(() => summary.files[2].settings);
@@ -42,7 +43,7 @@ const shown = computed<{ value: number | null; source: 'tag' | 'link' | null }>(
 
 /** Who may read the count directly (GetFileCounters). */
 const ctrRet = computed(() => sdm.value?.ctrRet ?? null);
-/** Where the count appears in the link: hidden in p= (made with a key), in plain text, or not at all. */
+/** Where the count appears in the link: hidden in PICC (made with a key), in plain text, or not at all. */
 const inLink = computed<{ kind: 'hidden'; key: number } | { kind: 'plain' } | { kind: 'none' }>(() => {
   const s = sdm.value;
   if (!s || !s.readCtrMirror) return { kind: 'none' };
@@ -83,7 +84,7 @@ async function readNow() {
           <template v-else>unknown</template>
         </dd>
         <dt><Explain term="SDM">SDM</Explain></dt>
-        <dd><span class="vbadge" :class="mode === 'on' ? 'vbadge-ok' : ''">{{ mode === 'on' ? 'on' : mode === 'off' ? 'off' : '–' }}</span></dd>
+        <dd>{{ mode === 'on' ? 'on' : mode === 'off' ? 'off' : '–' }}</dd>
         <template v-if="mode === 'on' && sdm">
           <dt>In URI</dt>
           <dd>
@@ -94,17 +95,16 @@ async function readNow() {
             <template v-else-if="inLink.kind === 'plain'">plain</template>
             <template v-else>no</template>
           </dd>
-          <dt>CMAC</dt>
+          <dt>MAC</dt>
           <dd>
             <template v-if="signKey !== null">
-              <span class="mono">MAC</span>
               <span class="vbadge" :style="{ '--bc': keyColor(signKey), '--bi': keyInk(signKey) }">{{ keyShort(signKey) }}</span>
             </template>
             <template v-else>none</template>
           </dd>
-          <dt>GetFileCounters</dt>
+          <dt>R</dt>
           <dd>
-            <span v-if="ctrRet !== null" class="vbadge" :style="{ '--bc': accessColor(ctrRet), '--bi': accessInk(ctrRet) }">{{ accessLabel(ctrRet) }}</span>
+            <span v-if="ctrRet !== null" class="vbadge" :style="{ '--bc': accessColor(ctrRet), '--bi': accessInk(ctrRet) }"><SealIcon v-if="ctrRet === NEVER" :size="11" />{{ accessLabel(ctrRet) }}</span>
           </dd>
           <template v-if="sdm.readCtrLimitEnabled && sdm.readCtrLimit !== null">
             <dt>Limit</dt>

@@ -109,7 +109,7 @@ export function useLockChecklist() {
       if (gen !== app.cardGeneration) return;
       if (r.verdict === 'valid' || r.verdict === 'replay') {
         state.test = 'valid';
-        state.testNote = `Valid · ${state.testUsedVault ? 'Your keys' : 'factory keys'}${r.counter !== null ? ` · read ctr ${r.counter}` : ''}`;
+        state.testNote = `${state.testUsedVault ? 'Your keys' : 'factory keys'}${r.counter !== null ? ` · read ctr ${r.counter}` : ''}`;
       } else if (r.verdict === 'invalid' && !state.testUsedVault && !app.vault?.unlocked && summary.keys !== 'factory') {
         state.test = 'unsure';
         state.testNote = 'Your keys locked';

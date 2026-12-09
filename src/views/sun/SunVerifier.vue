@@ -143,7 +143,7 @@ const VERDICT = {
       <form class="card-body space-y-4" @submit.prevent="verify">
         <div>
           <label class="label" for="sv-url">URL</label>
-          <textarea id="sv-url" v-model="url" rows="3" class="textarea mono" placeholder="https://…?p=…&m=…" spellcheck="false" />
+          <textarea id="sv-url" v-model="url" rows="3" class="textarea mono" placeholder="https://…" spellcheck="false" />
         </div>
         <div>
           <div class="mb-1 flex items-center justify-between">

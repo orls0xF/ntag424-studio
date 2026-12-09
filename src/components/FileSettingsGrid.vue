@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Decoded file settings as plain label / value rows (INFO only, nothing here is
 // a control): file, comm mode, size, type, SDM, the four access rights and,
-// when SDM is on, its options, p= / c= keys, GetFileCounters and offsets.
+// when SDM is on, its options, PICC / MAC keys, GetFileCounters and offsets.
 import { computed } from 'vue';
 import type { FileSettings } from '../lib/types';
 import { NEVER, SDM_OFFSET_FIELDS, commModeLabel, sdmFieldPresence } from '../lib/fileSettings';
@@ -57,7 +57,7 @@ const offsets = computed(() => {
       <dt>Type</dt>
       <dd>{{ settings.fileType === 0 ? 'Standard data' : `Type ${settings.fileType}` }}</dd>
       <dt>SDM</dt>
-      <dd><span class="vbadge" :class="settings.sdmEnabled ? 'vbadge-ok' : ''">{{ settings.sdmEnabled ? 'on' : 'off' }}</span></dd>
+      <dd>{{ settings.sdmEnabled ? 'on' : 'off' }}</dd>
     </dl>
 
     <p class="info-title">Access</p>
