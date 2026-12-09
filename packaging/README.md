@@ -1,23 +1,22 @@
 # Packaging
 
-Installers are built by `.github/workflows/release.yml` when a tag `vX.Y.Z` is
-pushed (it must match `version` in `src-tauri/tauri.conf.json`). The workflow
-creates a **draft** release; nothing is public until it is published by hand.
+**Release button:** GitHub → Actions → **Release** → *Run workflow* → type the
+version (e.g. `0.2.0`). `.github/workflows/release.yml` then sets the version,
+tags it, builds macOS (universal `.dmg`, not signed), Windows (`.msi`, setup
+`.exe`) and Linux (`.AppImage`), publishes the release, updates the Homebrew
+tap and opens the winget PR. The repository must be public for the downloads.
 
-| Channel | File | Where it goes |
+| Channel | Source here | Updated by the workflow when this secret is set |
 |---|---|---|
-| Homebrew | `homebrew/ntag424-studio.rb` | `Casks/` of the tap repo `orls0xF/homebrew-tap` |
-| winget | `winget/*.yaml` | PR to `microsoft/winget-pkgs` under `manifests/o/orls0xF/NTAG424Studio/<version>/` |
-| Linux | `.AppImage` | attached to the GitHub release |
+| Homebrew | `homebrew/ntag424-studio.rb` | `TAP_TOKEN`: fine-grained PAT with contents write on `orls0xF/homebrew-tap` |
+| winget | `winget/*.yaml` | `WINGET_TOKEN`: classic PAT, `public_repo` + `workflow`; needs a fork of `microsoft/winget-pkgs` |
+| Linux | — | attached to the release |
 
-Steps for a release (the repository must be public, or the downloads fail):
+One-time setup before the first public release:
 
-1. Bump `version` in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`.
-2. `git tag v0.1.0 && git push origin v0.1.0`, wait for the Release workflow.
-3. Check the draft release on GitHub and publish it.
-4. `packaging/update.sh 0.1.0` fills versions and SHA-256 here.
-5. Copy the cask to the tap repo; submit the winget manifests
-   (`wingetcreate submit packaging/winget`).
-
-macOS builds are not signed: the first launch needs System Settings > Privacy &
-Security > Open Anyway.
+1. Create the public repo `orls0xF/homebrew-tap` (empty is fine) and the
+   `TAP_TOKEN` secret.
+2. Fork `microsoft/winget-pkgs` and add the `WINGET_TOKEN` secret.
+3. winget needs the first version submitted by hand: after the first release run
+   `packaging/update.sh <version>` and `wingetcreate submit packaging/winget`.
+   Later versions go through the workflow.
