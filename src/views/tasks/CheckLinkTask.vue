@@ -3,6 +3,7 @@
 // reader), 2) say where the tag's keys are, 3) see a plain verdict: genuine and
 // new tap, copied or reused, not valid, or cannot check. The check runs offline
 // (sunVerify); the tag is only read, and only when the user asks.
+import { spacedHex } from '../../lib/hex';
 import { computed, onMounted, ref } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, Radio, TriangleAlert } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -21,6 +22,8 @@ import { taskById } from './tasks';
 import { FACTORY_KEY_HEX, knownKey } from '../../state/knownKeys';
 import { keyStates } from '../../chip/chipState';
 import { isKeyNo } from '../../chip/keys';
+import { keyVersions, savedKey } from '../../chip/keysui/keyFacts';
+import type { KeyNo } from '../../chip/chipState';
 
 const task = taskById('check-link');
 const { summary } = useTagSummary();
@@ -70,6 +73,8 @@ onMounted(loadTagSettings);
 
 /** The file read from the tag and its link: SUN offsets come from it when the link is unchanged. */
 const tagFile = ref<{ url: string; hex: string } | null>(null);
+// A link handed over from the chip is the one last read from this tag: its file is known too.
+if (url.value && summary.ndef && summary.link.url === url.value) tagFile.value = { url: url.value, hex: summary.ndef.fileHex };
 
 async function readFromTag() {
   reading.value = true;
@@ -105,6 +110,16 @@ const knownPair = computed(() => {
   const sig = hex(sdm.fileRead);
   const meta = isKeyNo(sdm.metaRead) ? hex(sdm.metaRead) : sig;
   return sig && meta ? { meta, sig } : null;
+});
+
+/** Keys offered first: the factory keys when the link is this tag's and its SDM keys look factory (version 00, nothing saved). */
+const keysInitial = computed<'vault' | 'factory'>(() => {
+  const sdm = tagSdm.value;
+  if (!sdm || !tagFile.value || tagFile.value.url !== url.value.trim()) return 'vault';
+  const ks = [sdm.metaRead, sdm.fileRead].filter(isKeyNo);
+  const factoryLike = (k: KeyNo) =>
+    keyStates.value[k] === 'factory' || knownKey(k)?.source === 'factory' || (keyStates.value[k] !== 'custom' && keyVersions[k]?.value === 0 && !savedKey(k).current);
+  return ks.length && ks.every(factoryLike) ? 'factory' : 'vault';
 });
 
 // ---- step 3: the result
@@ -233,7 +248,7 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
       <template #keys>
         <div class="max-w-3xl">
 
-          <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key initial="vault" :known-pair="knownPair" />
+          <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key :initial="keysInitial" :known-pair="knownPair" />
         </div>
       </template>
 
@@ -247,7 +262,7 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
               <div class="mt-1 space-y-1 text-fg/90">
                 <template v-if="outcome.kind === 'genuine'">
                   <p>
-                    <span class="font-semibold">{{ outcome.tagName ?? outcome.uid ?? 'unknown UID' }}</span>
+                    <span class="font-semibold">{{ outcome.tagName ?? (outcome.uid ? spacedHex(outcome.uid) : 'unknown UID') }}</span>
                     <template v-if="outcome.counter !== null"> · read ctr {{ outcome.counter }}<template v-if="outcome.firstSeen"> · first check</template></template>
                   </p>
                   <p v-if="outcome.counter === null">No read ctr: replay not detectable</p>
@@ -271,7 +286,7 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
                   <!-- the verdict line above already names the UID (valid) and the counter (valid, replayed) -->
                   <template v-if="!(outcome.kind === 'genuine' && !outcome.tagName)">
                     <dt>UID</dt>
-                    <dd class="mono">{{ outcome.result.uid ?? '—' }}</dd>
+                    <dd class="mono">{{ outcome.result.uid ? spacedHex(outcome.result.uid) : '—' }}</dd>
                   </template>
                   <template v-if="outcome.kind !== 'genuine' && outcome.kind !== 'reused'">
                     <dt>Read ctr</dt>

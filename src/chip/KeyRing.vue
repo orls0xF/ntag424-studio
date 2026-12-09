@@ -12,6 +12,7 @@
 // the keys, Enter or Space selects one; a focused key lights its traces too.
 import { computed, ref } from 'vue';
 import { TriangleAlert } from '@lucide/vue';
+import { app } from '../state/app';
 import { activeKey, chip, hoverKey, keyOpens, keyStates, present, select, KEY_NUMBERS, type KeyNo } from './chipState';
 import { keyInk } from './keys';
 import KeyGlyph from './KeyGlyph.vue';
@@ -60,7 +61,7 @@ function onKeydown(e: KeyboardEvent, n: KeyNo) {
       type="button"
       :tabindex="n === tabKey ? 0 : -1"
       class="key cx-dimmable"
-      :class="{ selected: chip.selected === `key:${n}`, unlocked: activeKey === n, [`st-${states[n]}`]: true }"
+      :class="{ selected: chip.selected === `key:${n}` && (present || app.swapping), unlocked: activeKey === n, [`st-${states[n]}`]: true }"
       :style="{ '--kc': `var(--key-${n})`, '--ki': keyInk(n) }"
       :data-opens="String(n)"
       :data-trace="`key:${n}`"

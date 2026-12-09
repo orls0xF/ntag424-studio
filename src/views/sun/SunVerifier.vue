@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Offline SUN verifier: paste a URL, pick the SDM settings source and keys,
 // and see the decrypted UID, counter, MAC check and verdict.
+import { spacedHex } from '../../lib/hex';
 import { computed, onActivated, ref, watch } from 'vue';
 import { CircleCheck, CircleHelp, CircleX, Hand, History, LoaderCircle, Radio, ShieldCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
@@ -228,7 +229,7 @@ const VERDICT = {
           <dl class="dl">
             <dt>UID</dt>
             <dd class="flex items-center gap-1">
-              <span class="mono font-semibold">{{ result.uid ?? '—' }}</span>
+              <span class="mono font-semibold">{{ result.uid ? spacedHex(result.uid) : '—' }}</span>
               <CopyButton v-if="result.uid" :value="result.uid" />
             </dd>
             <dt>Counter</dt>

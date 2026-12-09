@@ -29,6 +29,7 @@ import { FREE, NEVER, settingsToInput } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call, openAuth, openTask } from '../../state/app';
 import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
+import { keyVersions, readKeyVersion } from '../keysui/keyFacts';
 import { toast } from '../../state/toasts';
 import { reopenRef } from '../../state/knownKeys';
 import KeyMark from '../KeyMark.vue';
@@ -116,9 +117,14 @@ async function turnOff(phrase: string | null) {
 }
 
 /** Check link: the link last read from the tag, when it is an SDM link; else an empty form. */
-function checkLink() {
-  if (summary.link.dynamic && summary.link.url) checkThisLink(summary.link.url);
-  else openTask('check-link');
+async function checkLink() {
+  const url = summary.link.dynamic ? summary.link.url : null;
+  if (!url) return openTask('check-link');
+  // Key versions (read-only) tell whether the SDM keys are still the factory ones, to offer those first.
+  const sdm = view.value.settings?.sdm;
+  const ks = sdm ? [sdm.metaRead, sdm.fileRead].filter(isKeyNo) : [];
+  await Promise.all(ks.filter((k) => keyVersions[k] === undefined).map((k) => readKeyVersion(k)));
+  checkThisLink(url);
 }
 </script>
 

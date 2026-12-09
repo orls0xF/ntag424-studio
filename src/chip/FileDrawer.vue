@@ -21,7 +21,7 @@ import { Binary, Lock, LockOpen, Type } from '@lucide/vue';
 import KeyMark from './KeyMark.vue';
 import { app } from '../state/app';
 import Explain from '../components/Explain.vue';
-import { chip, fileViews, select, summary, type FileNo } from './chipState';
+import { chip, fileViews, present, select, summary, type FileNo } from './chipState';
 import { RIGHTS, RIGHT_LABELS, accessColor, effectiveCond, keyInk, keyShort, keysOf, opensAttr, type Right } from './keys';
 import { FILE_TECH, TERMS } from './terms';
 import PermissionBadge from './PermissionBadge.vue';
@@ -34,7 +34,7 @@ const PAD_LABEL: Record<Right, string> = { read: 'R', write: 'W', readWrite: 'RW
 
 const view = computed(() => fileViews.value[props.fileNo]);
 const tech = computed(() => FILE_TECH[props.fileNo]);
-const selected = computed(() => chip.selected === `file:${props.fileNo}`);
+const selected = computed(() => chip.selected === `file:${props.fileNo}` && (present.value || app.swapping));
 const mode = computed(() => chip.view[props.fileNo]);
 const readCond = computed(() => (view.value.readConds ? effectiveCond(view.value.readConds) : null));
 const readColor = computed(() => (readCond.value === null ? 'var(--c-subtle)' : accessColor(readCond.value)));

@@ -10,10 +10,12 @@
 //   default   the region's drawing
 //   aside     extra content at the right of the caption row
 import { computed } from 'vue';
-import { chip, select, type ChipPart } from './chipState';
+import { app } from '../state/app';
+import { chip, present, select, type ChipPart } from './chipState';
 
 const props = defineProps<{ caption: string; part?: ChipPart }>();
-const selected = computed(() => !!props.part && chip.selected === props.part);
+// Outlined only while the inspector shows it (a tag on the reader).
+const selected = computed(() => !!props.part && chip.selected === props.part && (present.value || app.swapping));
 
 function pick() {
   if (props.part) select(props.part);

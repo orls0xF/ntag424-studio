@@ -243,20 +243,22 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
       </form>
       <div v-else class="act-grid">
         <ActionButton
+          v-if="configFacts.randomId.state !== 'on'"
+          :class="{ wide: configFacts.lrp.state === 'on' }"
           label="Random ID on"
           :icon="Fingerprint"
           :needs="0"
           danger
-          :disabled-reason="configFacts.randomId.state === 'on' ? 'Already on' : null"
           trace-id="settings:change"
           @click="ridError = null; ridOpen = true"
         />
         <ActionButton
+          v-if="configFacts.lrp.state !== 'on'"
+          :class="{ wide: configFacts.randomId.state === 'on' }"
           label="LRP on"
           :icon="Binary"
           :needs="0"
           danger
-          :disabled-reason="configFacts.lrp.state === 'on' ? 'Already on' : null"
           @click="lrpError = null; lrpOpen = true"
         />
         <ActionButton class="wide" label="Failed-auth counter" edit :needs="0" @click="openCtrForm" />
