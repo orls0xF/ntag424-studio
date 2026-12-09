@@ -4,10 +4,11 @@
 //
 // Props
 //   rows: KeyRow[]                 from useKeyReplacement()
-//   mode: 'review' | 'progress'    review: what each key is now and what it becomes;
+//   mode: 'review' | 'progress'    review: per key include/skip, new value (editable), version, old value;
 //                                  progress: live status per key (Saved / Written / Verified)
-import { Check, CircleCheck, CircleDashed, CircleHelp, CircleX, LoaderCircle, MoveRight, TriangleAlert } from '@lucide/vue';
-import { keyLabel, type KeyRow } from './replaceKeys';
+import { Check, CircleCheck, CircleDashed, CircleHelp, CircleX, Dices, LoaderCircle, TriangleAlert } from '@lucide/vue';
+import { randomKeyHex } from '../../../state/knownKeys';
+import { keyLabel, rowProblem, type KeyRow } from './replaceKeys';
 
 defineProps<{ rows: KeyRow[]; mode: 'review' | 'progress' }>();
 
@@ -38,21 +39,40 @@ function steps(r: KeyRow): { label: string; state: 'yes' | 'no' | 'maybe' }[] {
   <ol class="divide-y divide-line">
     <li v-for="r in rows" :key="r.keyNo" class="flex items-center gap-3 py-2.5">
       <component :is="mode === 'progress' ? icon(r).is : CircleDashed" :size="18" class="shrink-0" :class="mode === 'progress' ? icon(r).cls : 'text-subtle'" aria-hidden="true" />
-      <div class="w-20 shrink-0 font-semibold">
+      <label v-if="mode === 'review'" class="flex w-20 shrink-0 items-center gap-2 font-semibold">
+        <input v-model="r.include" type="checkbox" class="checkbox" :aria-label="`Replace ${keyLabel(r.keyNo)}`" />
+        {{ keyLabel(r.keyNo) }}
+      </label>
+      <div v-else class="w-20 shrink-0 font-semibold" :class="{ 'text-subtle': !r.include }">
         {{ keyLabel(r.keyNo) }}
       </div>
 
-      <!-- Review: now → new -->
-      <div v-if="mode === 'review'" class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-muted">
-        <span>{{ r.currentIsFactory ? 'factory' : 'saved' }}</span>
-        <MoveRight :size="14" class="text-subtle" aria-label="becomes" />
-        <span class="text-fg">random</span>
-        <span v-if="r.keyNo === 0" class="vbadge">last</span>
+      <!-- Review: old → new value, version -->
+      <div v-if="mode === 'review'" class="min-w-0 flex-1" :class="{ 'opacity-50': !r.include }">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <input
+            v-if="r.keyNo !== 0"
+            v-model="r.oldHex"
+            class="input mono h-8 w-[200px] text-[11.5px]"
+            :placeholder="`old: ${r.currentIsFactory ? 'factory' : r.current.kind === 'vault' ? 'Your keys' : 'known'}`"
+            aria-label="Old value"
+            autocomplete="off"
+            spellcheck="false"
+            :disabled="!r.include"
+          />
+          <span v-else class="w-[200px] text-muted">old: {{ r.currentIsFactory ? 'factory' : 'checked' }} · last</span>
+          <span class="text-subtle">→</span>
+          <input v-model="r.newHex" class="input mono h-8 min-w-0 flex-1 text-[11.5px]" aria-label="New value" autocomplete="off" spellcheck="false" :disabled="!r.include" />
+          <button type="button" class="btn btn-sm btn-icon" title="Random" aria-label="Random value" :disabled="!r.include" @click="r.newHex = randomKeyHex()"><Dices :size="13" /></button>
+          <input v-model.number="r.version" type="number" min="0" max="255" class="input mono h-8 w-16 text-[11.5px]" title="Version" aria-label="Version" :disabled="!r.include" />
+        </div>
+        <p v-if="rowProblem(r)" class="field-error">{{ rowProblem(r) }}</p>
       </div>
 
       <!-- Progress -->
       <div v-else class="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-        <span v-if="r.phase === 'waiting'" class="text-muted">waiting</span>
+        <span v-if="!r.include" class="text-subtle">skipped</span>
+        <span v-else-if="r.phase === 'waiting'" class="text-muted">waiting</span>
         <span v-else-if="r.phase === 'working'" class="text-fg">save · ChangeKey · verify…</span>
         <template v-else>
           <span

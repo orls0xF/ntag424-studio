@@ -64,7 +64,7 @@ const phonesCanRead = computed(() => {
 const blocked = computed<string | null>(() => {
   if (!present.value) return 'No tag';
   if (!phonesCanRead.value) return 'R needs a key';
-  if (sigKey.value === null) return 'No c=';
+  if (sigKey.value === null) return 'No MAC';
   if (!choice.value) return 'Your keys locked';
   return null;
 });

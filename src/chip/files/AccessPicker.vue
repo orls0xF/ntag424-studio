@@ -5,6 +5,7 @@
 // Props
 //   id?:        string     id of the <select> (for a <label for>)
 //   disabled?:  boolean
+//   choices?:   AccessCond[]   the values offered (default: Anyone, Key 0..4, Never)
 // Model
 //   v-model:    AccessCond
 import { Globe, ChevronDown } from '@lucide/vue';
@@ -15,7 +16,7 @@ import { accessColor, accessInk } from '../keys';
 import SealIcon from '../SealIcon.vue';
 import { RULE_CHOICES, choiceLabel } from './rules';
 
-withDefaults(defineProps<{ id?: string; disabled?: boolean }>(), { id: undefined, disabled: false });
+withDefaults(defineProps<{ id?: string; disabled?: boolean; choices?: readonly AccessCond[] }>(), { id: undefined, disabled: false, choices: () => RULE_CHOICES });
 const model = defineModel<AccessCond>({ required: true });
 </script>
 
@@ -27,7 +28,7 @@ const model = defineModel<AccessCond>({ required: true });
       <KeyMark v-else :key-no="model" :length="24" />
     </span>
     <select :id="id" v-model.number="model" class="sel" :disabled="disabled">
-      <option v-for="c in RULE_CHOICES" :key="c" :value="c">{{ choiceLabel(c) }}</option>
+      <option v-for="c in choices" :key="c" :value="c">{{ choiceLabel(c) }}</option>
     </select>
     <ChevronDown :size="13" class="chev" aria-hidden="true" />
   </div>

@@ -3,8 +3,9 @@
 // keys, or the user's saved keys) with new secret random keys. Steps: why,
 // unlock or create "Your keys" (the vault), check which keys the tag has,
 // review, then replace keys 1..4 and the master key last, with live progress.
-// The vault must be unlocked for the whole run: every new key is saved there
-// before it is written (the backend refuses otherwise; NO BACKUP is never sent).
+// Your keys is optional: when unlocked every new key is saved there before it is
+// written; without it Key 0 needs the typed NO BACKUP. Each key can be skipped,
+// and its new value, version and old value edited in the review.
 // The orchestration lives in ./protect/replaceKeys.ts.
 import { computed, reactive, ref, watch } from 'vue';
 import { ArrowRight, CircleCheck, DatabaseBackup, Info, LoaderCircle, Nfc, ShieldCheck } from '@lucide/vue';
@@ -22,7 +23,9 @@ import TaskPage from '../../components/TaskPage.vue';
 import WizardShell, { type WizardStep } from '../../components/wizard/WizardShell.vue';
 import KeyList from './protect/KeyList.vue';
 import VaultGate from './protect/VaultGate.vue';
-import { currentRecord, keyLabel, listLabels, newerPending, useKeyReplacement, vaultEntryFor } from './protect/replaceKeys';
+import { currentRecord, keyLabel, listLabels, newerPending, rowProblem, useKeyReplacement, vaultEntryFor } from './protect/replaceKeys';
+import KeySource from './read-write-check/KeySource.vue';
+import { choiceKeyRef, openWith, type KeyChoice } from './read-write-check/keyChoice';
 import { goHome, openTask, taskById } from './tasks';
 
 const task = taskById('protect-keys');
@@ -70,6 +73,26 @@ const masterCandidates = computed(() => {
 function resetCheck() {
   Object.assign(check, { result: 'none', uid: null, master: null });
   refused.value = [];
+}
+
+/** Key 0 from somewhere other than Your keys (known value, factory, pasted). */
+const masterChoice = ref<KeyChoice | null>(null);
+async function useOtherMaster() {
+  const c = masterChoice.value;
+  if (!c) return;
+  check.busy = true;
+  error.value = null;
+  try {
+    await openWith(0, c, tagUid.value);
+    const uid = tagUid.value ?? (await call(() => api.tagGetCardUid()));
+    app.realUid = uid;
+    await call(() => api.authLogout()).catch(() => undefined);
+    Object.assign(check, { uid, master: choiceKeyRef(c, 0, uid), result: 'saved-ok' });
+  } catch (e) {
+    error.value = plainError(e);
+  } finally {
+    check.busy = false;
+  }
 }
 
 /** Uses what is already known about the master key (from the chip or another task), so the tag is not tried again. */
@@ -139,7 +162,6 @@ async function useSavedKeys() {
         return;
       }
       refused.value = [...refused.value, rec.id];
-      if (!masterCandidates.value.length) check.result = 'saved-wrong';
       return;
     }
     if (rec.status === 'pending') {
@@ -208,7 +230,13 @@ async function backupNow() {
 }
 
 // ---- Wizard wiring
-const needsVaultAgain = computed(() => !vaultUnlocked.value && (stepId.value === 'review' || stepId.value === 'run'));
+const needsVaultAgain = computed(() => false);
+const included = computed(() => rs.rows.filter((r) => r.include));
+/** Key 0 is replaced without Your keys: NO BACKUP must be typed. */
+const needsPhrase = computed(() => !vaultUnlocked.value && included.value.some((r) => r.keyNo === 0));
+const reviewOk = computed(
+  () => included.value.length > 0 && included.value.every((r) => !rowProblem(r)) && (!needsPhrase.value || rs.phrase === api.CONFIRM.noBackup),
+);
 
 const canContinue = computed(() => {
   if (needsVaultAgain.value) return !!gate.value?.canSubmit;
@@ -218,9 +246,9 @@ const canContinue = computed(() => {
     case 'check':
       if (!tagReady.value) return false;
       if (check.result === 'none' || check.result === 'factory' || check.result === 'saved-ok') return true;
-      return check.result === 'custom' && masterCandidates.value.length > 0;
+      return check.result === 'custom' && !!masterChoice.value && (masterChoice.value.source !== 'vault' || masterCandidates.value.length > 0);
     case 'review':
-      return understood.value && tagReady.value;
+      return understood.value && tagReady.value && reviewOk.value;
     case 'run':
       return !rs.running && !!rs.failure && tagReady.value;
     default:
@@ -235,10 +263,10 @@ const continueLabel = computed(() => {
       return gate.value?.actionLabel ?? 'Continue';
     case 'check':
       if (check.result === 'none') return 'Check';
-      if (check.result === 'custom') return refused.value.length ? 'Try other saved key' : 'Use saved keys';
+      if (check.result === 'custom') return masterChoice.value?.source !== 'vault' ? 'Use Key 0' : refused.value.length ? 'Try other saved key' : 'Use saved keys';
       return 'Continue';
     case 'review':
-      return 'Replace 5 keys';
+      return `Replace ${included.value.length} key${included.value.length === 1 ? '' : 's'}`;
     case 'run':
       return rs.running ? 'Working…' : 'Try again';
     default:
@@ -269,7 +297,7 @@ async function onContinue() {
       break;
     case 'check':
       if (check.result === 'none') await runCheck();
-      else if (check.result === 'custom') await useSavedKeys();
+      else if (check.result === 'custom') await (masterChoice.value?.source === 'vault' ? useSavedKeys() : useOtherMaster());
       else if (check.uid && check.master) {
         prepare(check.uid, check.result === 'factory' ? 'factory' : 'saved', check.master);
         step.value = 3;
@@ -316,7 +344,7 @@ function onBack(from: number) {
           <dt>New value</dt>
           <dd>random AES-128</dd>
           <dt>Saved</dt>
-          <dd>Your keys, before each ChangeKey</dd>
+          <dd>Your keys, before each ChangeKey (optional)</dd>
         </dl>
       </template>
 
@@ -341,12 +369,12 @@ function onBack(from: number) {
           <template v-else-if="check.result === 'custom'">
             <RiskNotice variant="warning" title="Key 0: own" />
             <p v-if="!check.uid"><Explain term="random UID">Random ID</Explain>: UID hidden, saved keys not found</p>
-            <p v-else-if="refused.length">Newest saved Key 0 refused · 1 older left</p>
+            <p v-else-if="refused.length">Saved Key 0 refused{{ masterCandidates.length ? ' · 1 older left' : '' }}</p>
             <p v-else-if="savedMaster">Saved Key 0 found</p>
-            <p v-else>No saved Key 0 for this UID</p>
+            <KeySource v-model="masterChoice" name="pk-master" :tag-uid="check.uid" :key-no="0" offer-known :initial="savedMaster ? 'vault' : 'paste'" />
           </template>
 
-          <p v-else-if="check.result === 'saved-ok'" class="banner banner-ok font-semibold"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> Saved Key 0 accepted</p>
+          <p v-else-if="check.result === 'saved-ok'" class="banner banner-ok font-semibold"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> Key 0 accepted</p>
 
           <RiskNotice v-else-if="check.result === 'saved-wrong'" variant="warning" title="Saved Key 0 refused">Nothing changed</RiskNotice>
         </div>
@@ -355,17 +383,19 @@ function onBack(from: number) {
       <!-- 4. Review -->
       <template #review>
         <div class="space-y-4">
-          <template v-if="!vaultUnlocked">
-            <VaultGate ref="gate" />
-          </template>
-          <template v-else>
+          <template v-if="true">
             <KeyList :rows="rs.rows" mode="review" />
-            <RiskNotice variant="warning" title="Only copy">
+            <RiskNotice v-if="vaultUnlocked" variant="warning" title="Only copy">
               <span class="mono break-all">{{ app.vault?.path }}</span>
             </RiskNotice>
+            <RiskNotice v-else variant="warning" title="Not saved to Your keys">copy the values</RiskNotice>
+            <div v-if="needsPhrase">
+              <label class="label" for="pk-nb">Type <span class="mono font-semibold text-danger">{{ api.CONFIRM.noBackup }}</span></label>
+              <input id="pk-nb" v-model="rs.phrase" class="input mono max-w-md" autocomplete="off" spellcheck="false" />
+            </div>
             <label class="flex items-center gap-2">
               <input v-model="understood" type="checkbox" class="checkbox" />
-              Keys file and password kept safe
+              {{ vaultUnlocked ? 'Keys file and password kept safe' : 'New values copied' }}
             </label>
             <p v-if="!cardReady" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
             <div v-if="isDemo" class="rounded-lg border border-violet/30 bg-violet-soft px-3 py-2 text-xs text-violet">
@@ -399,17 +429,17 @@ function onBack(from: number) {
               </template>
               <template v-if="notYet.length"><dt>Unchanged</dt><dd>{{ listLabels(notYet) }}</dd></template>
               <dt>New keys</dt>
-              <dd>saved in Your keys</dd>
+              <dd>{{ vaultUnlocked ? 'saved in Your keys' : 'this window only' }}</dd>
               <template v-if="!rs.failure.vaultLocked && failedRow"><dt>Resume at</dt><dd>{{ keyLabel(failedRow.keyNo) }}</dd></template>
             </dl>
             <button v-if="isDemo && !cardReady" type="button" class="btn btn-sm" @click="placeDemoTag"><Nfc :size="13" /> Demo: place tag</button>
           </div>
 
-          <VaultGate v-if="!vaultUnlocked" ref="gate" />
         </div>
       </template>
 
       <template #footer-start>
+        <button v-if="stepId === 'vault' && !vaultUnlocked" type="button" class="btn btn-ghost" @click="step = 2">Without Your keys</button>
         <button v-if="showStop" type="button" class="btn btn-ghost" @click="goHome({ refresh: touched })">
           {{ stepId === 'run' ? 'Stop for now' : 'Stop' }}
         </button>
@@ -423,11 +453,11 @@ function onBack(from: number) {
               <ShieldCheck :size="26" />
             </div>
             <div>
-              <p class="text-[15px] font-semibold">Key 0–4 replaced · verified · saved</p>
+              <p class="text-[15px] font-semibold">{{ listLabels(replaced) }} replaced · verified{{ rs.rows.some((r) => r.include && r.saved) ? ' · saved' : '' }}</p>
             </div>
           </div>
           <KeyList :rows="rs.rows" mode="progress" />
-          <RiskNotice v-if="!backup.path" variant="warning" title="No backup yet" />
+          <RiskNotice v-if="vaultUnlocked && !backup.path" variant="warning" title="No backup yet" />
           <p v-else class="banner banner-ok"><CircleCheck :size="16" class="mt-0.5 shrink-0" /> Backup: <span class="mono break-all text-fg">{{ backup.path }}</span></p>
           <p v-if="backup.error" class="field-error" role="alert">{{ backup.error }}</p>
           <RiskNotice v-if="linkKeys" variant="warning" title="SDM keys changed">server needs the new {{ linkKeys }}</RiskNotice>
@@ -435,7 +465,7 @@ function onBack(from: number) {
         </div>
       </template>
       <template #done-actions>
-        <button type="button" class="btn" :disabled="backup.busy" @click="backupNow">
+        <button v-if="vaultUnlocked" type="button" class="btn" :disabled="backup.busy" @click="backupNow">
           <LoaderCircle v-if="backup.busy" :size="14" class="spin" />
           <DatabaseBackup v-else :size="14" />
           {{ backup.path ? 'Back up again…' : 'Back up…' }}

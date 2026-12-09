@@ -6,6 +6,7 @@ import type { AccessCond, FileSettings, FileSettingsInput, KeyRef } from '../../
 import type { AppError, VaultEntry } from '../../../lib/types';
 import { FREE, NEVER, settingsToInput } from '../../../lib/fileSettings';
 import { tagSettingsHex } from '../../../lib/encodedSettings';
+import { knownKey } from '../../../state/knownKeys';
 
 /** The file that holds the link (the NDEF file). */
 export const LINK_FILE = 2;
@@ -102,15 +103,9 @@ export function vaultHasKey(entries: VaultEntry[], uid: string | null, keyNo: nu
   return !!entries.find((e) => e.uid === uid)?.keys.some((k) => k.keyNo === keyNo && (k.status === 'active' || k.status === 'pending'));
 }
 
-/** The key to use for `keyNo`: the vault record when there is one, else the factory key. */
+/** The key to use for `keyNo`: a value known in this window, else the vault record when there is one, else the factory key. */
 export function keyRefFor(entries: VaultEntry[], uid: string | null, keyNo: number): KeyRef {
+  const k = knownKey(keyNo);
+  if (k) return { kind: 'hex', hex: k.hex };
   return uid && vaultHasKey(entries, uid, keyNo) ? { kind: 'vault', uid, keyNo } : { kind: 'default' };
 }
-
-/** Which key the task will use to open the tag for the change. */
-export type KeyPlan =
-  | { kind: 'none' }
-  | { kind: 'vault'; keyNo: number }
-  | { kind: 'factory'; keyNo: number }
-  | { kind: 'unlock'; keyNo: number }
-  | { kind: 'missing'; keyNo: number; reason: string };

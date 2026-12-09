@@ -10,13 +10,30 @@ import { aesCbcDecrypt, aesCbcEncrypt, aesEncryptBlock, cmac, macTruncate, rando
 
 const TOKEN_RE = /\{(PICC|UID|CTR|MAC|MACSTART|ENC:(\d+))\}/g;
 
-/** Builds a SUN template (demo implementation of `sun_build_template`). */
+/** An input error, as the Rust builder raises it. */
+function inputError(message: string): never {
+  throw { code: 'input', message, sw: null };
+}
+
+/** Builds a SUN template (demo implementation of `sun_build_template`; errors where the Rust builder errors). */
 export function buildSunTemplate(input: SunTemplateInput): SunTemplate {
   const warnings: string[] = [];
   const tpl = input.urlTemplate.trim();
+  if (!tpl) inputError('The URL template is empty');
+  const unknown = tpl.replace(TOKEN_RE, '').match(/\{[^}]*\}?/);
+  if (unknown) inputError(`Unknown token ${unknown[0]}`);
+  const has = (re: RegExp) => re.test(tpl);
+  if (has(/\{PICC\}/) && (has(/\{UID\}/) || has(/\{CTR\}/))) inputError('{PICC} already carries the UID and counter (encrypted): do not combine it with {UID} or {CTR}');
+  if (has(/\{ENC:\d+\}/) && !has(/\{MAC\}/)) inputError('{ENC:n} needs {MAC}: encrypted file data is always MACed');
+  if (has(/\{ENC:\d+\}/) && !has(/\{PICC\}/) && !(has(/\{UID\}/) && has(/\{CTR\}/))) inputError('{ENC:n} needs the UID and the counter: add {PICC} (or both {UID} and {CTR})');
+  if (has(/\{MACSTART\}/) && !has(/\{MAC\}/)) inputError('{MACSTART} needs {MAC}');
+  if (has(/\{MACSTART\}/) && tpl.indexOf('{MACSTART}') > tpl.indexOf('{MAC}')) inputError('{MACSTART} must come before {MAC}');
+  if (has(/\{PICC\}/) && !(input.metaReadKey >= 0 && input.metaReadKey <= 4)) inputError('SDMMetaRead key must be 0-4');
+  if (has(/\{MAC\}/) && !(input.fileReadKey >= 0 && input.fileReadKey <= 4)) inputError('SDMFileRead key must be 0-4');
+  if (input.readCtrLimit !== null && input.readCtrLimit > 0xffffff) inputError(`SDMReadCtrLimit must be at most 16777215; got ${input.readCtrLimit}`);
   const { code } = splitUri(tpl.replace(TOKEN_RE, ''));
   const prefix = URI_PREFIXES[code];
-  if (!tpl.startsWith(prefix)) warnings.push('The URL scheme must not contain tokens.');
+  if (!tpl.startsWith(prefix)) inputError('Token is inside the URI prefix: put tokens after the scheme and host start');
   const body = tpl.slice(prefix.length);
 
   // Walk the body, expanding tokens into zero placeholders and recording positions.

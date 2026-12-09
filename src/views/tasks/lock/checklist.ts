@@ -118,7 +118,7 @@ export function useLockChecklist() {
       } else {
         state.test = 'unsure';
         state.testNote = fileNo === null
-          ? 'No c='
+          ? 'No MAC'
           : 'URI incomplete';
       }
     } catch (e) {

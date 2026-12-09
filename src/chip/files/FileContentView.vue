@@ -45,7 +45,7 @@ const totalBytes = computed(() => (view.value.snapshot.data ? normalizeHex(view.
 const ranges = computed<HexRange[]>(() => {
   const fs = view.value.settings;
   if (props.fileNo !== 2 || !fs?.sdmEnabled || !summary.link.dynamic) return [];
-  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'p= PICCData' : r.name === 'SDMMAC' ? 'c= SDMMAC' : r.name }));
+  return sdmRanges(fs.sdm).map((r) => ({ ...r, name: r.name === 'PICCData' ? 'PICC · PICCData' : r.name === 'SDMMAC' ? 'MAC · SDMMAC' : r.name }));
 });
 </script>
 
