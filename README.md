@@ -76,6 +76,19 @@ use it on tags you own or are authorised to manage.
 - **APDU Console** and a live **APDU log** of everything sent to the tag.
 - **Browser demo**: run the UI in a normal browser against a simulated tag.
 
+## Install
+
+Not released yet. Once it is:
+
+```sh
+brew install --cask orls0xF/tap/ntag424-studio   # macOS (universal, not signed: first launch via
+                                                 # System Settings > Privacy & Security > Open Anyway)
+winget install orls0xF.NTAG424Studio             # Windows
+```
+
+Linux: download the `.AppImage` from the GitHub release, `chmod +x` it and run
+it (`pcscd` must be running). See [packaging/README.md](packaging/README.md).
+
 ## Requirements
 
 - A PC/SC NFC reader (developed with an ACS ACR1252) and NTAG 424 DNA tags.

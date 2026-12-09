@@ -1,0 +1,17 @@
+PackageIdentifier: orls0xF.NTAG424Studio
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: orls0xF
+PublisherUrl: https://github.com/orls0xF
+PackageName: NTAG 424 Studio
+PackageUrl: https://github.com/orls0xF/ntag424-studio
+License: Apache-2.0
+LicenseUrl: https://github.com/orls0xF/ntag424-studio/blob/main/LICENSE
+ShortDescription: Inspect and configure NXP NTAG 424 DNA NFC tags through a PC/SC reader (unofficial).
+Tags:
+  - nfc
+  - ntag424
+  - pcsc
+  - sdm
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

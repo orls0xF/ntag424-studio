@@ -1,0 +1,10 @@
+PackageIdentifier: orls0xF.NTAG424Studio
+PackageVersion: 0.1.0
+InstallerType: nullsoft
+Scope: user
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/orls0xF/ntag424-studio/releases/download/v0.1.0/NTAG.424.Studio_0.1.0_x64-setup.exe
+    InstallerSha256: __SHA256_EXE__
+ManifestType: installer
+ManifestVersion: 1.6.0
