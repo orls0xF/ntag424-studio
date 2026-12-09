@@ -6,7 +6,7 @@
 #               Linux .AppImage, attached to a draft release
 #   3. publish  makes the release public once every build succeeded
 #   4. homebrew updates Casks/ntag424-studio.rb in orls0xF/homebrew-tap
-#               (needs secret TAP_TOKEN: fine-grained PAT, contents write on the tap)
+#               (needs secret TAP_DEPLOY_KEY: SSH deploy key with write access on the tap)
 #   5. winget   opens the PR on microsoft/winget-pkgs
 #               (needs secret WINGET_TOKEN: classic PAT, public_repo + workflow;
 #               the very first version is submitted by hand, see packaging/README.md)
@@ -108,18 +108,18 @@ jobs:
     needs: publish
     runs-on: ubuntu-24.04
     env:
-      TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+      TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
     steps:
       - uses: actions/checkout@v4
-        if: env.TAP_TOKEN != ''
+        if: env.TAP_DEPLOY_KEY != ''
       - uses: actions/checkout@v4
-        if: env.TAP_TOKEN != ''
+        if: env.TAP_DEPLOY_KEY != ''
         with:
           repository: orls0xF/homebrew-tap
-          token: ${{ secrets.TAP_TOKEN }}
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
           path: tap
       - name: Update the cask
-        if: env.TAP_TOKEN != ''
+        if: env.TAP_DEPLOY_KEY != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

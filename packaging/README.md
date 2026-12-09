@@ -8,14 +8,14 @@ tap and opens the winget PR. The repository must be public for the downloads.
 
 | Channel | Source here | Updated by the workflow when this secret is set |
 |---|---|---|
-| Homebrew | `homebrew/ntag424-studio.rb` | `TAP_TOKEN`: fine-grained PAT with contents write on `orls0xF/homebrew-tap` |
+| Homebrew | `homebrew/ntag424-studio.rb` | `TAP_DEPLOY_KEY`: SSH deploy key with write access on `orls0xF/homebrew-tap` (set up) |
 | winget | `winget/*.yaml` | `WINGET_TOKEN`: classic PAT, `public_repo` + `workflow`; needs a fork of `microsoft/winget-pkgs` |
 | Linux | — | attached to the release |
 
 One-time setup before the first public release:
 
-1. Create the public repo `orls0xF/homebrew-tap` (empty is fine) and the
-   `TAP_TOKEN` secret.
+1. Done: public repo `orls0xF/homebrew-tap` with a write deploy key whose
+   private half is the `TAP_DEPLOY_KEY` secret here.
 2. Fork `microsoft/winget-pkgs` and add the `WINGET_TOKEN` secret.
 3. winget needs the first version submitted by hand: after the first release run
    `packaging/update.sh <version>` and `wingetcreate submit packaging/winget`.
