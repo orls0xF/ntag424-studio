@@ -6,7 +6,8 @@
 // Props
 //   readiness:  KeysReadiness   from useKeysReadiness()
 //   factoryOk:  boolean         v-model: "I understand, use factory keys for testing"
-import { CircleCheck, KeyRound, LoaderCircle, Nfc, Vault } from '@lucide/vue';
+import { CircleCheck, LoaderCircle, Nfc, RefreshCcw, Vault } from '@lucide/vue';
+import KeyMark from '../../../chip/KeyMark.vue';
 import RiskNotice from '../../../components/RiskNotice.vue';
 import { openVault } from '../../../state/app';
 import { useTagSummary } from '../../../state/summary';
@@ -32,7 +33,7 @@ const { checkKeys } = useTagSummary();
       </dl>
       <button class="btn btn-primary" :disabled="readiness.state === 'checking'" @click="checkKeys">
         <LoaderCircle v-if="readiness.state === 'checking'" :size="14" class="spin" />
-        <KeyRound v-else :size="14" />
+        <KeyMark v-else :key-no="0" :length="28" />
         Check
       </button>
     </template>
@@ -41,7 +42,7 @@ const { checkKeys } = useTagSummary();
     <template v-else-if="readiness.state === 'factory'">
       <RiskNotice variant="warning" title="Factory keys">p= / c= can be forged
         <template #actions>
-          <button class="btn btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Replace all keys</button>
+          <button class="btn btn-sm" @click="openTask('protect-keys')"><RefreshCcw :size="13" /> Replace all keys</button>
         </template>
       </RiskNotice>
       <label class="flex cursor-pointer items-center gap-2">
@@ -69,7 +70,7 @@ const { checkKeys } = useTagSummary();
 
     <RiskNotice v-else-if="readiness.state === 'missing-link-keys'" variant="warning" title="Key 1 or Key 2 not in Your keys">
       <template #actions>
-        <button class="btn btn-sm" @click="openTask('protect-keys')"><KeyRound :size="13" /> Replace all keys</button>
+        <button class="btn btn-sm" @click="openTask('protect-keys')"><RefreshCcw :size="13" /> Replace all keys</button>
       </template>
     </RiskNotice>
 

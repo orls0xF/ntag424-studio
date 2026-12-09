@@ -7,7 +7,7 @@
 // Use) are real bordered buttons next to their item.
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import {
-  Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, KeyRound, LoaderCircle, Lock, LockOpen, Pencil, Plus, Search,
+  Copy, DatabaseBackup, Eye, EyeOff, FilePlus, FolderOpen, LoaderCircle, Lock, LockOpen, Nfc, Pencil, Plus, RectangleEllipsis, Search,
 } from '@lucide/vue';
 import * as api from '../lib/api';
 import type { KeyStatus, VaultEntry, VaultKeyMeta } from '../lib/types';
@@ -356,7 +356,7 @@ async function copyUid(uid: string) {
           <span class="shrink-0 text-xs text-subtle">{{ filtered.length }} / {{ app.vaultEntries.length }}</span>
         </div>
 
-        <EmptyState v-if="!app.vaultEntries.length" :icon="KeyRound" title="No tags" />
+        <EmptyState v-if="!app.vaultEntries.length" :icon="Nfc" title="No tags" />
 
         <div class="divide-y divide-line">
           <section v-for="e in filtered" :key="e.uid" class="tag">
@@ -435,7 +435,7 @@ async function copyUid(uid: string) {
       <div class="flex flex-wrap items-center gap-2">
         <template v-if="unlocked">
           <button class="btn btn-sm" @click="backup"><DatabaseBackup :size="13" /> Back up…</button>
-          <button class="btn btn-sm" @click="cpOpen = true"><KeyRound :size="13" /> Password…</button>
+          <button class="btn btn-sm" @click="cpOpen = true"><RectangleEllipsis :size="13" /> Password…</button>
           <button class="btn btn-sm" @click="startAdd()"><Plus :size="13" /> Add key…</button>
           <div class="flex-1" />
           <button class="btn btn-sm btn-primary" @click="lock"><Lock :size="13" /> Lock</button>

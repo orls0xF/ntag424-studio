@@ -2,7 +2,7 @@
 // Step 4 of "Lock forever": ONE warning line, the key used for the change,
 // and the exact confirmation phrase (CONFIRM.lockForever).
 import { computed, useId } from 'vue';
-import { KeyRound } from '@lucide/vue';
+import KeyMark from '../../../chip/KeyMark.vue';
 import { CONFIRM } from '../../../lib/api';
 import RiskNotice from '../../../components/RiskNotice.vue';
 import VaultUnlock from '../../../components/VaultUnlock.vue';
@@ -24,7 +24,7 @@ const keyLabel = computed(() => ('keyNo' in props.keyPlan ? keyName(props.keyPla
 
     <!-- Key used for the change -->
     <div class="flex items-start gap-2">
-      <KeyRound :size="15" class="mt-0.5 shrink-0 text-muted" />
+      <KeyMark v-if="'keyNo' in keyPlan" :key-no="keyPlan.keyNo" :length="28" class="mt-1" />
       <div class="min-w-0 flex-1">
         <p v-if="keyPlan.kind === 'none'">No key (C: Anyone)</p>
         <p v-else-if="keyPlan.kind === 'vault'">{{ keyLabel }} · Your keys</p>

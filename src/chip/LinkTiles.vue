@@ -15,6 +15,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { LinkPart } from './content';
 import { CODE_NAMES } from './content';
 import { keyColor, keyInk, keyShort } from './keys';
+import KeyMark from './KeyMark.vue';
 
 const props = withDefaults(defineProps<{ parts: LinkPart[]; template?: boolean; compact?: boolean; legend?: boolean }>(), {
   template: false,
@@ -83,7 +84,7 @@ function chunks(v: string): string[] {
     <p v-if="hasCodes && !compact && (legend || template)" class="legend">
       <template v-for="(p, i) in legend ? parts : []" :key="`l${i}`">
         <span v-if="p.kind === 'code'" class="leg">
-          <span class="dot" :style="{ background: p.key !== null ? keyColor(p.key) : 'var(--c-subtle)' }" />
+          <KeyMark v-if="p.key !== null" :key-no="p.key" :length="22" />
           <b>{{ p.name }}=</b> {{ CODE_NAMES[p.code].title }}<template v-if="p.key !== null"> · {{ keyShort(p.key) }}</template>
         </span>
       </template>
@@ -152,10 +153,5 @@ function chunks(v: string): string[] {
   font-family: var(--font-mono);
   font-weight: 600;
   color: var(--c-fg);
-}
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 99px;
 }
 </style>

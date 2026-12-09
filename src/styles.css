@@ -329,6 +329,11 @@
     color: var(--bi);
     background: color-mix(in srgb, var(--bc) 16%, transparent);
   }
+  /* The unlocked key grants this right: same stronger fill + outline as a granted pad. */
+  .vbadge.granted {
+    background: color-mix(in srgb, var(--bc) 28%, transparent);
+    box-shadow: inset 0 0 0 1px var(--bc);
+  }
   .vbadge-ok {
     --bc: var(--c-ok);
     --bi: var(--c-ok);

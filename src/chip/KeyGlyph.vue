@@ -38,7 +38,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
     viewBox="0 0 40 100"
     class="key-glyph overflow-visible"
     :class="[`is-${state}`, { 'is-glow': glow, 'is-ghost': ghost }]"
-    :style="{ '--kc': color, '--ring': `var(--key-${keyNo})` }"
+    :style="{ '--kc': color, '--ring': `var(--key-${keyNo})`, '--ink': `var(--key-${keyNo}-ink)` }"
     aria-hidden="true"
   >
     <defs>
@@ -89,7 +89,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
   fill: color-mix(in srgb, var(--kc) 14%, transparent);
 }
 .is-factory .key-stroke {
-  stroke: var(--kc);
+  stroke: var(--ink, var(--kc));
   stroke-width: 1.6;
   stroke-dasharray: 3.2 2.4;
 }
@@ -97,7 +97,7 @@ const gid = `kg-${Math.random().toString(36).slice(2, 9)}`;
   stroke: color-mix(in srgb, var(--kc) 45%, transparent);
 }
 .is-factory .key-num {
-  fill: var(--kc);
+  fill: var(--ink, var(--kc));
 }
 .is-unknown .key-num {
   fill: #e6e9ee;

@@ -7,7 +7,8 @@
 //   disabled?:  boolean
 // Model
 //   v-model:    AccessCond
-import { Globe, KeyRound, ChevronDown } from '@lucide/vue';
+import { Globe, ChevronDown } from '@lucide/vue';
+import KeyMark from '../KeyMark.vue';
 import type { AccessCond } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { accessColor, accessInk } from '../keys';
@@ -23,7 +24,7 @@ const model = defineModel<AccessCond>({ required: true });
     <span class="sw" aria-hidden="true">
       <SealIcon v-if="model === NEVER" :size="12" />
       <Globe v-else-if="model === FREE" :size="12" :stroke-width="2.4" />
-      <KeyRound v-else :size="12" :stroke-width="2.4" />
+      <KeyMark v-else :key-no="model" :length="24" />
     </span>
     <select :id="id" v-model.number="model" class="sel" :disabled="disabled">
       <option v-for="c in RULE_CHOICES" :key="c" :value="c">{{ choiceLabel(c) }}</option>

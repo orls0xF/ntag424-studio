@@ -18,6 +18,7 @@
 //   footer   { view: FileView }                         extra line under the fill bar
 import { computed } from 'vue';
 import { Binary, Lock, LockOpen, Type } from '@lucide/vue';
+import KeyMark from './KeyMark.vue';
 import { app } from '../state/app';
 import Explain from '../components/Explain.vue';
 import { chip, fileViews, select, summary, type FileNo } from './chipState';
@@ -153,7 +154,7 @@ function setMode(m: 'text' | 'hex') {
         </span>
         <template v-if="view.contentState === 'open' && view.content">
           <span v-if="view.openedWith !== null" class="opened" :style="{ color: keyInk(view.openedWith) }" :title="`Read with ${keyShort(view.openedWith)}`">
-            <LockOpen :size="12" :stroke-width="2.4" class="unlock-anim" /> {{ keyShort(view.openedWith) }}
+            <KeyMark :key-no="view.openedWith" :length="24" /> {{ keyShort(view.openedWith) }}
           </span>
           <div class="mini-seg" role="group" aria-label="Show as" @click.stop>
             <button type="button" :aria-pressed="mode === 'text'" title="Text" @click="setMode('text')"><Type :size="11" /> Text</button>
@@ -295,9 +296,6 @@ function setMode(m: 'text' | 'hex') {
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
-}
-.unlock-anim {
-  animation: unlock-pop 0.6s ease-out;
 }
 .mini-seg {
   display: inline-flex;
@@ -469,18 +467,13 @@ function setMode(m: 'text' | 'hex') {
   45% { transform: translateY(-2px) rotate(-6deg) scale(1.1); }
   100% { transform: translateY(-10px) rotate(-14deg) scale(0.9); opacity: 0; }
 }
-@keyframes unlock-pop {
-  0% { transform: scale(1.6) rotate(-12deg); }
-  100% { transform: none; }
-}
 @media (prefers-reduced-motion: reduce) {
   .frost-leave-active,
   .frost-enter-active,
   .bar-fill {
     transition: none;
   }
-  .frost-leave-active .padlock,
-  .unlock-anim {
+  .frost-leave-active .padlock {
     animation: none;
   }
 }

@@ -14,7 +14,8 @@
 //   unlocked   the tag accepted the key
 //   failed     the tag refused it (or the attempt failed)
 import { computed, ref, useId, watch } from 'vue';
-import { Eye, EyeOff, KeyRound, LoaderCircle, Lock } from '@lucide/vue';
+import { Eye, EyeOff, LoaderCircle, Lock } from '@lucide/vue';
+import KeyMark from './KeyMark.vue';
 import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
 import { app, tagUid } from '../state/app';
@@ -143,7 +144,7 @@ async function relock() {
 
       <button type="button" class="unlock-btn mt-2" :disabled="!canTry" :title="tip" @click="attempt">
         <LoaderCircle v-if="busy" :size="14" class="spin" />
-        <KeyRound v-else :size="14" :stroke-width="2.4" />
+        <KeyMark v-else :key-no="keyNo" :length="30" />
         {{ factoryWillFail ? 'Unlock anyway' : `Unlock ${keyShort(keyNo)}` }}
       </button>
 

@@ -242,6 +242,8 @@ password) is remembered in the app config dir as `settings.json`.
 
 Vue 3 `<script setup lang="ts">`, Tailwind CSS v4 (`@tailwindcss/vite`),
 `@lucide/vue` icons. Modern dark-first design, light mode supported.
+Every mark (keys, rights, padlocks, status dots, action icons) follows one
+visual language: see [DESIGN.md](DESIGN.md).
 
 **One screen that shows the chip** (`src/chip/`, `ChipScreen.vue`). No sidebar
 and no separate pages: a slim top bar (`TopBar.vue`: reader, tag, "Unlocked
@@ -317,12 +319,10 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     clickable. The only control allowed there is a segmented toggle (`.seg`,
     e.g. Text / Hex).
   - **ACTIONS** in a footer that stays in view: real controls only.
-    `ActionButton.vue` is a bordered, filled button with a hover state; when
-    its key is not unlocked it is disabled and shows only a small padlock in
-    that key's colour (seal for Never, grey padlock while the rules are not
-    read; the reason is in the tooltip). A padlock means "unavailable", so an
-    enabled button never shows one: if it uses a key it shows only a small dot
-    in that key's colour. With `edit` it looks like an
+    `ActionButton.vue` is a bordered, filled button with a hover state. If it
+    uses a key it shows that key at the right (`KeyMark.vue`, the KEYS panel
+    drawing), faded while the button is disabled; Never shows the red seal; the
+    reason it is disabled is in the tooltip. With `edit` it looks like an
     editable value (input look, pencil). An inline editor (content, access
     rights, failed-auth counter, SDM test) opens in place of the buttons.
   - Files (`files/`): access rights as R / W / RW / C badges (`FileRules.vue`,

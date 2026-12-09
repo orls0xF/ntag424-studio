@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One access right, drawn as a contact pad on the edge of its part: the right's
 // short name (R, W, RW, C, p=, c=) and who has it: a key (in its colour), Anyone
-// (green) or Never (red seal). Filled with an open padlock when the unlocked
+// (green) or Never (red seal). Filled (stronger colour) when the unlocked
 // key grants it; a warning mark when anyone may rewrite the link or change rules.
 // When a key has the right, the pad is a real end of that key's copper trace
 // (data-wire="N", see BoardTraces.vue) and pointing at it lights that key.
@@ -14,7 +14,7 @@
 //   fileNo?:  1 | 2 | 3, with right?: the file right (for the warning mark)
 //   side?:    'right' | 'left'   the edge of the part the pad sits on (default 'right')
 import { computed } from 'vue';
-import { LockOpen, TriangleAlert } from '@lucide/vue';
+import { TriangleAlert } from '@lucide/vue';
 import type { AccessCond } from '../lib/types';
 import { NEVER } from '../lib/fileSettings';
 import { accessColor, accessInk, accessLabel, isKeyNo, opensAttr, type Right } from './keys';
@@ -51,7 +51,6 @@ const tip = computed(() => `${props.title}: ${props.cond === null ? 'not read ye
     <span class="lbl">{{ label }}</span>
     <span class="who">
       <SealIcon v-if="cond === NEVER" :size="10" />
-      <LockOpen v-else-if="granted" :size="10" :stroke-width="2.6" />
       {{ who }}
       <TriangleAlert v-if="warn" :size="10" :stroke-width="2.6" class="warn-mark" />
     </span>

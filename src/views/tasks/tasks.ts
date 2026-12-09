@@ -4,7 +4,7 @@
 // to ids in ./views.ts.
 
 import type { Component } from 'vue';
-import { KeyRound, Link, Lock, ScanLine, SearchCheck, ShieldCheck } from '@lucide/vue';
+import { Link, Lock, RefreshCcw, ScanLine, SearchCheck, ShieldCheck } from '@lucide/vue';
 import { closeModal, openTask, type TaskId } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
 
@@ -44,7 +44,7 @@ export const TASKS: TaskDef[] = [
     id: 'protect-keys',
     title: 'Replace all keys',
     description: 'Key 0–4, random, saved first',
-    icon: KeyRound,
+    icon: RefreshCcw,
   },
   {
     id: 'lock-forever',

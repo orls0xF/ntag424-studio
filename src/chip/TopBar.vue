@@ -15,6 +15,7 @@ import type { DemoPreset } from '../lib/mock';
 import { activeKey, lockAgain, readTapCounter, select, summary } from './chipState';
 import { safetyIssues } from './safety';
 import { keyColor, keyInk, keyShort } from './keys';
+import KeyMark from './KeyMark.vue';
 
 const readerMenu = ref(false);
 const menuRoot = ref<HTMLElement | null>(null);
@@ -119,7 +120,7 @@ async function phoneTap() {
     <!-- Unlocked key -->
     <div v-if="cardReady" class="pill is-static key-pill shrink-0" :class="{ on: activeKey !== null }" :style="activeKey !== null ? { '--kc': keyColor(activeKey), color: keyInk(activeKey) } : undefined">
       <template v-if="activeKey !== null">
-        <LockOpen :size="13" :stroke-width="2.4" />
+        <KeyMark :key-no="activeKey" :length="28" />
         <span><span class="hidden text-muted min-[1600px]:inline">Unlocked with: </span><b>{{ keyShort(activeKey) }}</b></span>
         <button type="button" class="relock" title="Lock again" aria-label="Lock again" @click="lockAgain"><X :size="12" :stroke-width="2.6" /></button>
       </template>

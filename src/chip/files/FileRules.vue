@@ -7,7 +7,6 @@
 // Props
 //   fileNo: 1 | 2 | 3
 import { computed } from 'vue';
-import { LockOpen } from '@lucide/vue';
 import type { AccessCond } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { allowFor, fileViews, type FileNo } from '../chipState';
@@ -42,12 +41,12 @@ const rows = computed(() =>
         <dd>
           <span
             class="vbadge cx-dimmable"
+            :class="{ granted: row.open }"
             :style="{ '--bc': colorOf(row.cond), '--bi': inkOf(row.cond), '--hit-color': colorOf(row.cond) }"
             :data-opens="row.cond !== null ? opensAttr(row.cond) : undefined"
             :title="row.tip"
           >
             <SealIcon v-if="row.cond === NEVER" :size="11" />
-            <LockOpen v-else-if="row.open" :size="11" :stroke-width="2.6" />
             {{ row.cond === null ? '…' : accessLabel(row.cond) }}
           </span>
         </dd>

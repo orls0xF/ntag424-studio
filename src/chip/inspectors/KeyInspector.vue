@@ -12,7 +12,7 @@
 // Props
 //   keyNo: 0..4
 import { computed, watch } from 'vue';
-import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, ShieldCheck, TriangleAlert } from '@lucide/vue';
+import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, TriangleAlert } from '@lucide/vue';
 import { app, openTask, tagUid } from '../../state/app';
 import Explain from '../../components/Explain.vue';
 import { activeKey, keyStates, present, summary, type KeyNo } from '../chipState';
@@ -121,8 +121,8 @@ function replace() {
     <template #actions>
       <UnlockKey :key-no="keyNo" />
       <div class="act-grid mt-2.5">
-        <ActionButton :label="`Replace ${keyShort(keyNo)}`" :icon="RefreshCcw" :needs="0" :asks-for-key="true" trace-id="keys:replace" @click="replace" />
-        <ActionButton label="Replace all keys" :icon="ShieldCheck" :needs="0" :asks-for-key="true" @click="openTask('protect-keys')" />
+        <ActionButton class="wide" :label="`Replace ${keyShort(keyNo)}`" :icon="RefreshCcw" :needs="0" :asks-for-key="true" trace-id="keys:replace" @click="replace" />
+        <ActionButton class="wide" label="Replace all keys" :icon="RefreshCcw" :needs="0" :asks-for-key="true" @click="openTask('protect-keys')" />
         <ActionButton
           :label="shown ? 'Hide' : 'Reveal'"
           :icon="shown ? EyeOff : Eye"

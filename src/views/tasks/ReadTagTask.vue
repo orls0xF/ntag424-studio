@@ -4,7 +4,7 @@
 // originality checks only on request (buttons in the footer). "Raw" shows the
 // File 02 settings, the NDEF bytes and the GetVersion fields.
 import { computed, onMounted, ref, watch } from 'vue';
-import { BadgeCheck, KeyRound, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, TriangleAlert, Usb } from '@lucide/vue';
+import { BadgeCheck, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, TriangleAlert, Usb } from '@lucide/vue';
 import { accessColor, accessInk } from '../../chip/keys';
 import * as api from '../../lib/api';
 import { FREE, sdmRanges } from '../../lib/fileSettings';
@@ -12,6 +12,7 @@ import { byteHex } from '../../lib/hex';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, connectReader, refreshReader } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
+import KeyMark from '../../chip/KeyMark.vue';
 import EmptyState from '../../components/EmptyState.vue';
 import Explain from '../../components/Explain.vue';
 import FileSettingsGrid from '../../components/FileSettingsGrid.vue';
@@ -207,7 +208,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
         <button class="btn" :disabled="summary.loading" @click="refresh">
           <LoaderCircle v-if="summary.loading" :size="14" class="spin" /><RefreshCw v-else :size="14" /> Read again
         </button>
-        <button class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyRound :size="14" /> Check keys</button>
+        <button class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyMark :key-no="0" :length="28" /> Check keys</button>
         <button class="btn" :disabled="summary.checkingGenuine" @click="checkGenuine"><BadgeCheck :size="14" /> Check signature</button>
         <button v-if="summary.link.dynamic && summary.link.url" class="btn" @click="checkThisLink(summary.link.url)"><SearchCheck :size="14" /> Check link</button>
         <button v-if="summary.link.status === 'empty'" class="btn" @click="openTask('write-link')">Write URI</button>

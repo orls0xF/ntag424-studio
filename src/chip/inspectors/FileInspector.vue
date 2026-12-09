@@ -22,13 +22,14 @@
 // Props
 //   fileNo: 1 | 2 | 3
 import { computed, ref, watch } from 'vue';
-import { FlaskConical, KeyRound, Link, SearchCheck, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
+import { FlaskConical, Link, SearchCheck, ShieldCheck, ShieldOff, Wrench } from '@lucide/vue';
 import * as api from '../../lib/api';
 import { CONFIRM } from '../../lib/api';
 import { FREE, settingsToInput } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call, openAuth, openTask } from '../../state/app';
 import { toast } from '../../state/toasts';
+import KeyMark from '../KeyMark.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import Explain from '../../components/Explain.vue';
 import { activeKey, canDo, fileViews, holdTag, summary, type FileNo } from '../chipState';
@@ -175,7 +176,7 @@ async function turnOff(phrase: string | null) {
           :style="{ '--kc': keyColor(k) }"
           @click="openAuth(k)"
         >
-          <KeyRound :size="14" :stroke-width="2.4" /> Unlock {{ keyShort(k) }}
+          <KeyMark :key-no="k" :length="30" /> Unlock {{ keyShort(k) }}
         </button>
 
         <template v-if="fileNo === 2">
