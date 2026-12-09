@@ -69,7 +69,6 @@ watch(
     if (!touched.value) base.value = splitMacStart(currentTemplate());
   },
 );
-const introExamples = [exampleLink(TEMPLATE_EXAMPLE), exampleLink(TEMPLATE_EXAMPLE)];
 const introBlock = computed<string | null>(() => (summary.present ? fileBlocker(summary.fileSettings) : null));
 
 // ---------------------------------------------------------------- step 2: keys (the ones writing needs now)
@@ -397,14 +396,13 @@ function badge(k: AccessCond) {
               <span class="mono ml-2">{MAC}</span> SDMMAC
               <span class="vbadge" :style="badge(recipe.mac)">{{ keyShort(recipe.mac) }}</span>
             </dd>
-            <dt>Read 1</dt>
-            <dd><LinkText :url="introExamples[0]" /></dd>
-            <dt>Read 2</dt>
-            <dd><LinkText :url="introExamples[1]" /></dd>
+            <template v-if="currentLink">
+              <dt>Now</dt>
+              <dd><LinkText :url="currentLink" :picc-key="currentKeys.picc" :mac-key="currentKeys.mac" /></dd>
+            </template>
           </dl>
           <p v-if="!summary.present" class="banner"><Nfc :size="16" class="mt-0.5 shrink-0 text-muted" /> No tag</p>
           <RiskNotice v-else-if="introBlock" variant="warning" title="Not possible">{{ introBlock }}</RiskNotice>
-          <RiskNotice v-else-if="summary.link.dynamic" title="Replaces current SDM">read ctr may → 0</RiskNotice>
         </div>
       </template>
 
