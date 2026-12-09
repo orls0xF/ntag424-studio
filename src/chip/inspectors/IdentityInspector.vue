@@ -120,13 +120,14 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
       <div class="act-grid">
         <ActionButton
           label="Check signature"
+          :class="summary.uidRandom ? 'wide' : ''"
           :icon="BadgeCheck"
           :needs="summary.uidRandom ? anyKey : undefined"
           :busy="summary.checkingGenuine"
           trace-id="identity:genuine"
           @click="checkGenuine()"
         />
-        <ActionButton label="Copy UID" :icon="Copy" :disabled-reason="summary.uid ? null : 'UID hidden'" @click="copyUid" />
+        <ActionButton v-if="!hidden" label="Copy UID" :icon="Copy" :disabled-reason="summary.uid ? null : 'UID hidden'" @click="copyUid" />
         <ActionButton v-if="hidden" label="Read real UID" :icon="Eye" :needs="anyKey" :busy="uidBusy" @click="readRealUid" />
         <ActionButton label="Tag summary" :icon="ScanLine" @click="openTask('read')" />
         <p v-if="uidError" class="wide text-[12px] text-danger">{{ uidError }}</p>

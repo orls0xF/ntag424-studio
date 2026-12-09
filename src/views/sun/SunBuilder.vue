@@ -105,6 +105,14 @@ watch(
   request,
   (req) => {
     clearTimeout(timer);
+    // Nothing typed yet: nothing to build, and no error to show.
+    if (!req.urlTemplate.trim()) {
+      ++seq;
+      template.value = null;
+      buildError.value = null;
+      building.value = false;
+      return;
+    }
     timer = setTimeout(async () => {
       const my = ++seq;
       building.value = true;
@@ -233,6 +241,7 @@ const settingsSame = computed(() => !!current.value && !!planned.value.hex && ta
 const needChangeAuth = computed(() => !settingsSame.value && changeKey.value !== null && changeKey.value !== writeKey.value);
 const keysChosen = computed(() => (writeKey.value === null || !!writeChoice.value) && (!needChangeAuth.value || !!changeChoice.value));
 const applyBlocked = computed(() => {
+  if (!urlTemplate.value.trim()) return 'No URL template';
   if (!template.value || buildError.value) return 'Template error';
   if (!cardReady.value) return 'No tag';
   if (!current.value) return 'File 02 settings not read';
@@ -324,7 +333,7 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
       <div class="card-body space-y-4">
         <div>
           <label class="label" for="sun-tpl">Template</label>
-          <input id="sun-tpl" ref="input" v-model="urlTemplate" class="input mono h-9" spellcheck="false" autocomplete="off" />
+          <input id="sun-tpl" ref="input" v-model="urlTemplate" class="input mono h-9" placeholder="https://…{PICC}…{MAC}" spellcheck="false" autocomplete="off" />
           <div class="mt-2 flex flex-wrap gap-1.5">
             <button v-for="t in TOKENS" :key="t.t" type="button" class="btn btn-sm mono" :title="t.help" @click="insertToken(t.t)">{{ t.t }}</button>
           </div>

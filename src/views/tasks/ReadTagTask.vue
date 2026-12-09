@@ -4,7 +4,7 @@
 // originality checks only on request (buttons in the footer). "Raw" shows the
 // File 02 settings, the NDEF bytes and the GetVersion fields.
 import { computed, onMounted, ref, watch } from 'vue';
-import { BadgeCheck, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, TriangleAlert, Usb } from '@lucide/vue';
+import { BadgeCheck, Link, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, TriangleAlert, Usb } from '@lucide/vue';
 import { accessColor, accessInk } from '../../chip/keys';
 import * as api from '../../lib/api';
 import { FREE, sdmRanges } from '../../lib/fileSettings';
@@ -213,7 +213,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
         <button v-if="summary.keys === 'unknown' || summary.keys === 'checking'" class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyMark :key-no="0" :length="28" /> Check Key 0</button>
         <button class="btn" :disabled="summary.checkingGenuine" @click="checkGenuine"><BadgeCheck :size="14" /> Check signature</button>
         <button v-if="summary.link.dynamic && summary.link.url" class="btn" @click="checkThisLink(summary.link.url)"><SearchCheck :size="14" /> Check link</button>
-        <button v-if="summary.link.status === 'empty'" class="btn" @click="openTask('write-link')">Write URI</button>
+        <button v-if="summary.link.status === 'empty'" class="btn" @click="openTask('write-link')"><Link :size="14" /> Write URI</button>
         <div class="flex-1" />
         <div class="seg" role="group" aria-label="Show">
           <button type="button" :aria-pressed="!detailsOpen" @click="detailsOpen = false">Summary</button>

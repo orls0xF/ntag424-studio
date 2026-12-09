@@ -7,8 +7,8 @@ import { computed, ref } from 'vue';
 import { Link, LoaderCircle, Plus, Trash2 } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { FileSettings, NdefInfo, NdefRecordInput } from '../../lib/types';
-import { encodeNdefFile } from '../../lib/ndef';
-import { bytesToHex } from '../../lib/hex';
+import { encodeNdefFile, ndefInfoFromFile } from '../../lib/ndef';
+import { bytesToHex, hexToBytes } from '../../lib/hex';
 import { sdmRanges } from '../../lib/fileSettings';
 import { run } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
@@ -29,9 +29,21 @@ interface Row {
 }
 const newRow = (value = ''): Row => ({ kind: 'uri', value, lang: 'en', tnf: 1, typeHex: '', idHex: '' });
 const TNFS = ['Empty', 'Well-known', 'MIME', 'URI', 'External', 'Unknown', 'Unchanged', 'Reserved'];
-/** Rows for what the tag holds now (empty or unknown: one example URI). */
-function rowsFrom(info: NdefInfo | null): Row[] {
-  if (!info?.records.length) return [newRow('https://example.com/')];
+/**
+ * The message as stored on the tag: with SDM on, the codes a read filled in go
+ * back to their '0' placeholders (writing the codes of one read would freeze them).
+ */
+function stored(info: NdefInfo | null): NdefInfo | null {
+  const sdm = props.settings?.sdmEnabled ? props.settings.sdm : null;
+  if (!info || !sdm || !info.fileHex) return info;
+  const bytes = hexToBytes(info.fileHex);
+  for (const r of sdmRanges(sdm)) if (r.name !== 'ENC data') bytes.fill(0x30, Math.min(r.start, bytes.length), Math.min(r.start + r.len, bytes.length));
+  return ndefInfoFromFile(bytes);
+}
+/** Rows for what the tag holds now (empty or unknown: one empty URI). */
+function rowsFrom(raw: NdefInfo | null): Row[] {
+  const info = stored(raw);
+  if (!info?.records.length) return [newRow('')];
   return info.records.map((r): Row => {
     const idHex = r.idHex ?? '';
     if (r.uri !== null) return { ...newRow(r.uri), idHex };
