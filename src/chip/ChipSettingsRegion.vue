@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// CHIP SETTINGS: Random ID, LRP and the failed-authentication limit. Only
+// CHIP SETTINGS: Random ID, crypto mode (AES / LRP) and the failed-authentication limit. Only
 // Random ID can be seen from outside; LRP is known to be off once any key was
 // accepted; the failed-auth limit cannot be read back. Changing any of them
 // (SetConfiguration) needs Key 0: the C pad on the edge facing the keys, where
@@ -22,9 +22,9 @@ const rows = computed(() => [
   },
   {
     id: 'lrp',
-    label: 'LRP',
-    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'on' : configFacts.value.lrp.state === 'off' ? 'off' : 'unknown',
-    tone: configFacts.value.lrp.state === 'on' ? 'warn' : '',
+    label: 'Crypto mode',
+    value: !present.value ? '–' : configFacts.value.lrp.state === 'on' ? 'LRP' : configFacts.value.lrp.state === 'off' ? 'AES' : 'unknown',
+    tone: '',
     term: TERMS.lrp,
   },
   {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Settings drawer: UI preferences from state/settings.ts plus the theme.
+import AccessPicker from '../chip/files/AccessPicker.vue';
 import { settings } from '../state/settings';
 import { theme, type Theme } from '../state/theme';
-import { accessLabel } from '../chip/keys';
 import type { CommMode } from '../lib/types';
 
 const ACCESS = [0, 1, 2, 3, 4, 0xe, 0xf];
@@ -43,23 +43,19 @@ const setTheme = (t: Theme) => (theme.value = t);
     <div class="mt-2.5 grid grid-cols-3 gap-2">
       <div v-for="[k, l] in SDM_KEYS" :key="k">
         <label class="label" :for="`set-${k}`">{{ l }}</label>
-        <select :id="`set-${k}`" v-model="settings.sdm[k]" class="select">
-          <option v-for="a in ACCESS" :key="a" :value="a">{{ accessLabel(a) }}</option>
-        </select>
+        <AccessPicker :id="`set-${k}`" v-model="settings.sdm[k]" :choices="ACCESS" />
       </div>
     </div>
-    <div class="mt-2 grid grid-cols-4 gap-2">
+    <div class="mt-2 grid grid-cols-2 gap-2">
       <div v-for="[k, l] in RIGHTS" :key="k">
         <label class="label" :for="`set-${k}`">{{ l }}</label>
-        <select :id="`set-${k}`" v-model="settings.sdm[k]" class="select">
-          <option v-for="a in ACCESS" :key="a" :value="a">{{ accessLabel(a) }}</option>
-        </select>
+        <AccessPicker :id="`set-${k}`" v-model="settings.sdm[k]" :choices="ACCESS" />
       </div>
     </div>
     <div class="row">
       <span>Comm mode</span>
       <div class="seg">
-        <button v-for="m in COMM" :key="m" type="button" :aria-pressed="settings.sdm.commMode === m" @click="settings.sdm.commMode = m">{{ m }}</button>
+        <button v-for="m in COMM" :key="m" type="button" :aria-pressed="settings.sdm.commMode === m" @click="settings.sdm.commMode = m">{{ m === 'plain' ? 'Plain' : m.toUpperCase() === 'MAC' ? 'MAC' : 'Full' }}</button>
       </div>
     </div>
 
