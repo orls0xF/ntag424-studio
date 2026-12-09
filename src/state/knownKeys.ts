@@ -5,7 +5,8 @@
 // backup: see KeyInspector's "Save to Your keys".
 
 import { reactive, watch } from 'vue';
-import { tagUid } from './app';
+import type { KeyRef } from '../lib/types';
+import { app, tagUid } from './app';
 
 /** Where the value came from. */
 export type KnownSource = 'factory' | 'typed' | 'replaced';
@@ -16,16 +17,41 @@ export interface KnownKey {
 }
 
 const known = reactive<Record<number, KnownKey>>({});
+/** How each key was last unlocked on this tag (factory, typed, or a saved key): to open it again without asking. */
+const unlocked = reactive<Record<number, KeyRef>>({});
 
 /** The factory key: 16 × 00. */
 export const FACTORY_KEY_HEX = '0'.repeat(32);
 
 export function rememberKey(keyNo: number, hex: string, source: KnownSource): void {
   known[keyNo] = { hex: hex.toUpperCase(), source };
+  // A new value on the tag: how the key was unlocked before no longer opens it.
+  if (source === 'replaced') delete unlocked[keyNo];
 }
 
 export function knownKey(keyNo: number): KnownKey | null {
   return known[keyNo] ?? null;
+}
+
+/** The tag accepted `ref` for key `keyNo`: remember how, and the value when it is not a saved key. */
+export function rememberUnlock(keyNo: number, ref: KeyRef): void {
+  if (ref.kind === 'default') rememberKey(keyNo, FACTORY_KEY_HEX, 'factory');
+  else if (ref.kind === 'hex') {
+    const hex = ref.hex.replace(/\s+/g, '').toUpperCase();
+    if (known[keyNo]?.hex !== hex) rememberKey(keyNo, hex, 'typed');
+  }
+  unlocked[keyNo] = { ...ref };
+}
+
+/**
+ * A key reference that opens key `keyNo` again with nothing asked: how it was
+ * unlocked before (a saved key only while Your keys is unlocked), else its known value.
+ */
+export function reopenRef(keyNo: number): KeyRef | null {
+  const k = known[keyNo];
+  if (k) return k.source === 'factory' ? { kind: 'default' } : { kind: 'hex', hex: k.hex };
+  const u = unlocked[keyNo];
+  return u && (u.kind !== 'vault' || app.vault?.unlocked) ? u : null;
 }
 
 /** Note of a Your keys record that holds the factory key: the explicit "factory" state (a version number says nothing). */
@@ -49,5 +75,8 @@ export function randomKeyHex(): string {
 }
 
 watch(tagUid, (uid, old) => {
-  if (uid !== null && old !== null && uid !== old) for (const k of Object.keys(known)) delete known[Number(k)];
+  if (uid !== null && old !== null && uid !== old) {
+    for (const k of Object.keys(known)) delete known[Number(k)];
+    for (const k of Object.keys(unlocked)) delete unlocked[Number(k)];
+  }
 });

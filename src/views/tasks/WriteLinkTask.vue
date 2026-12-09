@@ -38,8 +38,8 @@ const error = ref<string | null>(null);
 const done = ref(false);
 const wrote = ref(false);
 
-// ---- step 1: address
-const address = ref('');
+// ---- step 1: address (starts from the tag's current static link, to edit it)
+const address = ref(summary.link.status === 'link' && !summary.link.dynamic ? (summary.link.url ?? '') : '');
 const capacity = computed(() => settings.value?.size ?? summary.fileSettings?.size ?? null);
 const check = computed(() => checkAddress(address.value, capacity.value));
 

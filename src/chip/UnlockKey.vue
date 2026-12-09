@@ -4,6 +4,7 @@
 //   Factory key   the key every new tag ships with (all zeros)
 //   Your keys     the key saved for this tag in the vault (unlocked in place when needed)
 //   Paste         typed or pasted by hand (32 hex characters; hidden unless shown, cleared after the try)
+//   Known         the value this window already has (typed or set with Replace earlier): nothing to type
 // The button's tooltip says that each press is one try counted by the tag, and
 // which unlocked key it locks. When this key is the unlocked one it shows
 // "Lock again" instead. It lives in an ACTIONS zone (or the unlock dialog).
@@ -20,20 +21,28 @@ import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
 import { app, tagUid } from '../state/app';
 import VaultUnlock from '../components/VaultUnlock.vue';
-import { FACTORY_KEY_HEX, isFactoryRecord, rememberKey } from '../state/knownKeys';
+import { FACTORY_KEY_HEX, isFactoryRecord, knownKey, rememberKey } from '../state/knownKeys';
 import { activeKey, keyStates, lockAgain, present, unlock, type KeyNo } from './chipState';
 import { keyColor, keyShort } from './keys';
 
 const props = defineProps<{ keyNo: KeyNo }>();
 const emit = defineEmits<{ unlocked: []; failed: [] }>();
 
-type Source = 'factory' | 'vault' | 'paste';
+type Source = 'factory' | 'vault' | 'paste' | 'known';
 const inputId = `unlock-paste-${useId()}`;
 
 const entry = computed(() => (tagUid.value ? (app.vaultEntries.find((e) => e.uid === tagUid.value) ?? null) : null));
 const saved = computed(() => entry.value?.keys.some((k) => k.keyNo === props.keyNo && (k.status === 'active' || k.status === 'pending')) ?? false);
 
+/** A non-factory value of this key the window already has (typed or replaced). */
+const known = computed(() => {
+  const k = knownKey(props.keyNo);
+  return k && k.source !== 'factory' ? k : null;
+});
+
 function defaultSource(): Source {
+  if (known.value) return 'known';
+  if (knownKey(props.keyNo)?.source === 'factory') return 'factory';
   if (app.vault?.unlocked && saved.value) return 'vault';
   return keyStates.value[props.keyNo] === 'custom' ? 'vault' : 'factory';
 }
@@ -53,12 +62,17 @@ watch(
   },
 );
 
+watch(known, (k) => {
+  if (source.value === 'known' && !k) source.value = defaultSource();
+});
+
 const cleanHex = computed(() => normalizeHex(hex.value));
 const hexValid = computed(() => /^[0-9A-F]{32}$/.test(cleanHex.value));
 
 const keyRef = computed<KeyRef | null>(() => {
   if (source.value === 'factory') return { kind: 'default' };
   if (source.value === 'paste') return hexValid.value ? { kind: 'hex', hex: cleanHex.value } : null;
+  if (source.value === 'known') return known.value ? { kind: 'hex', hex: known.value.hex } : null;
   if (!app.vault?.unlocked || !tagUid.value || !saved.value) return null;
   return { kind: 'vault', uid: tagUid.value, keyNo: props.keyNo };
 });
@@ -116,6 +130,7 @@ async function relock() {
 
     <template v-else>
       <div class="seg w-full" role="group" aria-label="Key source">
+        <button v-if="known" type="button" class="flex-1" :aria-pressed="source === 'known'" :title="`Value ${known.source} in this window`" @click="source = 'known'">Known</button>
         <button type="button" class="flex-1" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
         <button type="button" class="flex-1" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
         <button type="button" class="flex-1" :aria-pressed="source === 'paste'" @click="source = 'paste'">Paste</button>

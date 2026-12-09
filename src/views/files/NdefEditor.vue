@@ -11,6 +11,7 @@ import { encodeNdefFile } from '../../lib/ndef';
 import { bytesToHex } from '../../lib/hex';
 import { sdmRanges } from '../../lib/fileSettings';
 import { run } from '../../state/app';
+import { useTagSummary } from '../../state/summary';
 import { toast } from '../../state/toasts';
 import HexViewer from '../../components/HexViewer.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
@@ -28,7 +29,23 @@ interface Row {
 }
 const newRow = (value = ''): Row => ({ kind: 'uri', value, lang: 'en', tnf: 1, typeHex: '', idHex: '' });
 const TNFS = ['Empty', 'Well-known', 'MIME', 'URI', 'External', 'Unknown', 'Unchanged', 'Reserved'];
-const rows = ref<Row[]>([newRow('https://example.com/')]);
+/** Rows for what the tag holds now (empty or unknown: one example URI). */
+function rowsFrom(info: NdefInfo | null): Row[] {
+  if (!info?.records.length) return [newRow('https://example.com/')];
+  return info.records.map((r): Row => {
+    const idHex = r.idHex ?? '';
+    if (r.uri !== null) return { ...newRow(r.uri), idHex };
+    if (r.text !== null) {
+      const n = parseInt(r.payloadHex.slice(0, 2) || '0', 16) & 0x3f;
+      const lang = String.fromCharCode(...(r.payloadHex.slice(2, 2 + n * 2).match(/../g) ?? []).map((h) => parseInt(h, 16)));
+      return { ...newRow(r.text), kind: 'text', lang: lang || 'en', idHex };
+    }
+    return { kind: 'raw', value: r.payloadHex, lang: 'en', tnf: r.tnf, typeHex: r.typeHex, idHex };
+  });
+}
+const { summary } = useTagSummary();
+// Starts from the tag's current message, so only what you change changes.
+const rows = ref<Row[]>(rowsFrom(summary.ndef));
 const current = ref<NdefInfo | null>(null);
 const reading = ref(false);
 const confirm = ref(false);
@@ -63,8 +80,11 @@ const sdmOverlap = computed(() => {
 async function readCurrent() {
   reading.value = true;
   try {
+    const before = JSON.stringify(rowsFrom(current.value ?? summary.ndef));
     const info = await run(() => api.ndefRead(settings.readInSession), { context: 'Read NDEF' });
     current.value = info ?? null;
+    // Not edited yet: follow what was just read.
+    if (info && JSON.stringify(rows.value) === before) rows.value = rowsFrom(info);
     if (info?.sessionDropped) toast('info', 'Session ended', 'SDM mirrors only outside a session.');
   } finally {
     reading.value = false;

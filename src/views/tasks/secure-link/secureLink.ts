@@ -16,6 +16,8 @@ import { FREE, NEVER } from '../../../lib/fileSettings';
 import { toAppError } from '../../../lib/errors';
 import { plainErrorWith } from '../../../lib/plainErrors';
 import { sdmDefaults } from '../../../state/settings';
+import { splitUri, uriFile } from '../../../lib/ndef';
+import { linkTemplate } from '../../../lib/secureLink';
 
 /** Everything the set-up applies besides the URL template. */
 export interface Recipe {
@@ -36,6 +38,22 @@ export function defaultRecipe(current: FileSettings | null = null): Recipe {
   }
   const d = sdmDefaults.value;
   return { picc: d.piccKey, mac: d.macKey, ctrRet: d.ctrRetKey, readCtrLimit: null, commMode: d.commMode, access: { read: d.read, write: d.write, readWrite: d.readWrite, change: d.change } };
+}
+
+/**
+ * Template of the tag's current secure link (`url` as read, with its codes), to
+ * start from it; null without one. Keeps where the tag starts the MAC input:
+ * {MACSTART} unless it is the builder's default (right after the URI prefix).
+ */
+export function tagTemplate(url: string | null, fs: FileSettings | null): string | null {
+  if (!url) return null;
+  const sdm = fs?.sdm;
+  const { textStart } = uriFile(url);
+  if (sdm?.macInputOffset != null && sdm.macOffset != null && sdm.macInputOffset !== textStart) {
+    const at = url.length - splitUri(url).text.length + (sdm.macInputOffset - textStart);
+    if (at >= 0 && at <= url.length) return linkTemplate(url.slice(0, at) + '{MACSTART}' + url.slice(at), true);
+  }
+  return linkTemplate(url, true);
 }
 
 /** Size of the NDEF file when its settings are not known yet (NTAG 424 DNA: 256 bytes). */

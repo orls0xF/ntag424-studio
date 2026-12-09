@@ -13,6 +13,7 @@ import KeyRefPicker from '../../components/KeyRefPicker.vue';
 import CopyButton from '../../components/CopyButton.vue';
 import AccessChip from '../../components/AccessChip.vue';
 import { lastTemplate } from './shared';
+import { reopenRef } from '../../state/knownKeys';
 
 const url = ref('');
 const source = ref<'tag' | 'builder'>('tag');
@@ -52,6 +53,10 @@ const sdm = computed<SdmSettings | null>(() => {
 });
 const metaKeyNo = computed(() => (sdm.value && sdm.value.metaRead <= 4 ? sdm.value.metaRead : null));
 const fileKeyNo = computed(() => (sdm.value && sdm.value.fileRead <= 4 ? sdm.value.fileRead : null));
+// Start each key from what this window knows about it (typed, replaced, unlocked), else the factory key.
+const startRef = (n: number | null): KeyRef => (n !== null ? reopenRef(n) : null) ?? { kind: 'default' };
+watch(metaKeyNo, (n) => (metaKey.value = startRef(n)), { immediate: true });
+watch(fileKeyNo, (n) => (fileKey.value = startRef(n)), { immediate: true });
 
 async function loadTagSettings() {
   if (cardReady.value) await loadFileSettings(2);

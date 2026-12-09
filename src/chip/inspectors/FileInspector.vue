@@ -29,10 +29,11 @@ import { FREE, settingsToInput } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call, openAuth, openTask } from '../../state/app';
 import { toast } from '../../state/toasts';
+import { reopenRef } from '../../state/knownKeys';
 import KeyMark from '../KeyMark.vue';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import Explain from '../../components/Explain.vue';
-import { activeKey, canDo, fileViews, holdTag, summary, type FileNo } from '../chipState';
+import { activeKey, canDo, fileViews, holdTag, keyStates, summary, unlock, type FileNo, type KeyNo } from '../chipState';
 import { accessColor, accessInk, accessLabel, isKeyNo, keyColor, keyShort, keysOf } from '../keys';
 import ActionButton from '../ActionButton.vue';
 import SealIcon from '../SealIcon.vue';
@@ -77,6 +78,14 @@ function toggle(what: 'content' | 'rules' | 'lock' | 'test') {
 watch(activeKey, () => {
   editing.value = null;
 });
+
+/** Unlocks key `k` right away when its value is known in this window; else asks for it. */
+async function unlockContent(k: KeyNo) {
+  const ref = reopenRef(k) ?? (keyStates.value[k] === 'factory' ? ({ kind: 'default' } as const) : null);
+  if (!ref) return openAuth(k);
+  const r = await unlock(k, ref);
+  if (!r.ok) toast('error', `${keyShort(k)} not unlocked`, r.message);
+}
 
 /** Content locked behind keys that are not unlocked: offer to unlock them. */
 const unlockKeys = computed(() => (view.value.contentState === 'locked' && view.value.readConds ? keysOf(view.value.readConds) : []));
@@ -177,7 +186,7 @@ async function turnOff(phrase: string | null) {
           type="button"
           class="unlock wide"
           :style="{ '--kc': keyColor(k) }"
-          @click="openAuth(k)"
+          @click="unlockContent(k)"
         >
           <KeyMark :key-no="k" :length="30" /> Unlock {{ keyShort(k) }}
         </button>

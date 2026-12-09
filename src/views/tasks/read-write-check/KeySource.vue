@@ -12,6 +12,7 @@
 //   initial?:    'vault' | 'factory' | 'paste'   option selected at first (default 'vault')
 //   offerSession?: boolean       offer "Unlocked" when Key `keyNo` is the key unlocked now (default false)
 //   offerKnown?:   boolean       offer the value of Key `keyNo` known in this window (typed / replaced; default false)
+//   knownPair?:    { meta, sig } | null   both SDM key values known in this window: offered as "Known values"
 // Model
 //   v-model:     KeyChoice | null   null while the choice is not complete
 import { computed, ref, watch } from 'vue';
@@ -34,14 +35,16 @@ const props = withDefaults(
     initial?: 'vault' | 'factory' | 'paste';
     offerSession?: boolean;
     offerKnown?: boolean;
+    knownPair?: { meta: string; sig: string } | null;
   }>(),
-  { allowAuto: false, keyNo: null, secondKey: false, initial: 'vault', offerSession: false, offerKnown: false },
+  { allowAuto: false, keyNo: null, secondKey: false, initial: 'vault', offerSession: false, offerKnown: false, knownPair: null },
 );
 const model = defineModel<KeyChoice | null>({ default: null });
 
 const AUTO = '*';
 const sessionOk = computed(() => props.offerSession && props.keyNo !== null && app.session?.keyNo === props.keyNo);
 const known = computed(() => {
+  if (props.knownPair) return { hex: props.knownPair.sig, source: 'this window' };
   const k = props.offerKnown && props.keyNo !== null ? knownKey(props.keyNo) : null;
   return k && k.source !== 'factory' ? k : null;
 });
@@ -123,7 +126,10 @@ watch(
         model.value = { source: 'session' };
         break;
       case 'known':
-        model.value = known.value ? { source: 'known', hex: known.value.hex } : null;
+        if (props.knownPair) {
+          const { meta, sig } = props.knownPair;
+          model.value = { source: 'paste', first: meta, second: sig === meta ? null : sig };
+        } else model.value = known.value ? { source: 'known', hex: known.value.hex } : null;
         break;
       case 'vault':
         model.value = vaultProblem.value ? null : { source: 'vault', uid: showPicker.value && picked.value === AUTO ? null : (chosenEntry.value?.uid ?? null) };
@@ -148,7 +154,7 @@ watch(
 <template>
   <div class="space-y-2" role="radiogroup">
     <ChoiceOption v-if="sessionOk" v-model="source" :name="name" value="session" title="Unlocked" :description="`Key ${keyNo} · this window`" />
-    <ChoiceOption v-if="known" v-model="source" :name="name" value="known" title="Known value" :description="known.source" />
+    <ChoiceOption v-if="known" v-model="source" :name="name" value="known" :title="knownPair ? 'Known values' : 'Known value'" :description="known.source" />
     <ChoiceOption v-model="source" :name="name" value="vault" title="Your keys">
       <VaultUnlock v-if="!unlocked">
         <template #missing>

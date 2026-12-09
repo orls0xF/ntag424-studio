@@ -18,6 +18,9 @@ import { checkLink, findCodes, fitsSettings, isWebLink, type CheckOutcome } from
 import { takeLinkToCheck } from './read-write-check/handoff';
 import type { KeyChoice } from './read-write-check/keyChoice';
 import { taskById } from './tasks';
+import { FACTORY_KEY_HEX, knownKey } from '../../state/knownKeys';
+import { keyStates } from '../../chip/chipState';
+import { isKeyNo } from '../../chip/keys';
 
 const task = taskById('check-link');
 const { summary } = useTagSummary();
@@ -49,6 +52,11 @@ const linkState = computed<'empty' | 'not-link' | 'secure' | 'plain'>(() => {
 async function loadTagSettings() {
   tagSdm.value = null;
   if (!summary.present) return;
+  // Already read from this tag: no need to ask it again.
+  if (summary.fileSettings) {
+    tagSdm.value = summary.fileSettings.sdmEnabled ? summary.fileSettings.sdm : null;
+    return;
+  }
   try {
     const fs = await call(() => api.fileGetSettings(2));
     tagSdm.value = fs.sdmEnabled ? fs.sdm : null;
@@ -89,6 +97,15 @@ async function simulateTap() {
 
 // ---- step 2: the keys
 const choice = ref<KeyChoice | null>(null);
+/** The link was just read from the tag on the reader and both of its SDM keys are known in this window: no need to ask. */
+const knownPair = computed(() => {
+  const sdm = tagSdm.value;
+  if (!sdm || !tagFile.value || tagFile.value.url !== url.value.trim()) return null;
+  const hex = (k: number) => (k >= 0 && k <= 4 ? (knownKey(k)?.hex ?? (keyStates.value[k] === 'factory' ? FACTORY_KEY_HEX : null)) : null);
+  const sig = hex(sdm.fileRead);
+  const meta = isKeyNo(sdm.metaRead) ? hex(sdm.metaRead) : sig;
+  return sig && meta ? { meta, sig } : null;
+});
 
 // ---- step 3: the result
 const outcome = ref<CheckOutcome | null>(null);
@@ -216,7 +233,7 @@ const SOURCE = { tag: 'tag (GetFileSettings)', link: 'guessed from the URI' } as
       <template #keys>
         <div class="max-w-3xl">
 
-          <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key initial="vault" />
+          <KeySource v-model="choice" name="cl-key" :tag-uid="tagUid" allow-auto second-key initial="vault" :known-pair="knownPair" />
         </div>
       </template>
 
