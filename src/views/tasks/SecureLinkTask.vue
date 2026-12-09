@@ -10,7 +10,7 @@ import { sdmDefaults } from '../../state/settings';
 // ChangeFileSettings with SDM) → test (optional: PICC / MAC keys asked there)
 // → done. Recipe helpers in ./secure-link/secureLink.ts.
 import { computed, reactive, ref, watch } from 'vue';
-import { Check, CircleX, LoaderCircle, Nfc, SearchCheck, TriangleAlert } from '@lucide/vue';
+import { Check, CircleX, LoaderCircle, Nfc, SearchCheck } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { AccessCond, CommMode, FileSettings, SunTemplate } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
@@ -68,7 +68,7 @@ watch(
   (fs, old) => {
     if (!fs || old) return;
     Object.assign(recipe, defaultRecipe(fs));
-    if (!touched.value) base.value = currentTemplate();
+    if (!touched.value) base.value = splitMacStart(currentTemplate());
   },
 );
 const introExamples = [exampleLink(TEMPLATE_EXAMPLE), exampleLink(TEMPLATE_EXAMPLE)];
@@ -103,7 +103,15 @@ function currentTemplate(): string {
   }
   return linkTemplate(url, true);
 }
-const base = ref(currentTemplate());
+/** The SDMMAC also signs the URL text (MAC input from right after the URI prefix); off = empty MAC input ({MACSTART} right before {MAC}). */
+const macSignsUrl = ref(true);
+/** The URL field shows the link without a {MACSTART} that only marks an empty MAC input: that is the option above. */
+function splitMacStart(t: string): string {
+  if (!t.includes('{MACSTART}{MAC}')) return t;
+  macSignsUrl.value = false;
+  return t.replace('{MACSTART}{MAC}', '{MAC}');
+}
+const base = ref(splitMacStart(currentTemplate()));
 const baseTrim = computed(() => base.value.trim());
 const baseProblem = computed(() => addressProblem(base.value));
 const touched = ref(false);
@@ -128,7 +136,7 @@ watch(limitText, (t) => {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 watch(
-  [baseTrim, () => JSON.stringify(recipe)],
+  [baseTrim, () => JSON.stringify(recipe), macSignsUrl],
   ([b]) => {
     clearTimeout(timer);
     template.value = null;
@@ -139,7 +147,8 @@ watch(
     timer = setTimeout(async () => {
       const my = ++seq;
       try {
-        const t = await api.sunBuildTemplate(templateInput(b, recipe));
+        const full = macSignsUrl.value || b.includes('{MACSTART}') ? b : b.replace('{MAC}', '{MACSTART}{MAC}');
+        const t = await api.sunBuildTemplate(templateInput(full, recipe));
         if (my !== seq) return;
         template.value = t;
         examples.value = [exampleLink(b), exampleLink(b)];
@@ -460,6 +469,8 @@ function badge(k: AccessCond) {
             <div class="seg" role="group" aria-label="Communication mode">
               <button v-for="m in MODES" :key="m.id" type="button" class="flex-1" :aria-pressed="recipe.commMode === m.id" @click="recipe.commMode = m.id">{{ m.label }}</button>
             </div>
+            <label for="sl-macurl" title="SDMMACInputOffset">MAC signs URL</label>
+            <div><input id="sl-macurl" v-model="macSignsUrl" type="checkbox" class="size-4 align-middle" /></div>
           </div>
 
           <dl class="info-dl">
@@ -474,9 +485,6 @@ function badge(k: AccessCond) {
               <dd class="tabular-nums">{{ template.fileLength }} / {{ fileSize }} bytes</dd>
             </template>
           </dl>
-          <ul v-if="template?.warnings.length" class="space-y-1">
-            <li v-for="w in template.warnings" :key="w" class="flex gap-1.5 text-[12px] text-warn"><TriangleAlert :size="13" class="mt-0.5 shrink-0" /> {{ w }}</li>
-          </ul>
         </div>
       </template>
 

@@ -353,11 +353,6 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
             <dt>MAC input · {{ macInput.length }} B</dt>
             <dd><span v-if="macInput.length" class="mono break-all">{{ macInputText }}</span><span v-else class="text-muted">empty</span></dd>
           </dl>
-          <ul v-if="template.warnings.length" class="space-y-1.5">
-            <li v-for="w in template.warnings" :key="w" class="flex items-start gap-2 text-warn">
-              <TriangleAlert :size="14" class="mt-0.5 shrink-0" /> <span>{{ w }}</span>
-            </li>
-          </ul>
           <div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <div class="overflow-hidden rounded-lg border border-line">
               <table class="tbl">
