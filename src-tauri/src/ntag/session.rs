@@ -1,9 +1,11 @@
-//! EV2 authentication and AES secure messaging for NTAG 424 DNA.
+//! Authentication and secure messaging (AES and LRP) for NTAG 424 DNA.
 //!
 //! This module implements:
 //!
 //! * `AuthenticateEV2First` (`71`) and `AuthenticateEV2NonFirst` (`77`) with
-//!   session key derivation (datasheet NT4H2421Gx §9.1.7, AN12196 §5.6).
+//!   session key derivation (datasheet NT4H2421Gx §9.1.7, AN12196 §5.6), and
+//!   their LRP variants `AuthenticateLRPFirst` / `AuthenticateLRPNonFirst`
+//!   (§9.2.5–§9.2.7, AN12321 §4): one [`Session`] type with a [`CryptoMode`].
 //! * Secure messaging in the three communication modes (`Plain`, `MAC`,
 //!   `Full`) with the command counter / transaction identifier rules from the
 //!   datasheet §9.1.2–§9.1.10 (see also `docs/ARCHITECTURE.md`).
@@ -23,9 +25,10 @@ use zeroize::Zeroizing;
 
 use super::apdu::{Response, Transport, wrap_native};
 use super::crypto::{
-    Key16, ZERO_IV, aes_cbc_decrypt, aes_cbc_encrypt, aes_ecb_encrypt_block, cmac, cmac_t, pad_m2,
-    rotl1, unpad_m2,
+    Key16, ZERO_IV, aes_cbc_decrypt, aes_cbc_encrypt, aes_ecb_encrypt_block, cmac, cmac_t,
+    mac_truncate, pad_m2, rotl1, unpad_m2,
 };
+use super::lrp::LrpKey;
 use crate::error::{AppError, AppResult};
 
 /// Native command code of `AuthenticateEV2First`.
@@ -49,15 +52,27 @@ const MAC_LEN: usize = 8;
 /// Communication mode used to protect a command and its response. The type
 /// is owned by the data model (it is also part of the file settings); it is
 /// re-exported here because every secure-messaging function takes it.
-pub use super::model::CommMode;
+pub use super::model::{CommMode, CryptoMode};
 
-/// An active EV2 secure-messaging session (AES mode).
+/// Session keys: AES (EV2) or LRP with its encryption counter (§9.2.4).
+enum Keys {
+    Aes {
+        enc: Zeroizing<Key16>,
+        mac: Zeroizing<Key16>,
+    },
+    Lrp {
+        enc: Box<LrpKey>,
+        mac: Box<LrpKey>,
+        enc_ctr: u32,
+    },
+}
+
+/// An active secure-messaging session (AES or LRP).
 ///
-/// The session keys are held in [`Zeroizing`] buffers and wiped on drop. The
-/// [`fmt::Debug`] implementation never prints them.
+/// The session keys are wiped on drop. The [`fmt::Debug`] implementation
+/// never prints them.
 pub struct Session {
-    enc_key: Zeroizing<Key16>,
-    mac_key: Zeroizing<Key16>,
+    keys: Keys,
     ti: [u8; 4],
     cmd_ctr: u16,
     key_no: u8,
@@ -67,6 +82,14 @@ impl Session {
     /// Key number used by the most recent successful authentication.
     pub fn key_no(&self) -> u8 {
         self.key_no
+    }
+
+    /// Secure-messaging mode of this session.
+    pub fn mode(&self) -> CryptoMode {
+        match self.keys {
+            Keys::Aes { .. } => CryptoMode::Aes,
+            Keys::Lrp { .. } => CryptoMode::Lrp,
+        }
     }
 
     /// Transaction identifier chosen by the PICC in `AuthenticateEV2First`.
@@ -89,34 +112,66 @@ impl Session {
         key_no: u8,
     ) -> Self {
         Session {
-            enc_key: Zeroizing::new(enc_key),
-            mac_key: Zeroizing::new(mac_key),
+            keys: Keys::Aes {
+                enc: Zeroizing::new(enc_key),
+                mac: Zeroizing::new(mac_key),
+            },
             ti,
             cmd_ctr,
             key_no,
         }
     }
 
+    /// AES session (enc, mac) keys (test assertions only).
+    #[cfg(test)]
+    fn aes_keys(&self) -> (&Key16, &Key16) {
+        match &self.keys {
+            Keys::Aes { enc, mac } => (enc, mac),
+            Keys::Lrp { .. } => panic!("not an AES session"),
+        }
+    }
+
     /// Session encryption key (test assertions only).
     #[cfg(test)]
     pub(crate) fn enc_key(&self) -> &Key16 {
-        &self.enc_key
+        self.aes_keys().0
     }
 
     /// Session MAC key (test assertions only).
     #[cfg(test)]
     pub(crate) fn mac_key(&self) -> &Key16 {
-        &self.mac_key
+        self.aes_keys().1
     }
 
-    /// `E(KSesAuthENC, prefix || TI || ctr(LE) || 00×8)`: the command (`A5 5A`)
-    /// or response (`5A A5`) IV for `Full` mode.
-    fn iv(&self, prefix: [u8; 2], ctr: u16) -> [u8; 16] {
-        let mut b = [0u8; 16];
-        b[..2].copy_from_slice(&prefix);
-        b[2..6].copy_from_slice(&self.ti);
-        b[6..8].copy_from_slice(&ctr.to_le_bytes());
-        aes_ecb_encrypt_block(&self.enc_key, &b)
+    /// `Full` mode encryption of padded data. AES: CBC with IV
+    /// `E(KSesAuthENC, prefix || TI || ctr(LE) || 00×8)` (command `A5 5A`,
+    /// response `5A A5`). LRP: LRICB with EncCtr, which advances.
+    fn crypt(&mut self, prefix: [u8; 2], ctr: u16, data: &[u8], encrypt: bool) -> Vec<u8> {
+        let ti = self.ti;
+        match &mut self.keys {
+            Keys::Aes { enc, .. } => {
+                let mut b = [0u8; 16];
+                b[..2].copy_from_slice(&prefix);
+                b[2..6].copy_from_slice(&ti);
+                b[6..8].copy_from_slice(&ctr.to_le_bytes());
+                let iv = aes_ecb_encrypt_block(enc, &b);
+                if encrypt {
+                    aes_cbc_encrypt(enc, &iv, data)
+                } else {
+                    aes_cbc_decrypt(enc, &iv, data)
+                }
+            }
+            Keys::Lrp { enc, enc_ctr, .. } => {
+                let mut c = enc_ctr.to_be_bytes();
+                let out = if encrypt {
+                    enc.encrypt(&mut c, data)
+                } else {
+                    enc.decrypt(&mut c, data)
+                };
+                *enc_ctr = u32::from_be_bytes(c);
+                out
+            }
+        }
     }
 
     /// Truncated MAC over `head || ctr(LE) || TI || rest`.
@@ -128,18 +183,21 @@ impl Session {
         for p in parts {
             input.extend_from_slice(p);
         }
-        cmac_t(&self.mac_key, &input)
+        match &self.keys {
+            Keys::Aes { mac, .. } => cmac_t(mac, &input),
+            Keys::Lrp { mac, .. } => mac_truncate(&mac.cmac(&input)),
+        }
     }
 }
 
 impl fmt::Debug for Session {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Session")
+            .field("mode", &self.mode())
             .field("key_no", &self.key_no)
             .field("ti", &hex::encode_upper(self.ti))
             .field("cmd_ctr", &self.cmd_ctr)
-            .field("enc_key", &"<redacted>")
-            .field("mac_key", &"<redacted>")
+            .field("keys", &"<redacted>")
             .finish()
     }
 }
@@ -266,18 +324,21 @@ fn transceive(t: &mut dyn Transport, cmd: u8, body: &[u8], max_frame: usize) -> 
 // Authentication
 // ---------------------------------------------------------------------------
 
-/// Runs `AuthenticateEV2First` with `key` in slot `key_no` and returns a new
-/// session (`CmdCtr = 0`, fresh TI and session keys).
+/// Runs `AuthenticateEV2First` (AES) or `AuthenticateLRPFirst` (LRP) with
+/// `key` in slot `key_no` and returns a new session (`CmdCtr = 0`, fresh TI
+/// and session keys). An AES tag answers an LRP request in AES format
+/// (datasheet Table 19): the session is then AES.
 ///
 /// The NDEF application must be selected for application keys 0..4; at PICC
 /// level the card answers `9140` / `919D`.
-pub fn authenticate_ev2_first(
+pub fn authenticate_first(
     t: &mut dyn Transport,
     key_no: u8,
     key: &Key16,
+    mode: CryptoMode,
 ) -> AppResult<Session> {
     let rnd_a = random_rnd_a();
-    auth_first_with_rnd_a(t, key_no, key, &rnd_a)
+    auth_first_with_rnd_a(t, key_no, key, mode, &rnd_a)
 }
 
 /// `AuthenticateEV2First` with a caller-supplied RndA, so tests can replay the
@@ -289,14 +350,15 @@ pub(crate) fn authenticate_ev2_first_with_rnd_a(
     key: &Key16,
     rnd_a: &[u8; 16],
 ) -> AppResult<Session> {
-    auth_first_with_rnd_a(t, key_no, key, rnd_a)
+    auth_first_with_rnd_a(t, key_no, key, CryptoMode::Aes, rnd_a)
 }
 
-/// Runs `AuthenticateEV2NonFirst` inside an existing session: on success the
-/// session keys and key number are replaced, TI and `CmdCtr` are kept.
+/// Runs `AuthenticateEV2NonFirst` or `AuthenticateLRPNonFirst` (the session's
+/// mode) inside an existing session: on success the session keys and key
+/// number are replaced, TI and `CmdCtr` are kept (LRP: EncCtr restarts at 0).
 ///
 /// On error the PICC is no longer authenticated and the session must be dropped.
-pub fn authenticate_ev2_non_first(
+pub fn authenticate_non_first(
     t: &mut dyn Transport,
     session: &mut Session,
     key_no: u8,
@@ -306,7 +368,7 @@ pub fn authenticate_ev2_non_first(
     auth_non_first_with_rnd_a(t, session, key_no, key, &rnd_a)
 }
 
-/// `AuthenticateEV2NonFirst` with a caller-supplied RndA (tests only).
+/// Non-first authentication with a caller-supplied RndA (tests only).
 #[cfg(test)]
 pub(crate) fn authenticate_ev2_non_first_with_rnd_a(
     t: &mut dyn Transport,
@@ -333,23 +395,62 @@ fn check_key_no(key_no: u8) -> AppResult<()> {
     Ok(())
 }
 
-fn auth_first_with_rnd_a(
+/// `AuthMode` byte that starts an LRP part-1 answer.
+const AUTH_MODE_LRP: u8 = 0x01;
+
+pub(crate) fn auth_first_with_rnd_a(
     t: &mut dyn Transport,
     key_no: u8,
     key: &Key16,
+    mode: CryptoMode,
     rnd_a: &[u8; 16],
 ) -> AppResult<Session> {
     check_key_no(key_no)?;
-    let rnd_b = auth_part1(t, CMD_AUTH_EV2_FIRST, &[key_no, 0x00], key)?;
+    // KeyNo || LenCap [|| PCDCap2]: PCDCap2.1 = 02h asks for LRP.
+    let data: &[u8] = match mode {
+        CryptoMode::Aes => &[key_no, 0x00],
+        CryptoMode::Lrp => &[key_no, 0x06, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00],
+    };
+    let r = auth_part1(t, CMD_AUTH_EV2_FIRST, data, mode)?;
+    if r.len() == 17 && r[0] == AUTH_MODE_LRP {
+        let rnd_b: [u8; 16] = r[1..].try_into().expect("16 bytes");
+        let (mac, enc) = lrp_session_keys(key, rnd_a, &rnd_b);
+        let resp = lrp_part2(t, &mac, rnd_a, &rnd_b, 32)?;
+        let (enc_data, picc_resp) = resp.split_at(16);
+        let mut msg = Zeroizing::new(Vec::with_capacity(48));
+        msg.extend_from_slice(&rnd_b);
+        msg.extend_from_slice(rnd_a);
+        msg.extend_from_slice(enc_data);
+        if !ct_eq(picc_resp, &mac.cmac(&msg)) {
+            return Err(AppError::protocol(
+                "Authentication failed: the card's response MAC does not match",
+            ));
+        }
+        // TI || PDCap2 || PCDCap2, encrypted with EncCtr 0.
+        let mut ctr = [0u8; 4];
+        let plain = Zeroizing::new(enc.decrypt(&mut ctr, enc_data));
+        let mut ti = [0u8; 4];
+        ti.copy_from_slice(&plain[..4]);
+        return Ok(Session {
+            keys: Keys::Lrp {
+                enc: Box::new(enc),
+                mac: Box::new(mac),
+                enc_ctr: 1,
+            },
+            ti,
+            cmd_ctr: 0,
+            key_no,
+        });
+    }
+    let rnd_b = aes_rnd_b(&r, key)?;
     let plain = auth_part2(t, key, rnd_a, &rnd_b, 32)?;
     // TI || RndA' || PDcap2 || PCDcap2
     verify_rnd_a(&plain[4..20], rnd_a)?;
     let mut ti = [0u8; 4];
     ti.copy_from_slice(&plain[..4]);
-    let (enc_key, mac_key) = derive_session_keys(key, rnd_a, &rnd_b);
+    let (enc, mac) = derive_session_keys(key, rnd_a, &rnd_b);
     Ok(Session {
-        enc_key,
-        mac_key,
+        keys: Keys::Aes { enc, mac },
         ti,
         cmd_ctr: 0,
         key_no,
@@ -364,55 +465,85 @@ fn auth_non_first_with_rnd_a(
     rnd_a: &[u8; 16],
 ) -> AppResult<()> {
     check_key_no(key_no)?;
-    let rnd_b = auth_part1(t, CMD_AUTH_EV2_NON_FIRST, &[key_no], key)?;
-    let plain = auth_part2(t, key, rnd_a, &rnd_b, 16)?;
-    verify_rnd_a(&plain[..16], rnd_a)?;
-    let (enc_key, mac_key) = derive_session_keys(key, rnd_a, &rnd_b);
-    session.enc_key = enc_key;
-    session.mac_key = mac_key;
+    let mode = session.mode();
+    let r = auth_part1(t, CMD_AUTH_EV2_NON_FIRST, &[key_no], mode)?;
+    if mode == CryptoMode::Lrp {
+        if r.len() != 17 || r[0] != AUTH_MODE_LRP {
+            return Err(AppError::protocol(
+                "Authentication part 1: expected an LRP answer",
+            ));
+        }
+        let rnd_b: [u8; 16] = r[1..].try_into().expect("16 bytes");
+        let (mac, enc) = lrp_session_keys(key, rnd_a, &rnd_b);
+        let resp = lrp_part2(t, &mac, rnd_a, &rnd_b, 16)?;
+        let mut msg = Zeroizing::new(Vec::with_capacity(32));
+        msg.extend_from_slice(&rnd_b);
+        msg.extend_from_slice(rnd_a);
+        if !ct_eq(&resp, &mac.cmac(&msg)) {
+            return Err(AppError::protocol(
+                "Authentication failed: the card's response MAC does not match",
+            ));
+        }
+        session.keys = Keys::Lrp {
+            enc: Box::new(enc),
+            mac: Box::new(mac),
+            enc_ctr: 0,
+        };
+    } else {
+        let rnd_b = aes_rnd_b(&r, key)?;
+        let plain = auth_part2(t, key, rnd_a, &rnd_b, 16)?;
+        verify_rnd_a(&plain[..16], rnd_a)?;
+        let (enc, mac) = derive_session_keys(key, rnd_a, &rnd_b);
+        session.keys = Keys::Aes { enc, mac };
+    }
     session.key_no = key_no;
     Ok(())
 }
 
-/// Part 1: sends the auth command, returns the decrypted RndB.
+/// Part 1: sends the auth command, returns the answer data (`91AF` expected).
 fn auth_part1(
     t: &mut dyn Transport,
     cmd: u8,
     data: &[u8],
-    key: &Key16,
-) -> AppResult<Zeroizing<[u8; 16]>> {
+    mode: CryptoMode,
+) -> AppResult<Zeroizing<Vec<u8>>> {
     let r = t.transmit(&wrap_native(cmd, data))?;
     if !r.is_more() {
-        return Err(lrp_hint(unexpected_status(r.sw(), "authentication")));
+        let e = unexpected_status(r.sw(), "authentication");
+        return Err(if mode == CryptoMode::Aes {
+            lrp_hint(e)
+        } else {
+            e
+        });
     }
-    // A 17-byte answer starting with AuthMode 01h only comes back when the PCD
-    // asks for LRP (PCDCap2.1 = 02h), which this app never does: an LRP tag
-    // rejects the AES request instead (see `lrp_hint`).
-    if r.data.len() != 16 {
+    Ok(Zeroizing::new(r.data))
+}
+
+/// AES part-1 answer: `E(K, RndB)`, decrypted.
+fn aes_rnd_b(r: &[u8], key: &Key16) -> AppResult<Zeroizing<[u8; 16]>> {
+    if r.len() != 16 {
         return Err(AppError::protocol(format!(
             "Authentication part 1: expected 16 bytes, got {}",
-            r.data.len()
+            r.len()
         )));
     }
     let mut rnd_b = Zeroizing::new([0u8; 16]);
-    rnd_b.copy_from_slice(&aes_cbc_decrypt(key, &ZERO_IV, &r.data));
+    rnd_b.copy_from_slice(&aes_cbc_decrypt(key, &ZERO_IV, r));
     Ok(rnd_b)
 }
 
-/// Adds a hint to a part-1 card error that may come from a tag switched to
-/// LRP mode. Such a tag rejects AES authentication requests (datasheet §9:
-/// PERMISSION_DENIED when PDCap2.1 bit 1 is set) and the status alone does
-/// not say why. Wrong-key, delay and missing-key statuses are left alone.
+/// Status word of a tag in LRP mode that receives an AES authentication
+/// request (datasheet Table 19: PERMISSION_DENIED).
+pub const SW_LRP_EXPECTED: u16 = 0x919D;
+
+/// Adds a hint to the part-1 PERMISSION_DENIED answer to an AES request:
+/// a tag in LRP mode gives it (datasheet Table 19).
 fn lrp_hint(e: AppError) -> AppError {
     match e {
-        AppError::Card { sw, message } if !matches!(sw, 0x91AE | 0x91AD | 0x9140) => {
-            AppError::Card {
-                sw,
-                message: format!(
-                    "{message}. If LRP mode was enabled on this tag, it refuses AES authentication: this app supports AES secure messaging only"
-                ),
-            }
-        }
+        AppError::Card { sw, message } if sw == SW_LRP_EXPECTED => AppError::Card {
+            sw,
+            message: format!("{message}. The tag may be in LRP mode"),
+        },
         other => other,
     }
 }
@@ -430,6 +561,29 @@ fn auth_part2(
     token.extend_from_slice(&rotl1(rnd_b));
     let enc = aes_cbc_encrypt(key, &ZERO_IV, &token);
     let r = t.transmit(&wrap_native(CMD_ADDITIONAL_FRAME, &enc))?;
+    let data = part2_answer(&r, expected_len)?;
+    Ok(Zeroizing::new(aes_cbc_decrypt(key, &ZERO_IV, &data)))
+}
+
+/// LRP part 2: sends `RndA || MACLRP(SesAuthMACKey, RndA || RndB)`, returns the answer.
+fn lrp_part2(
+    t: &mut dyn Transport,
+    mac: &LrpKey,
+    rnd_a: &[u8; 16],
+    rnd_b: &[u8; 16],
+    expected_len: usize,
+) -> AppResult<Zeroizing<Vec<u8>>> {
+    let mut msg = Zeroizing::new(Vec::with_capacity(32));
+    msg.extend_from_slice(rnd_a);
+    msg.extend_from_slice(rnd_b);
+    let mut body = Zeroizing::new(Vec::with_capacity(32));
+    body.extend_from_slice(rnd_a);
+    body.extend_from_slice(&mac.cmac(&msg));
+    let r = t.transmit(&wrap_native(CMD_ADDITIONAL_FRAME, &body))?;
+    part2_answer(&r, expected_len)
+}
+
+fn part2_answer(r: &Response, expected_len: usize) -> AppResult<Zeroizing<Vec<u8>>> {
     if !r.is_ok() {
         return Err(unexpected_status(r.sw(), "authentication"));
     }
@@ -439,7 +593,7 @@ fn auth_part2(
             r.data.len()
         )));
     }
-    Ok(Zeroizing::new(aes_cbc_decrypt(key, &ZERO_IV, &r.data)))
+    Ok(Zeroizing::new(r.data.clone()))
 }
 
 fn verify_rnd_a(received_rot: &[u8], rnd_a: &[u8; 16]) -> AppResult<()> {
@@ -451,8 +605,19 @@ fn verify_rnd_a(received_rot: &[u8], rnd_a: &[u8; 16]) -> AppResult<()> {
     Ok(())
 }
 
+/// The 26-byte context shared by AES and LRP session vectors:
+/// `RndA[0..2] || (RndA[2..8] ⊕ RndB[0..6]) || RndB[6..16] || RndA[8..16]`.
+fn sv_context(sv: &mut [u8], rnd_a: &[u8; 16], rnd_b: &[u8; 16]) {
+    sv[0..2].copy_from_slice(&rnd_a[0..2]);
+    for i in 0..6 {
+        sv[2 + i] = rnd_a[2 + i] ^ rnd_b[i];
+    }
+    sv[8..18].copy_from_slice(&rnd_b[6..16]);
+    sv[18..26].copy_from_slice(&rnd_a[8..16]);
+}
+
 /// `KSesAuthENC = CMAC(K, SV1)`, `KSesAuthMAC = CMAC(K, SV2)` with
-/// `SVx = prefix || 00 01 00 80 || RndA[0..2] || (RndA[2..8] ⊕ RndB[0..6]) || RndB[6..16] || RndA[8..16]`.
+/// `SVx = prefix || 00 01 00 80 || context`.
 fn derive_session_keys(
     key: &Key16,
     rnd_a: &[u8; 16],
@@ -460,12 +625,7 @@ fn derive_session_keys(
 ) -> (Zeroizing<Key16>, Zeroizing<Key16>) {
     let mut sv = Zeroizing::new([0u8; 32]);
     sv[2..6].copy_from_slice(&[0x00, 0x01, 0x00, 0x80]);
-    sv[6..8].copy_from_slice(&rnd_a[0..2]);
-    for i in 0..6 {
-        sv[8 + i] = rnd_a[2 + i] ^ rnd_b[i];
-    }
-    sv[14..24].copy_from_slice(&rnd_b[6..16]);
-    sv[24..32].copy_from_slice(&rnd_a[8..16]);
+    sv_context(&mut sv[6..], rnd_a, rnd_b);
 
     sv[0] = 0xA5;
     sv[1] = 0x5A;
@@ -474,6 +634,18 @@ fn derive_session_keys(
     sv[1] = 0xA5;
     let mac = Zeroizing::new(cmac(key, &sv[..]));
     (enc, mac)
+}
+
+/// LRP session keys (§9.2.7): `SV = 00 01 00 80 || context || 96 69`,
+/// `SesAuthMasterKey = MACLRP(K, SV)`, then (MAC, ENC) = updated keys 0 and 1.
+fn lrp_session_keys(key: &Key16, rnd_a: &[u8; 16], rnd_b: &[u8; 16]) -> (LrpKey, LrpKey) {
+    let mut sv = Zeroizing::new([0u8; 32]);
+    sv[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x80]);
+    sv_context(&mut sv[4..30], rnd_a, rnd_b);
+    sv[30] = 0x96;
+    sv[31] = 0x69;
+    let master = Zeroizing::new(LrpKey::new(key, 0).cmac(&sv[..]));
+    LrpKey::pair(&master)
 }
 
 /// Constant-time equality for MAC / challenge comparison.
@@ -601,11 +773,7 @@ fn secure_command_framed(
     // Command: [E(KSesAuthENC, IVc, pad(data))] and MAC over Cmd || CmdCtr || TI || header || payload.
     let payload: Zeroizing<Vec<u8>> = if mode == CommMode::Full && !data.is_empty() {
         let padded = Zeroizing::new(pad_m2(data));
-        Zeroizing::new(aes_cbc_encrypt(
-            &s.enc_key,
-            &s.iv([0xA5, 0x5A], ctr),
-            &padded,
-        ))
+        Zeroizing::new(s.crypt([0xA5, 0x5A], ctr, &padded, true))
     } else {
         Zeroizing::new(data.to_vec())
     };
@@ -643,11 +811,7 @@ fn secure_command_framed(
             "Encrypted response is not block aligned",
         ));
     }
-    let plain = Zeroizing::new(aes_cbc_decrypt(
-        &s.enc_key,
-        &s.iv([0x5A, 0xA5], next),
-        resp_data,
-    ));
+    let plain = Zeroizing::new(s.crypt([0x5A, 0xA5], next, resp_data, false));
     unpad_m2(&plain).ok_or_else(|| AppError::protocol("Invalid padding in decrypted response"))
 }
 
@@ -692,6 +856,34 @@ mod tests {
         assert_eq!(s.key_no(), 0);
         assert_eq!(s.enc_key(), &k("1309C877509E5A215007FF0ED19CA564"));
         assert_eq!(s.mac_key(), &k("4C6626F5E72EA694202139295C7A7FC7"));
+    }
+
+    // AN12321 §4 Table 2: AuthenticateLRPFirst, all-zero key. The APDU
+    // carries KeyNo 00 (the table's text says 03); the key value is the same.
+    #[test]
+    fn auth_lrp_first_an12321() {
+        let mut m = MockTransport::new(&[
+            (
+                "9071000008000602000000000000",
+                "0156109A31977C855319CD4618C9D2AED291AF",
+            ),
+            (
+                "90AF00002074D7DF6A2CEC0B72B412DE0D2B1117E6189B59DCEDC31A3D3F38EF8D4810B3B400",
+                "F4FC209D9D60623588B299FA5D6B2D710125F8547D9FB8D572C90D2C2A14E2359100",
+            ),
+        ]);
+        let s = auth_first_with_rnd_a(
+            &mut m,
+            0,
+            &[0u8; 16],
+            CryptoMode::Lrp,
+            &a16("74D7DF6A2CEC0B72B412DE0D2B1117E6"),
+        )
+        .unwrap();
+        done(&m);
+        assert_eq!(s.mode(), CryptoMode::Lrp);
+        assert_eq!(s.ti(), [0x58, 0xEE, 0x94, 0x24]);
+        assert_eq!(s.cmd_ctr(), 0);
     }
 
     // AN12196 Table 23: AuthenticateEV2NonFirst with key 0x00 keeps TI and CmdCtr.

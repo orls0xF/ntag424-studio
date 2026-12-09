@@ -50,7 +50,7 @@ use crate::ntag::apdu::Transport;
 use crate::ntag::commands::{self, KeyChangeOutcome, cmd};
 use crate::ntag::crypto::Key16;
 use crate::ntag::model::{
-    self, ACCESS_FREE, CommMode, FileSettings, FileSettingsInput, VersionInfo,
+    self, ACCESS_FREE, CommMode, CryptoMode, FileSettings, FileSettingsInput, VersionInfo,
 };
 use crate::ntag::ndef::{self, NdefInfo, NdefRecordInput};
 use crate::ntag::originality::{self, OriginalityResult};
@@ -239,6 +239,8 @@ pub struct SessionInfo {
     pub ti: String,
     /// Command counter the next command will use.
     pub cmd_ctr: u16,
+    /// Secure-messaging mode of the session.
+    pub mode: CryptoMode,
 }
 
 /// Result of `tag_info`.
@@ -255,6 +257,8 @@ pub struct TagInfo {
     pub random_id_likely: bool,
     /// Whether selecting the NDEF application succeeded.
     pub ndef_app_selected: bool,
+    /// Secure-messaging mode, when an authentication on this connection told it.
+    pub crypto_mode: Option<CryptoMode>,
 }
 
 /// Result of `file_read`.
@@ -287,6 +291,9 @@ pub struct SunVerifyInput {
     pub file_read_key: Option<KeyRef>,
     /// Last accepted counter, for the replay check.
     pub last_counter: Option<u32>,
+    /// SDM crypto mode of the tag (default AES).
+    #[serde(default)]
+    pub mode: CryptoMode,
 }
 
 /// Result of `apdu_raw`.
@@ -318,6 +325,7 @@ impl ActiveSession {
             key_no: self.session.key_no(),
             ti: hex::encode_upper(self.session.ti()),
             cmd_ctr: self.session.cmd_ctr(),
+            mode: self.session.mode(),
         }
     }
 }
@@ -326,6 +334,8 @@ impl ActiveSession {
 pub struct AppState {
     reader: Mutex<ReaderManager>,
     session: Mutex<Option<ActiveSession>>,
+    /// Crypto mode learned for the tag of a card generation (auth or LRP enable).
+    tag_mode: Mutex<Option<(u64, CryptoMode)>>,
     vault: Mutex<Vault>,
     /// App config directory holding `settings.json`, when known.
     config_dir: Option<PathBuf>,
@@ -343,6 +353,7 @@ impl AppState {
         AppState {
             reader: Mutex::new(ReaderManager::new()),
             session: Mutex::new(None),
+            tag_mode: Mutex::new(None),
             vault: Mutex::new(vault),
             config_dir,
             monitor: Mutex::new(None),
@@ -455,9 +466,11 @@ impl AppState {
         if session.as_ref().is_some_and(|s| s.generation != generation) {
             *session = None;
         }
+        let mut tag_mode = lock(&self.tag_mode);
         let mut card = Card {
             t: &mut transport,
             session: &mut session,
+            tag_mode: &mut tag_mode,
             generation,
             vault: &self.vault,
         };
@@ -507,6 +520,7 @@ impl LabeledTransport for PcscTransport<'_> {
 struct Card<'a> {
     t: &'a mut dyn LabeledTransport,
     session: &'a mut Option<ActiveSession>,
+    tag_mode: &'a mut Option<(u64, CryptoMode)>,
     generation: u64,
     vault: &'a Mutex<Vault>,
 }
@@ -576,19 +590,59 @@ impl Card<'_> {
         Ok(())
     }
 
-    /// Selects the NDEF application and runs `AuthenticateEV2First`; the new
-    /// session replaces the current one (which is dropped first).
+    /// Crypto mode learned for the tag on this connection.
+    fn known_mode(&self) -> Option<CryptoMode> {
+        self.tag_mode
+            .filter(|(g, _)| *g == self.generation)
+            .map(|(_, m)| m)
+    }
+
+    fn set_known_mode(&mut self, mode: CryptoMode) {
+        *self.tag_mode = Some((self.generation, mode));
+    }
+
+    /// [`Self::authenticate_mode`] in the mode known for the tag.
     fn authenticate(&mut self, key_no: u8, key: &Key16) -> AppResult<SessionInfo> {
+        self.authenticate_mode(key_no, key, None)
+    }
+
+    /// Selects the NDEF application and runs `AuthenticateEV2First` or
+    /// `AuthenticateLRPFirst`; the new session replaces the current one (which
+    /// is dropped first). Without `mode`: the known mode, else AES, retried in
+    /// LRP when the tag answers PERMISSION_DENIED (datasheet Table 19).
+    fn authenticate_mode(
+        &mut self,
+        key_no: u8,
+        key: &Key16,
+        mode: Option<CryptoMode>,
+    ) -> AppResult<SessionInfo> {
         *self.session = None;
         self.label("ISOSelectFile NDEF application");
         commands::select_ndef_app(&mut *self.t)?;
-        self.label(&format!("AuthenticateEV2First key {key_no}"));
-        let s = session::authenticate_ev2_first(&mut *self.t, key_no, key)?;
+        let first = mode.or(self.known_mode()).unwrap_or_default();
+        let s = match self.auth_first(key_no, key, first) {
+            Err(AppError::Card { sw, .. })
+                if mode.is_none() && first == CryptoMode::Aes && sw == session::SW_LRP_EXPECTED =>
+            {
+                self.auth_first(key_no, key, CryptoMode::Lrp)?
+            }
+            r => r?,
+        };
+        self.set_known_mode(s.mode());
         self.set_session(s);
         self.session
             .as_ref()
             .map(ActiveSession::info)
             .ok_or_else(|| AppError::protocol("Session missing after authentication"))
+    }
+
+    fn auth_first(&mut self, key_no: u8, key: &Key16, mode: CryptoMode) -> AppResult<Session> {
+        let name = match mode {
+            CryptoMode::Aes => "AuthenticateEV2First",
+            CryptoMode::Lrp => "AuthenticateLRPFirst",
+        };
+        self.label(&format!("{name} key {key_no}"));
+        session::authenticate_first(&mut *self.t, key_no, key, mode)
     }
 
     fn get_file_settings(&mut self, file_no: u8) -> AppResult<FileSettings> {
@@ -775,6 +829,7 @@ fn op_tag_info(card: &mut Card<'_>) -> AppResult<TagInfo> {
         version,
         random_id_likely,
         ndef_app_selected,
+        crypto_mode: card.known_mode(),
     })
 }
 
@@ -1272,13 +1327,19 @@ pub async fn tag_info(app: AppHandle) -> AppResult<TagInfo> {
     blocking(app, |st| st.with_card(op_tag_info)).await
 }
 
-/// `AuthenticateEV2First` with `key` in slot `key_no`.
+/// `AuthenticateEV2First` / `AuthenticateLRPFirst` with `key` in slot
+/// `key_no`; `mode` null = the known mode, else AES with LRP retry.
 #[tauri::command]
-pub async fn auth(app: AppHandle, key_no: u32, key: KeyRef) -> AppResult<SessionInfo> {
+pub async fn auth(
+    app: AppHandle,
+    key_no: u32,
+    key: KeyRef,
+    mode: Option<CryptoMode>,
+) -> AppResult<SessionInfo> {
     blocking(app, move |st| {
         let key_no = key_no_arg(key_no)?;
         let key = st.resolve_key(&key)?;
-        st.with_card(|card| card.authenticate(key_no, &key))
+        st.with_card(|card| card.authenticate_mode(key_no, &key, mode))
     })
     .await
 }
@@ -1473,22 +1534,19 @@ pub async fn config_set_random_id(app: AppHandle, allow: Option<Vec<Ack>>) -> Ap
 }
 
 /// Switches the tag to LRP mode (irreversible; needs [`Ack::Lrp`] and key 0).
-/// The AES session is dropped afterwards.
+/// The session is dropped afterwards; the tag is then known to be in LRP mode.
 #[tauri::command]
 pub async fn config_enable_lrp(app: AppHandle, allow: Option<Vec<Ack>>) -> AppResult<()> {
     let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
-        require_ack(
-            &allow,
-            Ack::Lrp,
-            "LRP mode cannot be disabled, and this tool only speaks AES mode.",
-        )?;
+        require_ack(&allow, Ack::Lrp, "LRP mode cannot be disabled.")?;
         st.with_card(|card| {
             card.label("SetConfiguration LRP");
             // PDCap2: 4 bytes RFU, PDCap2.1 bit 1 = enable LRP, 3 bytes RFU, PDCap2.5, PDCap2.6.
             let data = [0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00];
             op_set_configuration(card, SET_CONFIG_CAPABILITIES, &data, "Enabling LRP")?;
             *card.session = None;
+            card.set_known_mode(CryptoMode::Lrp);
             Ok(())
         })
     })
@@ -1590,6 +1648,7 @@ pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunV
             meta_read_key: meta.as_deref(),
             file_read_key: file.as_deref(),
             last_counter: input.last_counter,
+            mode: input.mode,
         }))
     })
     .await
@@ -1787,10 +1846,12 @@ mod tests {
         f: impl FnOnce(&mut Card<'_>) -> AppResult<R>,
     ) -> (AppResult<R>, Option<ActiveSession>, MockTransport) {
         let mut slot = session;
+        let mut tag_mode = None;
         let r = {
             let mut card = Card {
                 t: &mut t,
                 session: &mut slot,
+                tag_mode: &mut tag_mode,
                 generation: 1,
                 vault,
             };
