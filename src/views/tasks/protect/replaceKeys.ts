@@ -13,6 +13,7 @@
 // first unfinished key: a key whose new value may be on the tag is first tested
 // with its pending vault record, so the tag is never sent a key it already has.
 
+import { verifyKeyChange } from '../../../state/settings';
 import { computed, reactive } from 'vue';
 import * as api from '../../../lib/api';
 import type { ChangeKeyRequest, KeyRef, VaultEntry, VaultKeyMeta } from '../../../lib/types';
@@ -270,7 +271,7 @@ export function useKeyReplacement() {
     try {
       // Without Your keys: Key 1–4 go through, Key 0 only with the typed NO BACKUP.
       const allow = vaultOpen ? [] : row.keyNo === 0 ? api.ackFor(state.phrase) : (['no_backup'] as api.Ack[]);
-      const r = await call(() => api.keyChange(req, allow));
+      const r = await call(() => api.keyChange(req, allow, verifyKeyChange.value));
       if (r.verified) rememberKey(row.keyNo, hex, 'replaced');
       row.saved = r.savedToVault;
       row.written = true;
