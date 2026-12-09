@@ -10,9 +10,5 @@ tags it, builds and publishes:
 | `NTAG.424.Studio_<v>_x64-setup.exe` | Windows |
 | `NTAG.424.Studio_<v>_amd64.AppImage` | Linux |
 
-It also updates `Casks/ntag424-studio.rb` in the Homebrew tap
-`orls0xF/homebrew-tap` (from `homebrew/ntag424-studio.rb`), through the SSH
-deploy key in the `TAP_DEPLOY_KEY` secret.
-
 macOS builds are not signed: the first launch needs System Settings > Privacy &
 Security > Open Anyway.

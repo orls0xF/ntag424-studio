@@ -79,15 +79,12 @@ use it on tags you own or are authorised to manage.
 
 ## Install
 
-Download the `.dmg` (macOS), setup `.exe` (Windows) or `.AppImage` (Linux) from the [Releases](https://github.com/orls0xF/ntag424-studio/releases), or on macOS:
+Download from the [Releases](https://github.com/orls0xF/ntag424-studio/releases):
 
-```sh
-brew install --cask orls0xF/tap/ntag424-studio   # macOS (universal, not signed: first launch via
-                                                 # System Settings > Privacy & Security > Open Anyway)
-```
-
-Linux: download the `.AppImage` from the GitHub release, `chmod +x` it and run
-it (`pcscd` must be running). See [packaging/README.md](packaging/README.md).
+- macOS: `.dmg` (universal, not signed: first launch via System Settings >
+  Privacy & Security > Open Anyway)
+- Windows: setup `.exe`
+- Linux: `.AppImage` (`chmod +x` it; `pcscd` must be running)
 
 ## Requirements
 

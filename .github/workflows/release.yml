@@ -5,9 +5,6 @@
 #   2. build    macOS universal .dmg (not signed), Windows setup .exe,
 #               Linux .AppImage, attached to a draft release
 #   3. publish  makes the release public once every build succeeded
-#   4. homebrew updates Casks/ntag424-studio.rb in orls0xF/homebrew-tap
-#               (needs secret TAP_DEPLOY_KEY: SSH deploy key with write access on the tap)
-# Step 4 is skipped while its secret is not set.
 name: Release
 
 on:
@@ -89,7 +86,6 @@ jobs:
           releaseName: NTAG 424 Studio v__VERSION__
           releaseBody: |
             macOS (universal, not signed: first launch via System Settings > Privacy & Security > Open Anyway), Windows, Linux AppImage.
-            `brew install --cask orls0xF/tap/ntag424-studio`
           releaseDraft: true
           args: ${{ matrix.args }}
 
@@ -100,32 +96,3 @@ jobs:
       - run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  homebrew:
-    needs: publish
-    runs-on: ubuntu-24.04
-    env:
-      TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-        if: env.TAP_DEPLOY_KEY != ''
-      - uses: actions/checkout@v4
-        if: env.TAP_DEPLOY_KEY != ''
-        with:
-          repository: orls0xF/homebrew-tap
-          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
-          path: tap
-      - name: Update the cask
-        if: env.TAP_DEPLOY_KEY != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "*_universal.dmg" --dir dl
-          sha=$(sha256sum dl/*_universal.dmg | cut -d' ' -f1)
-          mkdir -p tap/Casks
-          sed -E "s/^  version \".*\"/  version \"$VERSION\"/; s/^  sha256 \".*\"/  sha256 \"$sha\"/" packaging/homebrew/ntag424-studio.rb > tap/Casks/ntag424-studio.rb
-          cd tap
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/ntag424-studio.rb
-          git commit -m "ntag424-studio $VERSION" && git push
