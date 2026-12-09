@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import { RefreshCw, SearchCheck, ShieldCheck } from '@lucide/vue';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { app, openTask, tagUid } from '../../state/app';
+import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
 import Explain from '../../components/Explain.vue';
 import { lastAccepted } from '../../views/tasks/read-write-check/checkLink';
 import { fileViews, present, readTapCounter, summary } from '../chipState';
@@ -135,7 +136,7 @@ async function readNow() {
           trace-id="counter:read"
           @click="readNow"
         />
-        <ActionButton label="Check link" :icon="SearchCheck" :needs-tag="false" @click="openTask('check-link')" />
+        <ActionButton label="Check link" :icon="SearchCheck" :needs-tag="false" @click="summary.link.dynamic && summary.link.url ? checkThisLink(summary.link.url) : openTask('check-link')" />
         <p v-if="readNote" class="wide text-[12px] text-danger">{{ readNote }}</p>
       </div>
     </template>

@@ -8,7 +8,8 @@ import { BadgeCheck, Link, LoaderCircle, Nfc, Plug, RefreshCw, SearchCheck, Tria
 import { accessColor, accessInk } from '../../chip/keys';
 import * as api from '../../lib/api';
 import { FREE, sdmRanges } from '../../lib/fileSettings';
-import { byteHex } from '../../lib/hex';
+import { byteHex, spacedHex } from '../../lib/hex';
+import { splitLink } from '../../chip/content';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, connectReader, refreshReader } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
@@ -93,7 +94,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
         <section>
           <p class="info-title">File 02 · <Explain term="NDEF">NDEF</Explain></p>
           <template v-if="summary.link.status === 'link' && summary.link.url">
-            <BigLink :url="summary.link.url" />
+            <BigLink :url="summary.link.url" :parts="summary.link.dynamic ? splitLink(summary.link.url, summary.fileSettings) : null" />
             <p class="mt-1 flex items-center gap-2 text-[12px] text-muted">
               <span class="vbadge">{{ summary.link.dynamic ? 'SDM' : 'static' }}</span>
               <template v-if="summary.link.dynamic">last read · read ctr +1 per read</template>
@@ -141,7 +142,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
             </dd>
             <dt>UID</dt>
             <dd>
-              <span v-if="summary.uid" class="mono">{{ summary.uid }}</span>
+              <span v-if="summary.uid" class="mono">{{ spacedHex(summary.uid) }}</span>
               <template v-else-if="summary.uidRandom">hidden</template>
               <template v-else>…</template>
               <span v-if="summary.uidRandom" class="vbadge vbadge-warn"><Explain term="random UID">Random ID</Explain></span>

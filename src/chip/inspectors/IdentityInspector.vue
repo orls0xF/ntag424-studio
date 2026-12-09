@@ -99,7 +99,10 @@ const PROTOCOL: Record<number, string> = { 0x05: 'ISO/IEC 14443-2/-3' };
           <dt>HW</dt>
           <dd class="font-mono">{{ byteHex(v.hwMajor) }} {{ byteHex(v.hwMinor) }}</dd>
           <dt>SW</dt>
-          <dd><span class="font-mono">{{ byteHex(v.swMajor) }} {{ byteHex(v.swMinor) }}</span> · {{ byteHex(v.swType) }}/{{ byteHex(v.swSubType) }}</dd>
+          <dd>
+            <span class="font-mono">{{ byteHex(v.swMajor) }} {{ byteHex(v.swMinor) }}</span>
+            <template v-if="v.swType !== v.hwType || v.swSubType !== v.hwSubType"> · type {{ byteHex(v.swType) }} · {{ byteHex(v.swSubType) }}</template>
+          </dd>
           <dt>Storage</dt>
           <dd>{{ code(v.hwStorageSize, STORAGE) }}</dd>
           <dt>Protocol</dt>

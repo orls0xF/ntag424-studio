@@ -3,8 +3,9 @@
 //   INFO     the issues anyone could abuse (one plain line each) and the colour
 //            key (one coloured chip per key, Anyone, Never). No tag: only the colour key.
 //   ACTIONS  one button per issue: the guided task that fixes it, or the part to open.
-import { computed } from 'vue';
-import { CircleCheck, TriangleAlert } from '@lucide/vue';
+import { computed, type Component } from 'vue';
+import { CircleCheck, CircleHelp, TriangleAlert } from '@lucide/vue';
+import { TASKS } from '../views/tasks/tasks';
 import { openTask } from '../state/app';
 import { activeKey, partFile, present, select, summary, KEY_NUMBERS } from './chipState';
 import { keyColor, keyInk, keyShort } from './keys';
@@ -19,9 +20,9 @@ const rulesKnown = computed(() => !!summary.files[2].settings);
 /** One button per issue, in the same order as the lines. */
 const fixes = computed(() => {
   if (!present.value || !rulesKnown.value) return [];
-  const out: { id: string; label: string; run: () => void }[] = safetyIssues.value.map((i) => {
+  const out: { id: string; label: string; icon?: Component; run: () => void }[] = safetyIssues.value.map((i) => {
     const fix = i.fix;
-    if (fix) return { id: i.id, label: fix.label, run: () => openTask(fix.task) };
+    if (fix) return { id: i.id, label: fix.label, icon: TASKS.find((t) => t.id === fix.task)?.icon, run: () => openTask(fix.task) };
     const n = partFile(i.part);
     return { id: i.id, label: `Open ${n ? fileName(n) : i.part}`, run: () => select(i.part) };
   });
@@ -41,7 +42,7 @@ const fixes = computed(() => {
             <span class="min-w-0 flex-1 truncate" :title="i.text">{{ i.text }}</span>
           </li>
           <li v-if="keysUnchecked" class="issue">
-            <TriangleAlert :size="14" class="shrink-0 text-subtle" />
+            <CircleHelp :size="14" class="shrink-0 text-subtle" />
             <span class="min-w-0 flex-1 truncate">Key 0 · unknown</span>
           </li>
           <li v-if="!safetyIssues.length && !keysUnchecked" class="issue text-ok">
@@ -62,7 +63,7 @@ const fixes = computed(() => {
 
     <template v-if="fixes.length" #actions>
       <div class="act-grid">
-        <ActionButton v-for="f in fixes" :key="f.id" class="wide" :label="f.label" @click="f.run()" />
+        <ActionButton v-for="f in fixes" :key="f.id" class="wide" :label="f.label" :icon="f.icon" @click="f.run()" />
       </div>
     </template>
   </PanelZones>

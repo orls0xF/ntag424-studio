@@ -49,7 +49,7 @@ const changes = computed(() => rows.value.filter((r) => r.changed).length);
     <div>
       <div class="mb-1.5 flex items-center justify-between">
         <span class="section-label">ChangeFileSettings command data</span>
-        <span v-if="before" class="text-xs" :class="changes ? 'text-warn' : 'text-subtle'">{{ changes }} changed</span>
+        <span v-if="before && changes" class="text-xs text-warn">{{ changes }} changed</span>
       </div>
       <BytesDiff :before="encBefore.hex" :after="enc.hex ?? ''" />
       <p class="help">Wire: <span class="mono">90 5F 00 00 Lc {{ byteHex(fileNo) }} ‖ E(data) ‖ MAC 00</span> (Full)</p>

@@ -32,7 +32,7 @@ export function plainError(e: unknown): string {
         ? 'No reader connected'
         : 'Reader not responding';
     case 'vault':
-      if (/wrong password/i.test(err.message)) return 'Wrong password';
+      if (/wrong/i.test(err.message) && /password/i.test(err.message)) return 'Wrong password';
       return /locked/i.test(err.message)
         ? 'Your keys are locked'
         : `Keys file error: ${err.message}`;

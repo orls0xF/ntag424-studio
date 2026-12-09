@@ -179,7 +179,7 @@ function done(r: ConfigResult, err: { value: string | null }, open: { value: boo
         <dd><span class="vbadge" :class="lrp.tone">{{ lrp.text }}</span></dd>
         <dt>Failed-auth counter</dt>
         <dd>
-          <span class="vbadge" :class="ctr.tone" title="Limit / decrement per success">{{ ctr.text }}</span>
+          <span class="vbadge" :class="ctr.tone" :title="configFacts.failedCtr?.enabled ? 'Limit / decrement per success' : undefined">{{ ctr.text }}</span>
           <span v-if="!configFacts.failedCtr && present" class="text-[11.5px] text-subtle">factory {{ FAILED_CTR_FACTORY.limit }} / −{{ FAILED_CTR_FACTORY.decrement }}</span>
         </dd>
       </dl>

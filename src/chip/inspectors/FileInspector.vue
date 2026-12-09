@@ -28,6 +28,7 @@ import { CONFIRM } from '../../lib/api';
 import { FREE, NEVER, settingsToInput } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { call, openAuth, openTask } from '../../state/app';
+import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
 import { toast } from '../../state/toasts';
 import { reopenRef } from '../../state/knownKeys';
 import KeyMark from '../KeyMark.vue';
@@ -113,6 +114,12 @@ async function turnOff(phrase: string | null) {
     offBusy.value = false;
   }
 }
+
+/** Check link: the link last read from the tag, when it is an SDM link; else an empty form. */
+function checkLink() {
+  if (summary.link.dynamic && summary.link.url) checkThisLink(summary.link.url);
+  else openTask('check-link');
+}
 </script>
 
 <template>
@@ -191,29 +198,30 @@ async function turnOff(phrase: string | null) {
         </button>
 
         <template v-if="fileNo === 2">
+          <template v-if="!view.sealed">
           <ActionButton label="Write URI" :icon="Link" :needs="view.writeConds" :asks-for-key="true" trace-id="file:2:action-write" @click="openTask('write-link')" />
           <ActionButton label="Raw bytes" edit :needs="view.writeConds" trace-id="file:2:action-raw" @click="toggle('content')" />
-          <ActionButton label="Set up SDM" :icon="ShieldCheck" :needs="change" :asks-for-key="true" trace-id="file:2:action-secure" @click="openTask('secure-link')" />
+          </template>
+          <ActionButton v-if="!view.sealed" label="Set up SDM" :icon="ShieldCheck" :needs="change" :asks-for-key="true" trace-id="file:2:action-secure" @click="openTask('secure-link')" />
           <ActionButton
-            v-if="sdmOn"
+            v-if="sdmOn && !view.sealed"
             label="SDM off"
             :icon="ShieldOff"
             :needs="change"
-            :disabled-reason="view.sealed ? 'Locked forever' : null"
             trace-id="file:2:action-sdm-off"
             @click="offOpen = true"
           />
           <ActionButton v-if="secure" label="Test SDM" :icon="FlaskConical" @click="toggle('test')" />
-          <ActionButton label="Check link" :icon="SearchCheck" :needs-tag="false" @click="openTask('check-link')" />
+          <ActionButton label="Check link" :icon="SearchCheck" :needs-tag="false" @click="checkLink" />
         </template>
-        <ActionButton v-else label="Content" edit :needs="view.writeConds" :trace-id="`file:${fileNo}:action-edit`" @click="toggle('content')" />
+        <ActionButton v-else-if="!view.sealed" label="Content" edit :needs="view.writeConds" :trace-id="`file:${fileNo}:action-edit`" @click="toggle('content')" />
 
-        <ActionButton label="Access rights" edit :needs="change" :trace-id="`file:${fileNo}:action-rules`" @click="toggle('rules')" />
+        <ActionButton v-if="!view.sealed" label="Access rights" edit :needs="change" :trace-id="`file:${fileNo}:action-rules`" @click="toggle('rules')" />
         <ActionButton
+          v-if="!view.sealed"
           label="Lock forever"
           :icon="SealIcon"
           :needs="change"
-          :disabled-reason="view.sealed ? 'Locked forever' : null"
           danger
           :trace-id="`file:${fileNo}:action-lock`"
           @click="toggle('lock')"

@@ -353,7 +353,7 @@ async function applyRaw(phrase: string | null) {
             <FileSettingsEditor v-model="draft" :file-no="fileNo" :file-size="settings.size" />
             <div>
               <p class="section-label mb-2">Diff</p>
-              <SettingsDiff :file-no="fileNo" :before="before" :after="draft" />
+              <SettingsDiff :file-no="fileNo" :before="before" :after="draft" only-changed />
             </div>
           </div>
           <div class="flex items-center justify-end gap-3">

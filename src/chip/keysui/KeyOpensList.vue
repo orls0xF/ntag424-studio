@@ -30,8 +30,8 @@ function badgeOf(o: Opening): { text: string; tip: string } {
   if (o.id === 'file:2:picc') return { text: 'PICC', tip: 'SDM PICCData' };
   if (o.id === 'file:2:mac') return { text: 'MAC', tip: 'SDM MAC' };
   if (o.id === 'counter:read') return { text: 'GetFileCounters', tip: 'Read the SDM read counter' };
-  if (o.id === 'settings:change') return { text: 'SetConfiguration', tip: 'Random ID, LRP, failed-auth counter' };
-  return { text: 'ChangeKey', tip: 'Change any key' };
+  if (o.id === 'settings:change') return { text: 'C', tip: 'Change: Random ID, LRP, failed-auth counter' };
+  return { text: 'C', tip: 'Change any key' };
 }
 
 const groups = computed(() => {

@@ -15,7 +15,8 @@ import { isDemo } from '../lib/bridge';
 import { copyText } from '../lib/clipboard';
 import { normalizeHex } from '../lib/hex';
 import { pickBackupPath, pickVaultToCreate, pickVaultToOpen } from '../lib/dialogs';
-import { app, refreshVault, run, tagUid } from '../state/app';
+import { app, call, refreshVault, run, tagUid } from '../state/app';
+import { plainError } from '../lib/plainErrors';
 import { isFactoryRecord, noteForKey } from '../state/knownKeys';
 import { toast } from '../state/toasts';
 import { settings } from '../state/settings';
@@ -35,6 +36,9 @@ const pwPath = ref('');
 const password = ref('');
 const password2 = ref('');
 const pwBusy = ref(false);
+/** Why the last try failed (wrong password…), shown in the dialog. */
+const pwFail = ref<string | null>(null);
+watch(pwOpen, () => (pwFail.value = null));
 const pwError = computed(() => {
   if (pwMode.value === 'open') return password.value ? null : 'Enter password';
   if (!password.value) return 'Enter password';
@@ -65,20 +69,20 @@ function openWithPath(p: string) {
 async function submitPassword() {
   if (pwError.value) return;
   pwBusy.value = true;
+  const create = pwMode.value === 'create';
   try {
     const pw = password.value;
-    const s = await run(() => (pwMode.value === 'create' ? api.vaultCreate(pwPath.value, pw) : api.vaultOpen(pwPath.value, pw)), {
-      context: 'Your keys',
-      success: pwMode.value === 'create' ? 'Keys file created' : 'Your keys unlocked',
-      noSessionSync: true,
-    });
-    if (s) {
-      pwOpen.value = false;
-      await refreshVault();
-    }
-  } finally {
+    await call(() => (create ? api.vaultCreate(pwPath.value, pw) : api.vaultOpen(pwPath.value, pw)));
+    toast('ok', create ? 'Keys file created' : 'Your keys unlocked');
+    pwOpen.value = false;
     password.value = '';
     password2.value = '';
+    await refreshVault();
+  } catch (e) {
+    password.value = '';
+    password2.value = '';
+    pwFail.value = plainError(e);
+  } finally {
     pwBusy.value = false;
   }
 }
@@ -108,6 +112,8 @@ const cpOld = ref('');
 const cpNew = ref('');
 const cpNew2 = ref('');
 const cpBusy = ref(false);
+const cpFail = ref<string | null>(null);
+watch(cpOpen, () => (cpFail.value = null));
 const cpError = computed(() => {
   if (!cpOld.value) return 'Enter current password';
   if (!cpNew.value) return 'Enter new password';
@@ -118,8 +124,11 @@ async function changePassword() {
   if (cpError.value) return;
   cpBusy.value = true;
   try {
-    const s = await run(() => api.vaultChangePassword(cpOld.value, cpNew.value), { context: 'Change password', success: 'Password changed', noSessionSync: true });
-    if (s) cpOpen.value = false;
+    await call(() => api.vaultChangePassword(cpOld.value, cpNew.value));
+    toast('ok', 'Password changed');
+    cpOpen.value = false;
+  } catch (e) {
+    cpFail.value = plainError(e);
   } finally {
     cpOld.value = cpNew.value = cpNew2.value = '';
     cpBusy.value = false;
@@ -477,7 +486,8 @@ async function copyUid(uid: string) {
           <input id="vpw2" v-model="password2" type="password" class="input" autocomplete="off" />
           <p class="help">Not recoverable.</p>
         </div>
-        <p v-if="password && pwError" class="field-error">{{ pwError }}</p>
+        <p v-if="pwFail && !password" class="field-error">{{ pwFail }}</p>
+        <p v-else-if="password && pwError" class="field-error">{{ pwError }}</p>
         <p v-else-if="pwMode === 'create' && password && password.length < 8" class="help text-warn">Short password: 8+ characters recommended</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>
@@ -505,7 +515,8 @@ async function copyUid(uid: string) {
           <input id="cp-new2" v-model="cpNew2" type="password" class="input" autocomplete="off" />
         </div>
         <p class="help"><span class="mono">.bak</span> re-encrypted · earlier backups keep the old password</p>
-        <p v-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
+        <p v-if="cpFail && !cpOld" class="field-error">{{ cpFail }}</p>
+        <p v-else-if="cpOld && cpNew && cpError" class="field-error">{{ cpError }}</p>
         <p v-else-if="cpNew && cpNew.length < 8" class="help text-warn">Short password: 8+ characters recommended</p>
         <button type="submit" class="hidden" tabindex="-1" aria-hidden="true" />
       </form>

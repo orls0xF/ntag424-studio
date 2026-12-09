@@ -190,12 +190,12 @@ export async function refreshReader(): Promise<void> {
 
 /** Refreshes the vault status and, when unlocked, its entries. */
 export async function refreshVault(): Promise<void> {
-  const s = await run(() => api.vaultStatus(), { context: 'Vault', noSessionSync: true });
+  const s = await run(() => api.vaultStatus(), { context: 'Your keys', noSessionSync: true });
   if (!s) return;
   app.vault = s;
   void syncAutoLock();
   if (s.unlocked) {
-    const list = await run(() => api.vaultList(), { context: 'Vault', noSessionSync: true });
+    const list = await run(() => api.vaultList(), { context: 'Your keys', noSessionSync: true });
     app.vaultEntries = list ?? [];
   } else {
     app.vaultEntries = [];

@@ -29,7 +29,7 @@ export function errorTitle(code: AppError['code']): string {
     case 'reader':
       return 'Reader error';
     case 'vault':
-      return 'Vault error';
+      return 'Keys file error';
     case 'input':
       return 'Invalid input';
     case 'confirmation_required':

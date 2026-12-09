@@ -132,7 +132,7 @@ const state = {
   randomId: false,
   lrp: false,
   lrpKnown: false,
-  failedCtr: { enabled: false, limit: 1000, decrement: 10 },
+  failedCtr: { enabled: true, limit: 1000, decrement: 10 },
   versionFrame: 0,
   vaultFiles: new Map<string, VaultFile>([
     [
@@ -340,7 +340,7 @@ function vaultKey(uid: string, keyNo: number, id: string | null | undefined): Va
 
 function versionInfo(): VersionInfo {
   const uid = state.randomId ? null : REAL_UID;
-  const raw = '0404023000110504' + '04020102110504' + (uid ?? '00000000000000') + 'CF39D4498004' + '2323';
+  const raw = '04040230001105' + '04040201021105' + (uid ?? '00000000000000') + 'CF39D44982' + '2323';
   return {
     vendorId: 4,
     hwType: 4,
@@ -900,7 +900,7 @@ const handlers: Record<string, Handler> = {
     const path = str(a, 'path');
     const vf = state.vaultFiles.get(path);
     if (!vf) fail('io', `File not found: ${path}`);
-    if (vf.password !== str(a, 'password')) fail('vault', 'Wrong password or corrupted vault');
+    if (vf.password !== str(a, 'password')) fail('vault', 'Wrong password or damaged vault');
     state.vaultPath = path;
     state.vaultOpen = vf;
     return vaultStatus();

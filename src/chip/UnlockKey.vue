@@ -72,6 +72,8 @@ watch(
   },
 );
 
+// A new choice of source: the last try's result no longer applies to it.
+watch(source, () => (message.value = null));
 watch(known, (k) => {
   if (source.value === 'known' && !k) source.value = defaultSource();
 });
@@ -147,7 +149,8 @@ async function relock() {
       </div>
 
       <div class="mt-2 text-[12.5px]">
-        <p v-if="factoryWillFail" class="text-warn" role="note">{{ ownSaved ? 'Saved key is not factory' : 'Factory key refused before' }}</p>
+        <p v-if="message" class="mb-2" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>
+        <p v-if="factoryWillFail && !message" class="text-warn" role="note">{{ ownSaved ? 'Saved key is not factory' : 'Factory key refused before' }}</p>
         <template v-else-if="source === 'vault'">
           <VaultUnlock v-if="!app.vault?.unlocked" />
           <p v-else-if="!tagUid" class="text-warn">Random ID: UID hidden</p>
@@ -193,7 +196,6 @@ async function relock() {
         </div>
       </details>
 
-      <p v-if="message" class="mt-2 text-[12.5px]" :class="message.tone === 'error' ? 'text-danger' : 'text-ok'" role="status">{{ message.text }}</p>
     </template>
   </div>
 </template>
