@@ -13,6 +13,7 @@ table. If none fits, add a row here first, then build it.
 | **The unlocked key grants this right** | The same label with a stronger fill and an outline in the key's colour. No icon. | `.perm.granted`, `.vbadge.granted` |
 | **Locked content**: cannot be read without a key | A padlock in the colour of the key that opens it, next to that key's label | `FileDrawer.vue`, `FileContentView.vue`, `CounterRegion.vue` |
 | **Never** | Red seal | `SealIcon.vue` |
+| **Result or health status** (signature valid, key in use, unlocked) | Green badge = OK, amber badge = needs attention. Never used for access rights. | `.vbadge-ok`, `.vbadge-warn` |
 | **Reader or tag status** | A small green (ok) or grey (absent) dot, in the top bar only | `TopBar.vue` |
 | **Warning** | Amber triangle. Irreversible actions are red. | `TriangleAlert`, `.danger` |
 | **Editable value** | Input look: recessed fill, thin border, pencil at the right | `ActionButton` with `edit` |
