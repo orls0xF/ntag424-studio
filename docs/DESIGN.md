@@ -45,3 +45,10 @@ always there.
 Each key has one colour (`--key-0` … `--key-4`), used for its drawing, its
 labels, its copper traces and its pads. Anyone is green, Never is red. These
 colours mean nothing else.
+
+## Brand
+
+`docs/brand/logo.svg` is the mark: the tag from above, a three-turn copper
+antenna around the chip and the five keys as contacts in their colours. App
+icons are generated from `docs/brand/logo-1024.png` (`pnpm tauri icon`);
+`docs/brand/banner.png` (1280×640) is the README banner and social preview.

@@ -6,7 +6,7 @@
 import { forgetConfigFacts } from './chipConfig';
 import { forgetKnownKeys } from '../state/knownKeys';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { ChevronDown, Cpu, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Settings, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
+import { ChevronDown, Hand, Lock, LockOpen, Moon, Nfc, Plug, RadioTower, RefreshCw, ScrollText, Settings, Sun, TriangleAlert, Unplug, Usb, X } from '@lucide/vue';
 import { app, cardReady, connectReader, disconnectReader, refreshReader, refreshVault, run, toggleDrawer } from '../state/app';
 import { apduLog } from '../state/apduLog';
 import { theme, toggleTheme } from '../state/theme';
@@ -85,7 +85,7 @@ async function phoneTap() {
 <template>
   <header class="topbar flex h-12 min-w-0 shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-surface px-3 whitespace-nowrap">
     <div class="mr-1 flex shrink-0 items-center gap-2 pl-1">
-      <span class="logo"><Cpu :size="15" /></span>
+      <img class="logo" src="/logo.svg" alt="" width="26" height="26" />
       <span class="hidden text-[13px] font-semibold tracking-tight xl:inline">NTAG 424 Studio</span>
     </div>
 
@@ -190,14 +190,9 @@ async function phoneTap() {
 
 <style scoped>
 .logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
-  color: #1b1405;
-  background: linear-gradient(135deg, var(--brass-hi), var(--brass));
+  flex-shrink: 0;
 }
 .pill {
   display: inline-flex;

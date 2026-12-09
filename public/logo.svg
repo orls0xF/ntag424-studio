@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- NTAG 424 Studio mark: an NFC tag from above. A three-turn copper antenna
+       spiral that starts at the chip, and the chip with its five keys as
+       contacts in their app colours (Key 0..4). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161d28"/>
+      <stop offset="1" stop-color="#07090d"/>
+    </linearGradient>
+    <linearGradient id="cu" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6be82"/>
+      <stop offset="0.55" stop-color="#d08e52"/>
+      <stop offset="1" stop-color="#a4622a"/>
+    </linearGradient>
+    <linearGradient id="die" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2430"/>
+      <stop offset="1" stop-color="#0e1218"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="33.5" y="33.5" width="957" height="957" rx="214.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+  <path d="M512 652 L512 680 Q512 732 460 732 L344 732 Q292 732 292 680 L292 344 Q292 292 344 292 L680 292 Q732 292 732 344 L732 748 Q732 800 680 800 L276 800 Q224 800 224 748 L224 276 Q224 224 276 224 L748 224 Q800 224 800 276 L800 816 Q800 868 748 868 L208 868 Q156 868 156 816 L156 208 Q156 156 208 156 L816 156 Q868 156 868 208 L868 560" fill="none" stroke="url(#cu)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="868" cy="560" r="30" fill="url(#cu)"/>
+  <rect x="372" y="372" width="280" height="280" rx="40" fill="url(#die)" stroke="#3b4656" stroke-width="6"/>
+  <rect x="412" y="412" width="120" height="200" rx="24" fill="none" stroke="#f0cf7e" stroke-opacity="0.9" stroke-width="12"/>
+  <g>
+    <rect x="560" y="410" width="60" height="28" rx="9" fill="#f5b83d"/>
+    <rect x="560" y="454" width="60" height="28" rx="9" fill="#4c8dff"/>
+    <rect x="560" y="498" width="60" height="28" rx="9" fill="#a970ff"/>
+    <rect x="560" y="542" width="60" height="28" rx="9" fill="#2cc7b5"/>
+    <rect x="560" y="586" width="60" height="28" rx="9" fill="#ff6b9a"/>
+  </g>
+</svg>

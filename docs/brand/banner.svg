@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <linearGradient id="bbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#121821"/>
+      <stop offset="1" stop-color="#06080b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bbg)"/>
+  <g transform="translate(96 176) scale(0.28125)">
+    <defs>
+    <linearGradient id="lbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#161d28"/>
+      <stop offset="1" stop-color="#07090d"/>
+    </linearGradient>
+    <linearGradient id="lcu" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6be82"/>
+      <stop offset="0.55" stop-color="#d08e52"/>
+      <stop offset="1" stop-color="#a4622a"/>
+    </linearGradient>
+    <linearGradient id="ldie" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2430"/>
+      <stop offset="1" stop-color="#0e1218"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#lbg)"/>
+  <rect x="33.5" y="33.5" width="957" height="957" rx="214.5" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="3"/>
+  <path d="M512 652 L512 680 Q512 732 460 732 L344 732 Q292 732 292 680 L292 344 Q292 292 344 292 L680 292 Q732 292 732 344 L732 748 Q732 800 680 800 L276 800 Q224 800 224 748 L224 276 Q224 224 276 224 L748 224 Q800 224 800 276 L800 816 Q800 868 748 868 L208 868 Q156 868 156 816 L156 208 Q156 156 208 156 L816 156 Q868 156 868 208 L868 560" fill="none" stroke="url(#lcu)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="868" cy="560" r="30" fill="url(#lcu)"/>
+  <rect x="372" y="372" width="280" height="280" rx="40" fill="url(#ldie)" stroke="#3b4656" stroke-width="6"/>
+  <rect x="412" y="412" width="120" height="200" rx="24" fill="none" stroke="#f0cf7e" stroke-opacity="0.9" stroke-width="12"/>
+  <g>
+    <rect x="560" y="410" width="60" height="28" rx="9" fill="#f5b83d"/>
+    <rect x="560" y="454" width="60" height="28" rx="9" fill="#4c8dff"/>
+    <rect x="560" y="498" width="60" height="28" rx="9" fill="#a970ff"/>
+    <rect x="560" y="542" width="60" height="28" rx="9" fill="#2cc7b5"/>
+    <rect x="560" y="586" width="60" height="28" rx="9" fill="#ff6b9a"/>
+  </g>
+
+  </g>
+  <text x="420" y="282" fill="#f2f4f7" font-family="-apple-system, 'SF Pro Display', 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-1.5">NTAG 424 Studio</text>
+  <text x="422" y="344" fill="#aab3c0" font-family="-apple-system, 'SF Pro Text', 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="30">Inspect and configure NXP NTAG 424 DNA tags</text>
+  <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="21" font-weight="600">
+    <rect x="422" y="384" width="84" height="38" rx="10" fill="#d08e52" fill-opacity="0.10" stroke="#d08e52" stroke-opacity="0.55"/>
+    <text x="464" y="410" fill="#e7b88a" text-anchor="middle">Keys</text>
+    <rect x="518" y="384" width="80" height="38" rx="10" fill="#d08e52" fill-opacity="0.10" stroke="#d08e52" stroke-opacity="0.55"/>
+    <text x="558" y="410" fill="#e7b88a" text-anchor="middle">Files</text>
+    <rect x="610" y="384" width="112" height="38" rx="10" fill="#d08e52" fill-opacity="0.10" stroke="#d08e52" stroke-opacity="0.55"/>
+    <text x="666" y="410" fill="#e7b88a" text-anchor="middle">SUN/SDM</text>
+    <rect x="734" y="384" width="68" height="38" rx="10" fill="#d08e52" fill-opacity="0.10" stroke="#d08e52" stroke-opacity="0.55"/>
+    <text x="768" y="410" fill="#e7b88a" text-anchor="middle">LRP</text>
+    <rect x="814" y="384" width="80" height="38" rx="10" fill="#d08e52" fill-opacity="0.10" stroke="#d08e52" stroke-opacity="0.55"/>
+    <text x="854" y="410" fill="#e7b88a" text-anchor="middle">APDU</text>
+  </g>
+  <text x="422" y="474" fill="#7d8796" font-family="-apple-system, 'SF Pro Text', 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="22">macOS · Windows · Linux  ·  PC/SC reader  ·  Apache-2.0</text>
+  <text x="96" y="596" fill="#566070" font-family="-apple-system, 'SF Pro Text', 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="18">Unofficial tool. Not affiliated with NXP Semiconductors. NTAG is a trademark of NXP B.V.</text>
+</svg>
