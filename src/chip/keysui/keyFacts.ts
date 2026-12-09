@@ -153,10 +153,6 @@ export async function readKeyVersion(n: KeyNo): Promise<void> {
   }
 }
 
-/** The versions known for the five slots (null = not read), e.g. for the change-key wizard. */
-export function knownVersions(): (number | null)[] {
-  return ([0, 1, 2, 3, 4] as KeyNo[]).map((n) => keyVersions[n]?.value ?? null);
-}
 
 /** What "Your keys" holds for one slot of the tag on the reader. */
 export interface SavedKey {

@@ -1,26 +1,33 @@
 <script setup lang="ts">
 // Key inspector, in two zones.
 //   INFO     state (factory / own / unknown, "unlocked"), last authentication,
-//            key version, what it grants on this tag (../keysui/KeyOpensList.vue,
-//            same data as the traces), and its saved copy in Your keys (status,
-//            version, date, masked value; revealed for 20 s on request)
+//            key version, its value (masked; known when this window already had
+//            it: factory, typed to unlock, set with Replace; or from Your keys),
+//            what it grants on this tag (../keysui/KeyOpensList.vue, same data as
+//            the traces), and its saved copy in Your keys (status, version, date)
 //   ACTIONS  unlock (../UnlockKey.vue: one try per press, one key at a time) or
-//            lock again; Replace Key N (change-key wizard, save-first), Replace
-//            all keys, Reveal / Copy the saved key, Read version
+//            lock again; Replace Key N (inline, ../keysui/ReplaceKeyEditor.vue),
+//            Replace all keys, Reveal / Copy the value, Save to Your keys (the
+//            separate backup), Read version
 // Helpers live in ../keysui/.
 //
 // Props
 //   keyNo: 0..4
-import { computed, watch } from 'vue';
-import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, TriangleAlert } from '@lucide/vue';
-import { app, openTask, tagUid } from '../../state/app';
+import { computed, ref, watch } from 'vue';
+import { Copy, Eye, EyeOff, RefreshCcw, RotateCw, Save, TriangleAlert } from '@lucide/vue';
+import * as api from '../../lib/api';
+import { copyText } from '../../lib/clipboard';
+import { app, openTask, refreshVault, run, tagUid } from '../../state/app';
+import { FACTORY_KEY_HEX, knownKey, type KnownSource } from '../../state/knownKeys';
+import { toast } from '../../state/toasts';
+import ReplaceKeyEditor from '../keysui/ReplaceKeyEditor.vue';
 import Explain from '../../components/Explain.vue';
 import { activeKey, keyStates, present, summary, type KeyNo } from '../chipState';
 import { keyColor, keyInk, keyShort } from '../keys';
 import ActionButton from '../ActionButton.vue';
 import UnlockKey from '../UnlockKey.vue';
 import KeyOpensList from '../keysui/KeyOpensList.vue';
-import { evidenceText, keyVersions, knownVersions, readKeyVersion, savedKey } from '../keysui/keyFacts';
+import { evidenceText, keyVersions, readKeyVersion, savedKey } from '../keysui/keyFacts';
 import { useReveal } from '../keysui/useReveal';
 import { KEY_STATE } from '../panel/names';
 import PanelZones from '../panel/PanelZones.vue';
@@ -68,9 +75,51 @@ function day(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function replace() {
-  openTask('change-key', { initialSlot: props.keyNo, currentVersions: knownVersions() });
+// ---- The value: known in this window, else the saved copy (revealed on request)
+const SOURCE: Record<KnownSource, string> = { factory: 'factory', typed: 'typed', replaced: 'set here' };
+const known = computed(() => knownKey(props.keyNo) ?? (state.value === 'factory' ? { hex: FACTORY_KEY_HEX, source: 'factory' as const } : null));
+const showKnown = ref(false);
+watch(() => props.keyNo, () => (showKnown.value = false));
+const valueShown = computed(() => (known.value ? (showKnown.value ? known.value.hex : null) : shown.value));
+const valueWhy = computed(() => (known.value ? null : savedWhy.value));
+function toggleValue() {
+  if (known.value) showKnown.value = !showKnown.value;
+  else if (tagUid.value && rec.value) void toggle(tagUid.value, rec.value);
 }
+async function copyValue() {
+  if (!known.value) {
+    if (tagUid.value && rec.value) await copy(tagUid.value, rec.value);
+    return;
+  }
+  if (await copyText(known.value.hex)) toast('ok', `${keyShort(props.keyNo)} copied`, 'Clear the clipboard when done.');
+  else toast('error', 'Copy failed', 'Clipboard unavailable.');
+}
+
+// ---- Save to Your keys: the separate backup of a known value
+const saveWhy = computed(() => {
+  if (!known.value) return 'Value unknown';
+  if (!tagUid.value) return 'UID hidden (Random ID)';
+  if (!vaultOpen.value) return 'Your keys locked';
+  return null;
+});
+const saving = ref(false);
+async function saveValue() {
+  if (saveWhy.value || !known.value || !tagUid.value) return;
+  saving.value = true;
+  try {
+    const ok = await run(() => api.vaultPutKey(tagUid.value!, props.keyNo, known.value!.hex, version.value?.value ?? 0, 'active', null), { context: 'Save to Your keys', noSessionSync: true });
+    if (ok !== undefined) {
+      await refreshVault();
+      toast('ok', `${keyShort(props.keyNo)} saved to Your keys`);
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+// ---- Replace (inline editor)
+const replacing = ref(false);
+watch(() => props.keyNo, () => (replacing.value = false));
 </script>
 
 <template>
@@ -86,6 +135,14 @@ function replace() {
         <dd :class="{ 'text-muted': !how }">{{ how ?? '–' }}</dd>
         <dt>Version</dt>
         <dd class="tabular-nums" :class="{ 'text-muted': !version || version.note || version.loading }">{{ versionText }}</dd>
+        <dt>Value</dt>
+        <dd class="min-w-0">
+          <template v-if="known || (rec && !savedWhy)">
+            <span class="hex min-w-0" :class="valueShown ? 'break-all text-fg' : 'truncate text-subtle'">{{ valueShown ?? '•'.repeat(32) }}</span>
+            <span class="text-[11px] text-subtle">{{ known ? SOURCE[known.source] : 'Your keys' }}<template v-if="!known && shown"> · {{ left }} s</template></span>
+          </template>
+          <span v-else class="text-muted">unknown</span>
+        </dd>
       </dl>
 
       <p class="info-title">Grants</p>
@@ -105,11 +162,6 @@ function replace() {
           </template>
         </dd>
         <template v-if="rec && !savedWhy">
-          <dt>Value</dt>
-          <dd class="min-w-0">
-            <span class="hex min-w-0" :class="shown ? 'break-all text-fg' : 'truncate text-subtle'">{{ shown ?? '•'.repeat(32) }}</span>
-            <span v-if="shown" class="text-[11px] text-subtle tabular-nums" aria-live="polite">{{ left }} s</span>
-          </dd>
           <template v-if="rec.note">
             <dt>Note</dt>
             <dd>{{ rec.note }}</dd>
@@ -119,21 +171,25 @@ function replace() {
     </template>
 
     <template #actions>
+      <ReplaceKeyEditor v-if="replacing" :key-no="keyNo" @done="replacing = false" @cancel="replacing = false" />
+      <template v-else>
       <UnlockKey :key-no="keyNo" />
       <div class="act-grid mt-2.5">
-        <ActionButton class="wide" :label="`Replace ${keyShort(keyNo)}`" :icon="RefreshCcw" :needs="0" :asks-for-key="true" trace-id="keys:replace" @click="replace" />
+        <ActionButton class="wide" :label="`Replace ${keyShort(keyNo)}`" :icon="RefreshCcw" :needs="0" trace-id="keys:replace" @click="replacing = true" />
         <ActionButton class="wide" label="Replace all keys" :icon="RefreshCcw" :needs="0" :asks-for-key="true" @click="openTask('protect-keys')" />
         <ActionButton
-          :label="shown ? 'Hide' : 'Reveal'"
-          :icon="shown ? EyeOff : Eye"
+          :label="valueShown ? 'Hide' : 'Reveal'"
+          :icon="valueShown ? EyeOff : Eye"
           :busy="revealing"
           :needs-tag="false"
-          :disabled-reason="savedWhy"
-          @click="tagUid && rec && toggle(tagUid, rec)"
+          :disabled-reason="valueWhy"
+          @click="toggleValue"
         />
-        <ActionButton label="Copy" :icon="Copy" :needs-tag="false" :disabled-reason="savedWhy" @click="tagUid && rec && copy(tagUid, rec)" />
+        <ActionButton label="Copy" :icon="Copy" :needs-tag="false" :disabled-reason="valueWhy" @click="copyValue" />
+        <ActionButton label="Save to Your keys" :icon="Save" :busy="saving" :needs-tag="false" :disabled-reason="saveWhy" @click="saveValue" />
         <ActionButton label="Version" :icon="RotateCw" :busy="!!version?.loading" :disabled-reason="summary.loading ? 'Reading…' : null" @click="readKeyVersion(keyNo)" />
       </div>
+      </template>
     </template>
   </PanelZones>
 </template>

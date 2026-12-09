@@ -41,8 +41,10 @@ trigger it by default.
 | Change a key without saving it to an unlocked vault | `NO BACKUP` (Key 0 only) |
 | Send ChangeKey / ChangeFileSettings / SetConfiguration from the raw console | `RAW RISK` |
 
-Key changes are **save-first**: the new key is written to the vault as
-*pending* before the tag is touched, then verified by authenticating with it.
+Key changes are verified by authenticating with the new key. With "Your keys"
+unlocked they are also **save-first**: the new key is written to the vault as
+*pending* before the tag is touched. Without it the new value is only shown in
+the key panel (copy it, or use "Save to Your keys" later).
 
 This software is provided "as is", without warranty of any kind (see
 [LICENSE](LICENSE)). You are responsible for what you write to your tags. Only

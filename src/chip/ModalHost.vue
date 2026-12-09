@@ -12,12 +12,8 @@ import { EMBED } from './embed';
 import { MODALS } from './modals';
 
 const def = computed(() => (app.modal ? MODALS[app.modal.id] : null));
-/** Props of the dialog's component (with defaults for the change-key wizard). */
-const props = computed<Record<string, unknown>>(() => {
-  if (!app.modal) return {};
-  if (app.modal.id === 'change-key') return { initialSlot: 0, currentVersions: [null, null, null, null, null], ...app.modal.props };
-  return app.modal.props;
-});
+/** Props of the dialog's component. */
+const props = computed<Record<string, unknown>>(() => app.modal?.props ?? {});
 const panel = ref<HTMLElement | null>(null);
 /** 'self' dialogs reset on their `open` watcher: open them one tick after mounting. */
 const selfOpen = ref(false);

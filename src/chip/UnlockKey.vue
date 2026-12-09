@@ -20,6 +20,7 @@ import type { KeyRef } from '../lib/types';
 import { normalizeHex } from '../lib/hex';
 import { app, tagUid } from '../state/app';
 import VaultUnlock from '../components/VaultUnlock.vue';
+import { FACTORY_KEY_HEX, rememberKey } from '../state/knownKeys';
 import { activeKey, keyStates, lockAgain, present, unlock, type KeyNo } from './chipState';
 import { keyColor, keyShort } from './keys';
 
@@ -78,6 +79,8 @@ async function attempt() {
     const r = await unlock(props.keyNo, keyRef.value);
     if (r.ok) {
       message.value = null;
+      if (source.value === 'factory') rememberKey(props.keyNo, FACTORY_KEY_HEX, 'factory');
+      else if (source.value === 'paste') rememberKey(props.keyNo, cleanHex.value, 'typed');
       emit('unlocked');
     } else {
       message.value = { tone: 'error', text: r.message };

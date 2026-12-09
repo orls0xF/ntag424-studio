@@ -31,8 +31,8 @@ UI. If you need to change it, change it here first and keep every side aligned.
    | `key_change` when the new key cannot be saved to an unlocked vault | `no_backup` · `NO BACKUP` (Key 0 only) |
    | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `raw_risk` · `RAW RISK` |
 
-4. **Key change is save-first**: before sending `ChangeKey`, the new key is
-   written to the vault with status `pending`; after the tag accepts it, the app
+4. **Key change is save-first when Your keys is unlocked**: before sending
+   `ChangeKey`, the new key is written to the vault with status `pending`; after the tag accepts it, the app
    proves it by authenticating with the new key, then marks it `active` and the
    old one `retired` (kept in history). On any failure the pending entry stays,
    so the key is never lost: every record (active, pending, retired) has an
@@ -335,11 +335,15 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     `AccessPicker.vue`, `LOCK FOREVER` / `FREE CHANGE`), Lock forever (needs
     the C key unlocked on every file), Expert, SDM layout.
   - Keys (`keysui/`): state (factory / own / unknown), last authentication and
-    key version (`keyFacts.ts`), what it grants (`KeyOpensList.vue`, same data
-    as the traces), its saved copy in Your keys (reveal / copy via
-    `useReveal.ts`, masked again after 20 s); actions: unlock
-    (`UnlockKey.vue`), Replace Key N, Replace all keys, Reveal, Copy, Version
-    (Your keys opens from the top bar or V).
+    key version (`keyFacts.ts`), the value (masked until Reveal: known in this
+    window when the tag accepted the factory key, a typed key or a key set with
+    Replace, `state/knownKeys.ts`, memory only; else the saved copy in Your
+    keys via `useReveal.ts`, masked again after 20 s), what it grants
+    (`KeyOpensList.vue`), its saved copy in Your keys; actions: unlock
+    (`UnlockKey.vue`), Replace Key N (inline, `ReplaceKeyEditor.vue`: typed or
+    random value, needs Key 0 unlocked; without Your keys only Key 0 asks for
+    `NO BACKUP`), Replace all keys, Reveal, Copy, Save to Your keys (the
+    separate backup), Version (Your keys opens from the top bar or V).
   - Identity / SDM read counter / configuration: UID, originality signature
     and GetVersion fields; counter value and where it appears; Random ID, LRP,
     failed-auth counter (`chipConfig.ts`, with the `RANDOM UID FOREVER` /
@@ -350,7 +354,7 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
   unlocks one key (factory / Your keys / paste, one attempt per press, one key
   at a time); `AuthDialog` (`openAuth`) shows it in a dialog.
 - **Dialogs** (`modals.ts`, `openTask(id, props)` in `state/app.ts`): the six
-  guided tasks, `change-key` (ChangeKeyWizard), `file-expert` (FilePanel: bytes,
+  guided tasks, `file-expert` (FilePanel: bytes,
   data and rule editors) and `sun-builder` (SunView, "SDM layout"). Closing a
   dialog re-reads the tag; WizardShell's `busy` keeps it from being closed
   meanwhile. Wizards and drawers follow the same INFO / ACTIONS rule: the step
