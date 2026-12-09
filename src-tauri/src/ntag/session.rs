@@ -341,6 +341,23 @@ pub fn authenticate_first(
     auth_first_with_rnd_a(t, key_no, key, mode, &rnd_a)
 }
 
+/// [`authenticate_first`] sending `pcd_cap2` (0..6 bytes, as given) as
+/// PCDCap2 instead of the mode's default (`LenCap = len`). The session mode
+/// follows the tag's answer.
+pub fn authenticate_first_with_cap(
+    t: &mut dyn Transport,
+    key_no: u8,
+    key: &Key16,
+    mode: CryptoMode,
+    pcd_cap2: &[u8],
+) -> AppResult<Session> {
+    if pcd_cap2.len() > 6 {
+        return Err(AppError::input("PCDCap2 is at most 6 bytes"));
+    }
+    let rnd_a = random_rnd_a();
+    auth_first_inner(t, key_no, key, mode, &rnd_a, Some(pcd_cap2))
+}
+
 /// `AuthenticateEV2First` with a caller-supplied RndA, so tests can replay the
 /// AN12196 traces deterministically.
 #[cfg(test)]
@@ -405,13 +422,25 @@ pub(crate) fn auth_first_with_rnd_a(
     mode: CryptoMode,
     rnd_a: &[u8; 16],
 ) -> AppResult<Session> {
+    auth_first_inner(t, key_no, key, mode, rnd_a, None)
+}
+
+fn auth_first_inner(
+    t: &mut dyn Transport,
+    key_no: u8,
+    key: &Key16,
+    mode: CryptoMode,
+    rnd_a: &[u8; 16],
+    pcd_cap2: Option<&[u8]>,
+) -> AppResult<Session> {
     check_key_no(key_no)?;
     // KeyNo || LenCap [|| PCDCap2]: PCDCap2.1 = 02h asks for LRP.
-    let data: &[u8] = match mode {
-        CryptoMode::Aes => &[key_no, 0x00],
-        CryptoMode::Lrp => &[key_no, 0x06, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00],
+    let data: Vec<u8> = match (pcd_cap2, mode) {
+        (Some(cap), _) => [&[key_no, cap.len() as u8][..], cap].concat(),
+        (None, CryptoMode::Aes) => vec![key_no, 0x00],
+        (None, CryptoMode::Lrp) => vec![key_no, 0x06, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00],
     };
-    let r = auth_part1(t, CMD_AUTH_EV2_FIRST, data, mode)?;
+    let r = auth_part1(t, CMD_AUTH_EV2_FIRST, &data, mode)?;
     if r.len() == 17 && r[0] == AUTH_MODE_LRP {
         let rnd_b: [u8; 16] = r[1..].try_into().expect("16 bytes");
         let (mac, enc) = lrp_session_keys(key, rnd_a, &rnd_b);

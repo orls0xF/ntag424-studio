@@ -46,8 +46,6 @@ pub const VAULT_FORMAT: &str = "ntag424-vault";
 pub const VAULT_VERSION: u32 = 1;
 /// Idle time after which an unlocked vault locks itself.
 pub const AUTO_LOCK_MINUTES: u32 = 15;
-/// Minimum password length, in characters.
-pub const MIN_PASSWORD_CHARS: usize = 8;
 /// Highest key number on an NTAG 424 DNA application.
 pub const MAX_KEY_NO: u8 = 4;
 
@@ -566,7 +564,7 @@ pub struct Vault {
     last_path: Option<PathBuf>,
     unlocked: Option<Unlocked>,
     clock: Arc<dyn Clock>,
-    auto_lock: Duration,
+    auto_lock: Option<Duration>,
     kdf_cost: KdfCost,
 }
 
@@ -601,7 +599,7 @@ impl Vault {
             last_path: None,
             unlocked: None,
             clock,
-            auto_lock: Duration::from_secs(u64::from(AUTO_LOCK_MINUTES) * 60),
+            auto_lock: Some(Duration::from_secs(u64::from(AUTO_LOCK_MINUTES) * 60)),
             kdf_cost: PRODUCTION_KDF,
         }
     }
@@ -639,8 +637,7 @@ impl Vault {
 
     /// Creates a new, empty vault at `path` and unlocks it.
     ///
-    /// Fails if a file already exists at `path` or the password is shorter
-    /// than [`MIN_PASSWORD_CHARS`]. On success it replaces any vault that was unlocked.
+    /// Fails if a file already exists at `path` or the password is empty. On success it replaces any vault that was unlocked.
     pub fn create(&mut self, path: &Path, password: &str) -> AppResult<VaultStatus> {
         check_password(password)?;
         if path.exists() {
@@ -705,18 +702,31 @@ impl Vault {
             exists: path.is_some_and(|p| p.is_file()),
             unlocked: self.unlocked.is_some(),
             entry_count: self.unlocked.as_ref().map_or(0, |u| u.data.entries.len()),
-            auto_lock_minutes: AUTO_LOCK_MINUTES,
+            auto_lock_minutes: self.auto_lock_minutes(),
         }
     }
 
-    /// Locks the vault if it has been idle for [`AUTO_LOCK_MINUTES`].
+    /// Idle auto-lock in minutes; 0 = never.
+    pub fn auto_lock_minutes(&self) -> u32 {
+        self.auto_lock
+            .map_or(0, |d| u32::try_from(d.as_secs() / 60).unwrap_or(u32::MAX))
+    }
+
+    /// Sets the idle auto-lock in minutes; 0 = never.
+    pub fn set_auto_lock_minutes(&mut self, minutes: u32) {
+        self.auto_lock = (minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60));
+    }
+
+    /// Locks the vault if it has been idle for the auto-lock time (default [`AUTO_LOCK_MINUTES`]).
     /// Returns `true` if this call locked it (useful for a UI timer/event).
     pub fn enforce_auto_lock(&mut self) -> bool {
-        let expired = self.unlocked.as_ref().is_some_and(|u| {
-            self.clock
-                .instant()
-                .saturating_duration_since(u.last_activity)
-                >= self.auto_lock
+        let expired = self.auto_lock.is_some_and(|limit| {
+            self.unlocked.as_ref().is_some_and(|u| {
+                self.clock
+                    .instant()
+                    .saturating_duration_since(u.last_activity)
+                    >= limit
+            })
         });
         if expired {
             self.unlocked = None;
@@ -1096,10 +1106,8 @@ fn normalise_loaded(mut data: Zeroizing<VaultData>) -> AppResult<Zeroizing<Vault
 // ---------------------------------------------------------------------------
 
 fn check_password(password: &str) -> AppResult<()> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(AppError::input(format!(
-            "The password must be at least {MIN_PASSWORD_CHARS} characters long"
-        )));
+    if password.is_empty() {
+        return Err(AppError::input("The password must not be empty"));
     }
     Ok(())
 }

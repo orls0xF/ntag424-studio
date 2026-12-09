@@ -50,7 +50,8 @@ use crate::ntag::apdu::Transport;
 use crate::ntag::commands::{self, KeyChangeOutcome, cmd};
 use crate::ntag::crypto::Key16;
 use crate::ntag::model::{
-    self, ACCESS_FREE, CommMode, CryptoMode, FileSettings, FileSettingsInput, VersionInfo,
+    self, ACCESS_FREE, ACCESS_NEVER, CommMode, CryptoMode, FileSettings, FileSettingsInput,
+    VersionInfo,
 };
 use crate::ntag::ndef::{self, NdefInfo, NdefRecordInput};
 use crate::ntag::originality::{self, OriginalityResult};
@@ -96,10 +97,6 @@ pub enum Ack {
 }
 /// A failed-auth limit below this, with the counter enabled, needs [`Ack::KeyLockout`].
 const FAILED_CTR_SAFE_LIMIT: u16 = 10;
-/// Factory TotFailCtrLimit, sent when the counter is disabled (the tag ignores it).
-const FAILED_CTR_DEFAULT_LIMIT: u16 = 1000;
-/// Factory TotFailCtrDecr, sent when the counter is disabled (the tag ignores it).
-const FAILED_CTR_DEFAULT_DECREMENT: u16 = 10;
 /// Native commands that `apdu_raw` only sends with [`Ack::RawRisk`].
 const RAW_RISKY_COMMANDS: [u8; 3] = [
     cmd::CHANGE_KEY,
@@ -213,6 +210,9 @@ pub struct ChangeKeyResult {
     /// Vault record id of the new key while it is still pending (not verified,
     /// or marking it active failed); use it to test or promote that record.
     pub pending_key_id: Option<String>,
+    /// The generated key, only for a random key not saved to a vault (shown once).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_key_hex: Option<String>,
     /// Human-readable summary.
     pub message: String,
 }
@@ -294,6 +294,10 @@ pub struct SunVerifyInput {
     /// SDM crypto mode of the tag (default AES).
     #[serde(default)]
     pub mode: CryptoMode,
+    /// The NDEF file as read from the tag (hex): offsets come from it instead
+    /// of a file rebuilt from `url`.
+    #[serde(default)]
+    pub file_hex: Option<String>,
 }
 
 /// Result of `apdu_raw`.
@@ -805,18 +809,24 @@ fn reader_get_data(card: &mut Card<'_>, p1: u8, label: &str) -> AppResult<Option
 }
 
 fn op_tag_info(card: &mut Card<'_>) -> AppResult<TagInfo> {
-    // Selecting the application below resets any authentication.
-    *card.session = None;
+    // Reader pseudo-APDUs do not reach the tag: the session survives them.
     let uid = reader_get_data(card, 0x00, "GET DATA (UID)")?;
     let ats = reader_get_data(card, 0x01, "GET DATA (ATS)")?;
-    card.label("ISOSelectFile NDEF application");
-    let ndef_app_selected = match commands::select_ndef_app(&mut *card.t) {
-        Ok(()) => true,
-        Err(AppError::Card { .. }) => false,
-        Err(e) => return Err(e),
+    // In a session the application is selected already (selecting it again
+    // would end the session); GetVersion then runs in MAC mode.
+    let ndef_app_selected = if card.session.is_some() {
+        true
+    } else {
+        card.label("ISOSelectFile NDEF application");
+        match commands::select_ndef_app(&mut *card.t) {
+            Ok(()) => true,
+            Err(AppError::Card { .. }) => false,
+            Err(e) => return Err(e),
+        }
     };
     card.label("GetVersion");
-    let raw = commands::get_version(&mut *card.t, None)?;
+    let (t, s) = card.parts();
+    let raw = commands::get_version(t, s)?;
     let version = model::decode_version(&raw)?;
     let random_id_likely = uid.as_ref().is_some_and(|u| u.len() == 4) || version.uid.is_none();
     let anticollision_uid = match &uid {
@@ -858,13 +868,24 @@ fn op_originality(card: &mut Card<'_>) -> AppResult<OriginalityResult> {
         }
     };
     if uid.len() != originality::UID_LEN {
+        // Random ID: the signature may still be readable, but it signs the
+        // real UID, which only an authenticated GetCardUID gives.
+        card.label("Read_Sig");
+        let signature = match commands::read_sig(&mut *card.t, None) {
+            Ok(sig) => Some(hex::encode_upper(sig)),
+            Err(AppError::Card { .. }) => None,
+            Err(e) => return Err(e),
+        };
+        let message = if signature.is_some() {
+            "Random ID is enabled: signature read but not verified (it signs the real UID). Authenticate first to verify it."
+        } else {
+            "Random ID is enabled: authenticate first to read the real UID and the signature."
+        };
         return Ok(OriginalityResult {
             uid: hex::encode_upper(&uid),
-            signature: None,
+            signature,
             valid: None,
-            message:
-                "Random ID is enabled: authenticate first to read the real UID and the signature."
-                    .into(),
+            message: message.into(),
         });
     }
     card.label("Read_Sig");
@@ -1008,9 +1029,10 @@ fn ndef_read_needs_unauthenticated(fs: &FileSettings, has_session: bool) -> bool
         && (fs.access.read == ACCESS_FREE || fs.access.read_write == ACCESS_FREE)
 }
 
-fn op_ndef_read(card: &mut Card<'_>) -> AppResult<NdefReadInfo> {
+fn op_ndef_read(card: &mut Card<'_>, keep_session: bool) -> AppResult<NdefReadInfo> {
     let fs = card.get_file_settings(NDEF_FILE_NO)?;
-    let session_dropped = ndef_read_needs_unauthenticated(&fs, card.session.is_some());
+    let session_dropped =
+        !keep_session && ndef_read_needs_unauthenticated(&fs, card.session.is_some());
     if session_dropped {
         // Inside a session the tag returns the static template (zero
         // placeholders, no counter increment). Selecting the application
@@ -1085,6 +1107,10 @@ struct KeyChangePlan {
     master_key: Option<Zeroizing<Key16>>,
     /// Whether the new key is saved to the vault (otherwise NO BACKUP was given).
     save_to_vault: bool,
+    /// Whether the new key was generated here.
+    random: bool,
+    /// Whether to prove the new key by authenticating with it afterwards.
+    verify: bool,
     note: Option<String>,
 }
 
@@ -1094,6 +1120,7 @@ fn plan_key_change(
     state: &AppState,
     req: &ChangeKeyRequest,
     allow: &[Ack],
+    verify: bool,
 ) -> AppResult<KeyChangePlan> {
     let key_no = key_no_arg(req.key_no)?;
     let version = byte_arg(req.new_key_version, "Key version")?;
@@ -1103,7 +1130,7 @@ fn plan_key_change(
         )));
     }
     let save_to_vault = lock(&state.vault).is_unlocked();
-    check_backup_rule(save_to_vault, &req.new_key, allow)?;
+    check_backup_rule(save_to_vault, allow)?;
     let new_key = match &req.new_key {
         NewKeySource::Random => random_key(),
         NewKeySource::Hex { hex } => parse_key_hex(hex)?,
@@ -1115,13 +1142,15 @@ fn plan_key_change(
         old_key: state.resolve_opt(req.old_key.as_ref())?,
         master_key: state.resolve_opt(req.master_key.as_ref())?,
         save_to_vault,
+        random: matches!(req.new_key, NewKeySource::Random),
+        verify,
         note: req.note.clone(),
     })
 }
 
 /// Rule 4 and [`Ack::NoBackup`]: without an unlocked vault the caller must
-/// allow it, and a random key is refused because nobody would ever see it.
-fn check_backup_rule(vault_unlocked: bool, new_key: &NewKeySource, allow: &[Ack]) -> AppResult<()> {
+/// allow it (a random key is then returned once in the result).
+fn check_backup_rule(vault_unlocked: bool, allow: &[Ack]) -> AppResult<()> {
     if vault_unlocked {
         return Ok(());
     }
@@ -1129,13 +1158,7 @@ fn check_backup_rule(vault_unlocked: bool, new_key: &NewKeySource, allow: &[Ack]
         allow,
         Ack::NoBackup,
         "The vault is locked, so the new key cannot be backed up before it is written.",
-    )?;
-    if matches!(new_key, NewKeySource::Random) {
-        return Err(AppError::input(
-            "A random key cannot be used without the vault: it would be lost. Generate a key, store it, and send it as hex.",
-        ));
-    }
-    Ok(())
+    )
 }
 
 /// Appends a note to an error message, keeping the error kind and status word.
@@ -1206,9 +1229,9 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
         *card.session = None;
     }
 
-    // 5. Prove the new key by authenticating with it.
-    let verified = card.authenticate(key_no, &plan.new_key).is_ok();
-    if !verified {
+    // 5. Prove the new key by authenticating with it (unless told not to).
+    let verified = plan.verify && card.authenticate(key_no, &plan.new_key).is_ok();
+    if plan.verify && !verified {
         *card.session = None;
     }
     let mut extra = String::new();
@@ -1227,7 +1250,16 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
     }
 
     // 6. Mark active and retire the old key.
-    let mut message = match (verified, plan.save_to_vault) {
+    let mut message = match (verified || !plan.verify, plan.save_to_vault) {
+        (true, saved) if !plan.verify => format!(
+            "Key {key_no} changed (version {}); the tag accepted it, not verified by authenticating.{}",
+            plan.version,
+            if saved {
+                " The vault entry is now active."
+            } else {
+                " The key was NOT saved to a vault."
+            }
+        ),
         (true, true) => format!(
             "Key {key_no} changed (version {}) and verified by authenticating with the new key. The vault entry for UID {uid} is now active.",
             plan.version
@@ -1243,8 +1275,9 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
             "The tag accepted the new key {key_no}, but authentication with it failed. The key was not saved to a vault."
         ),
     };
-    let mut still_pending = !verified;
-    if verified
+    let accepted = verified || !plan.verify;
+    let mut still_pending = !accepted;
+    if accepted
         && plan.save_to_vault
         && let Err(e) = lock(card.vault).mark_active(&uid, key_no, &new_hex)
     {
@@ -1262,19 +1295,173 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
         verified,
         uid,
         pending_key_id: if still_pending { pending_id } else { None },
+        new_key_hex: (plan.random && !plan.save_to_vault).then(|| new_hex.to_string()),
         message,
     })
 }
 
 fn op_apdu_raw(card: &mut Card<'_>, apdu: &[u8], allow: &[Ack]) -> AppResult<RawApduResult> {
     check_raw_apdu(apdu, allow)?;
-    let session_dropped = card.session.take().is_some();
+    // Reader pseudo-APDUs (CLA FF) never reach the tag.
+    let session_dropped = apdu[0] != 0xFF && card.session.take().is_some();
     card.label("Raw APDU");
     let r = card.t.transmit(apdu)?;
     Ok(RawApduResult {
         data: hex::encode_upper(&r.data),
         sw: r.sw(),
         session_dropped,
+    })
+}
+
+/// `AuthenticateFirst` sending `cap` as PCDCap2 (see [`Card::authenticate_mode`]).
+fn op_auth_with_cap(
+    card: &mut Card<'_>,
+    key_no: u8,
+    key: &Key16,
+    mode: Option<CryptoMode>,
+    cap: &[u8],
+) -> AppResult<SessionInfo> {
+    *card.session = None;
+    card.label("ISOSelectFile NDEF application");
+    commands::select_ndef_app(&mut *card.t)?;
+    let mode = mode.or(card.known_mode()).unwrap_or_default();
+    card.label(&format!(
+        "AuthenticateFirst key {key_no} PCDCap2 {}",
+        hex::encode_upper(cap)
+    ));
+    let s = session::authenticate_first_with_cap(&mut *card.t, key_no, key, mode, cap)?;
+    card.set_known_mode(s.mode());
+    card.set_session(s);
+    card.session
+        .as_ref()
+        .map(ActiveSession::info)
+        .ok_or_else(|| AppError::protocol("Session missing after authentication"))
+}
+
+/// `AuthenticateEV2NonFirst` / `AuthenticateLRPNonFirst` inside the session.
+fn op_auth_non_first(card: &mut Card<'_>, key_no: u8, key: &Key16) -> AppResult<SessionInfo> {
+    card.label(&format!("AuthenticateNonFirst key {key_no}"));
+    let (t, s) = card.require_session("Non-first authentication")?;
+    session::authenticate_non_first(t, s, key_no, key)?;
+    card.session
+        .as_ref()
+        .map(ActiveSession::info)
+        .ok_or_else(|| AppError::protocol("Session missing after authentication"))
+}
+
+/// One native command with the session's secure messaging (AES or LRP).
+fn op_native_in_session(
+    card: &mut Card<'_>,
+    code: u8,
+    header: &[u8],
+    data: &[u8],
+    mode: CommMode,
+) -> AppResult<RawApduResult> {
+    card.label(&format!("Native {code:02X} in session ({mode:?})"));
+    let key_no = card.session_key_no();
+    let (t, s) = card.require_session("A native command in session")?;
+    if code == cmd::CHANGE_KEY && mode == CommMode::Full && header.first().copied() == key_no {
+        // ChangeKey of the authenticated key ends the session (no response MAC).
+        session::command_full_session_ending(t, s, code, header, data)?;
+        *card.session = None;
+        return Ok(RawApduResult {
+            data: String::new(),
+            sw: 0x9100,
+            session_dropped: true,
+        });
+    }
+    let r = session::command(t, Some(s), mode, code, header, data)?;
+    Ok(RawApduResult {
+        data: hex::encode_upper(&r),
+        sw: 0x9100,
+        session_dropped: false,
+    })
+}
+
+/// Whether option `05` data sets PDCap2.1 bit 1 (LRP).
+fn config_sets_lrp(option: u8, data: &[u8]) -> bool {
+    option == SET_CONFIG_CAPABILITIES && data.get(4).is_some_and(|b| b & 0x02 != 0)
+}
+
+/// The Acks a generic SetConfiguration needs (same rules as the specific commands).
+fn check_config_acks(option: u8, data: &[u8], allow: &[Ack], lrp_known: bool) -> AppResult<()> {
+    if option == SET_CONFIG_PICC && data.first().is_some_and(|b| b & 0x02 != 0) {
+        require_ack(
+            allow,
+            Ack::RandomId,
+            "Random ID cannot be disabled once enabled.",
+        )?;
+    }
+    if config_sets_lrp(option, data) && !lrp_known {
+        require_ack(allow, Ack::Lrp, "LRP mode cannot be disabled.")?;
+    }
+    if option == SET_CONFIG_FAILED_CTR
+        && let Ok(d) = <[u8; 5]>::try_from(data)
+        && failed_ctr_is_risky(&d)
+    {
+        require_ack(
+            allow,
+            Ack::KeyLockout,
+            "With this limit or decrement a few failed authentications can block key 0 permanently.",
+        )?;
+    }
+    Ok(())
+}
+
+/// The Acks raw ChangeFileSettings data needs, decided from its AccessRights.
+fn check_raw_settings_acks(data: &[u8], allow: &[Ack]) -> AppResult<()> {
+    let Some(&ar0) = data.get(1).filter(|_| data.len() >= 3) else {
+        return Err(AppError::input(
+            "ChangeFileSettings data needs at least FileOption and AccessRights (3 bytes)",
+        ));
+    };
+    match ar0 & 0x0F {
+        ACCESS_NEVER => require_ack(
+            allow,
+            Ack::LockForever,
+            "Setting the Change access condition to Never (F) makes these file settings permanent.",
+        ),
+        ACCESS_FREE => require_ack(
+            allow,
+            Ack::FreeChange,
+            "With Change access Free (E) anyone can change these file settings without a key.",
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// ChangeFileSettings with caller-built data; `mode` None = as `file_change_settings`.
+fn op_file_change_settings_raw(
+    card: &mut Card<'_>,
+    file_no: u8,
+    data: &[u8],
+    mode: Option<CommMode>,
+    allow: &[Ack],
+) -> AppResult<FileSettings> {
+    check_raw_settings_acks(data, allow)?;
+    let mode = match mode {
+        Some(m) => {
+            card.prepare()?;
+            m
+        }
+        None => {
+            let current = card.get_file_settings(file_no)?;
+            match card.session_key_no() {
+                None => CommMode::Plain,
+                Some(k) if k == current.access.change => CommMode::Full,
+                Some(_) if current.access.change == ACCESS_FREE => CommMode::Plain,
+                Some(_) => CommMode::Full,
+            }
+        }
+    };
+    card.label("ChangeFileSettings (raw)");
+    let (t, s) = card.parts();
+    session::command(t, s, mode, cmd::CHANGE_FILE_SETTINGS, &[file_no], data)?;
+    card.get_file_settings(file_no).map_err(|e| {
+        annotate(
+            e,
+            "ChangeFileSettings was accepted by the tag; only re-reading the settings failed.",
+        )
     })
 }
 
@@ -1329,17 +1516,32 @@ pub async fn tag_info(app: AppHandle) -> AppResult<TagInfo> {
 
 /// `AuthenticateEV2First` / `AuthenticateLRPFirst` with `key` in slot
 /// `key_no`; `mode` null = the known mode, else AES with LRP retry.
+/// `non_first`: AuthenticateEV2NonFirst / LRPNonFirst inside the session.
+/// `pcd_cap2`: PCDCap2 bytes (hex, 0..6) sent instead of the default.
 #[tauri::command]
 pub async fn auth(
     app: AppHandle,
     key_no: u32,
     key: KeyRef,
     mode: Option<CryptoMode>,
+    non_first: Option<bool>,
+    pcd_cap2: Option<String>,
 ) -> AppResult<SessionInfo> {
     blocking(app, move |st| {
         let key_no = key_no_arg(key_no)?;
         let key = st.resolve_key(&key)?;
-        st.with_card(|card| card.authenticate_mode(key_no, &key, mode))
+        let cap = pcd_cap2
+            .as_deref()
+            .filter(|h| !h.trim().is_empty())
+            .map(|h| parse_hex(h, "PCDCap2"))
+            .transpose()?;
+        if non_first.unwrap_or(false) {
+            return st.with_card(|card| op_auth_non_first(card, key_no, &key));
+        }
+        match cap {
+            Some(cap) => st.with_card(|card| op_auth_with_cap(card, key_no, &key, mode, &cap)),
+            None => st.with_card(|card| card.authenticate_mode(key_no, &key, mode)),
+        }
     })
     .await
 }
@@ -1460,10 +1662,12 @@ pub async fn file_get_counters(app: AppHandle, file_no: u32) -> AppResult<u32> {
 
 /// Reads and decodes the NDEF file (file 02) the way a phone does: with SDM
 /// enabled and free read access, an open session is closed first so the tag
-/// applies mirroring (`sessionDropped` tells the UI).
+/// applies mirroring (`sessionDropped` tells the UI). `keep_session` reads
+/// inside the session instead (the tag then returns the static template).
 #[tauri::command]
-pub async fn ndef_read(app: AppHandle) -> AppResult<NdefReadInfo> {
-    blocking(app, |st| st.with_card(op_ndef_read)).await
+pub async fn ndef_read(app: AppHandle, keep_session: Option<bool>) -> AppResult<NdefReadInfo> {
+    let keep = keep_session.unwrap_or(false);
+    blocking(app, move |st| st.with_card(|card| op_ndef_read(card, keep))).await
 }
 
 /// Writes an NDEF message to file 02 (NLEN = 0, message, NLEN).
@@ -1495,16 +1699,18 @@ pub async fn key_generate() -> AppResult<String> {
     Ok(hex::encode_upper(&random_key()[..]))
 }
 
-/// The save-first key change (see architecture rule 4).
+/// The save-first key change (see architecture rule 4). `verify` false skips
+/// the authentication with the new key (the session stays as ChangeKey left it).
 #[tauri::command]
 pub async fn key_change(
     app: AppHandle,
     req: ChangeKeyRequest,
     allow: Option<Vec<Ack>>,
+    verify: Option<bool>,
 ) -> AppResult<ChangeKeyResult> {
     let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
-        let plan = plan_key_change(st, &req, &allow)?;
+        let plan = plan_key_change(st, &req, &allow, verify.unwrap_or(true))?;
         st.with_card(|card| op_key_change(card, &plan))
     })
     .await
@@ -1587,23 +1793,17 @@ pub async fn config_failed_ctr(
 }
 
 /// Option `0A` data: `FailedCtrOption || TotFailCtrLimit (LE) || TotFailCtrDecr (LE)`.
-/// When disabling, the tag ignores limit and decrement, so the factory values
-/// are sent whatever the UI passed.
+/// Limit and decrement are sent as given, also when disabling.
 fn failed_ctr_data(enabled: bool, limit: u32, decrement: u32) -> AppResult<[u8; 5]> {
-    if !enabled {
-        let [l0, l1] = FAILED_CTR_DEFAULT_LIMIT.to_le_bytes();
-        let [d0, d1] = FAILED_CTR_DEFAULT_DECREMENT.to_le_bytes();
-        return Ok([0, l0, l1, d0, d1]);
-    }
     let limit = u16::try_from(limit)
         .ok()
-        .filter(|&l| l > 0)
+        .filter(|&l| l > 0 || !enabled)
         .ok_or_else(|| AppError::input("The failed-auth limit must be 1..65535"))?;
     let decrement =
         u16::try_from(decrement).map_err(|_| AppError::input("The decrement must be 0..65535"))?;
     let [l0, l1] = limit.to_le_bytes();
     let [d0, d1] = decrement.to_le_bytes();
-    Ok([1, l0, l1, d0, d1])
+    Ok([u8::from(enabled), l0, l1, d0, d1])
 }
 
 /// True when the encoded option `0A` data enables the counter with a limit
@@ -1642,6 +1842,11 @@ pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunV
     blocking(app, move |st| {
         let meta = st.resolve_opt(input.meta_read_key.as_ref())?;
         let file = st.resolve_opt(input.file_read_key.as_ref())?;
+        let file_bytes = input
+            .file_hex
+            .as_deref()
+            .map(|h| parse_hex(h, "File"))
+            .transpose()?;
         Ok(sun::verify(&SunVerifyRequest {
             url: &input.url,
             sdm: &input.sdm,
@@ -1649,6 +1854,7 @@ pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunV
             file_read_key: file.as_deref(),
             last_counter: input.last_counter,
             mode: input.mode,
+            file: file_bytes.as_deref(),
         }))
     })
     .await
@@ -1658,7 +1864,7 @@ pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunV
 // Commands: console
 // ---------------------------------------------------------------------------
 
-/// Sends one raw APDU. Always drops the session; risky native commands need [`Ack::RawRisk`].
+/// Sends one raw APDU. Drops the session (except reader pseudo-APDUs, CLA FF); risky native commands need [`Ack::RawRisk`].
 #[tauri::command]
 pub async fn apdu_raw(
     app: AppHandle,
@@ -1670,6 +1876,82 @@ pub async fn apdu_raw(
         let apdu = parse_hex(&hex, "APDU")?;
         check_raw_apdu(&apdu, &allow)?;
         st.with_card(|card| op_apdu_raw(card, &apdu, &allow))
+    })
+    .await
+}
+
+/// Generic SetConfiguration (`option`, data hex; needs key 0). Random ID, LRP
+/// and risky failed-counter values need the same Acks as the specific commands.
+#[tauri::command]
+pub async fn config_set(
+    app: AppHandle,
+    option: u32,
+    data_hex: String,
+    allow: Option<Vec<Ack>>,
+) -> AppResult<()> {
+    let allow = allow.unwrap_or_default();
+    blocking(app, move |st| {
+        let option = byte_arg(option, "Option")?;
+        let data = parse_hex(&data_hex, "Option data")?;
+        st.with_card(|card| {
+            let lrp_known = card.known_mode() == Some(CryptoMode::Lrp);
+            check_config_acks(option, &data, &allow, lrp_known)?;
+            card.label(&format!("SetConfiguration option {option:02X}"));
+            op_set_configuration(card, option, &data, "SetConfiguration")?;
+            if config_sets_lrp(option, &data) && !lrp_known {
+                *card.session = None;
+                card.set_known_mode(CryptoMode::Lrp);
+            }
+            Ok(())
+        })
+    })
+    .await
+}
+
+/// ChangeFileSettings with raw data (`FileOption || AccessRights || [SDM…]`).
+/// `mode` null = as `file_change_settings`. Acks decided from the bytes.
+#[tauri::command]
+pub async fn file_change_settings_raw(
+    app: AppHandle,
+    file_no: u32,
+    data_hex: String,
+    mode: Option<CommMode>,
+    allow: Option<Vec<Ack>>,
+) -> AppResult<FileSettings> {
+    let allow = allow.unwrap_or_default();
+    blocking(app, move |st| {
+        let file_no = file_no_arg(file_no)?;
+        let data = parse_hex(&data_hex, "Settings data")?;
+        check_raw_settings_acks(&data, &allow)?;
+        st.with_card(|card| op_file_change_settings_raw(card, file_no, &data, mode, &allow))
+    })
+    .await
+}
+
+/// One native command (code, header, data) with the session's secure
+/// messaging. ChangeKey, ChangeFileSettings and SetConfiguration need [`Ack::RawRisk`].
+#[tauri::command]
+pub async fn native_in_session(
+    app: AppHandle,
+    cmd: u32,
+    header_hex: String,
+    data_hex: String,
+    mode: CommMode,
+    allow: Option<Vec<Ack>>,
+) -> AppResult<RawApduResult> {
+    let allow = allow.unwrap_or_default();
+    blocking(app, move |st| {
+        let code = byte_arg(cmd, "Command")?;
+        let header = parse_hex(&header_hex, "Header")?;
+        let data = parse_hex(&data_hex, "Data")?;
+        if RAW_RISKY_COMMANDS.contains(&code) {
+            require_ack(
+                &allow,
+                Ack::RawRisk,
+                "This native command can change keys, file settings or the configuration permanently.",
+            )?;
+        }
+        st.with_card(|card| op_native_in_session(card, code, &header, &data, mode))
     })
     .await
 }
@@ -1805,6 +2087,17 @@ pub async fn vault_change_password(
         let old_password = Zeroizing::new(old_password);
         let new_password = Zeroizing::new(new_password);
         lock(&st.vault).change_password(&old_password, &new_password)
+    })
+    .await
+}
+
+/// Sets the idle auto-lock of the vault, in minutes; 0 = never.
+#[tauri::command]
+pub async fn vault_set_auto_lock(app: AppHandle, minutes: u32) -> AppResult<VaultStatus> {
+    blocking(app, move |st| {
+        let mut v = lock(&st.vault);
+        v.set_auto_lock_minutes(minutes);
+        Ok(v.status())
     })
     .await
 }
@@ -1985,6 +2278,8 @@ mod tests {
             old_key: Some(Zeroizing::new([0xA0; 16])),
             master_key: None,
             save_to_vault: true,
+            random: false,
+            verify: true,
             note: None,
         };
         let mut t = MockTransport::new(&[AN12196_GET_CARD_UID]);

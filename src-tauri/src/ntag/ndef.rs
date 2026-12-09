@@ -3,7 +3,8 @@
 //! The T4T NDEF file is `NLEN (2 bytes, big endian) || NDEF message`. This
 //! module encodes and decodes URI (`U`) and Text (`T`) well-known records,
 //! keeps any other record as raw TNF/type/payload, and supports short and
-//! long records and multi-record messages. Chunked records are rejected.
+//! long records, record IDs, multi-record messages and (on decode) chunked
+//! records, whose chunks are concatenated.
 
 use serde::{Deserialize, Serialize};
 
@@ -62,21 +63,43 @@ pub const URI_PREFIXES: [&str; 36] = [
     "urn:nfc:",
 ];
 
-/// A record to write, as sent by the UI.
+/// A record to write, as sent by the UI. Every kind also takes an optional
+/// record ID (`idHex`, sets IL) and `shortRecord` (SR; `None` = automatic).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum NdefRecordInput {
-    /// URI record; the longest matching URI prefix is abbreviated.
+    /// URI record; the longest matching URI prefix is abbreviated unless
+    /// `prefix` gives the code.
+    #[serde(rename_all = "camelCase")]
     Uri {
         /// Full URI, e.g. `https://example.com/`.
         uri: String,
+        /// URI identifier code (0-0x23); the URI must start with its prefix.
+        #[serde(default)]
+        prefix: Option<u8>,
+        /// Record ID, hex.
+        #[serde(default)]
+        id_hex: Option<String>,
+        /// Short record flag; `None` picks it from the payload length.
+        #[serde(default)]
+        short_record: Option<bool>,
     },
-    /// Text record, UTF-8.
+    /// Text record, UTF-8 or UTF-16 (big endian, no BOM).
+    #[serde(rename_all = "camelCase")]
     Text {
         /// The text.
         text: String,
-        /// IANA language code, e.g. `en`.
+        /// IANA language code, e.g. `en`; may be empty.
         lang: String,
+        /// Encode the text as UTF-16.
+        #[serde(default)]
+        utf16: bool,
+        /// Record ID, hex.
+        #[serde(default)]
+        id_hex: Option<String>,
+        /// Short record flag; `None` picks it from the payload length.
+        #[serde(default)]
+        short_record: Option<bool>,
     },
     /// Any record, given as TNF, type and payload.
     #[serde(rename_all = "camelCase")]
@@ -87,6 +110,12 @@ pub enum NdefRecordInput {
         type_hex: String,
         /// Payload, hex.
         payload_hex: String,
+        /// Record ID, hex.
+        #[serde(default)]
+        id_hex: Option<String>,
+        /// Short record flag; `None` picks it from the payload length.
+        #[serde(default)]
+        short_record: Option<bool>,
     },
 }
 
@@ -98,8 +127,10 @@ pub struct NdefRecord {
     pub tnf: u8,
     /// Record type, uppercase hex.
     pub type_hex: String,
-    /// Payload, uppercase hex.
+    /// Payload, uppercase hex (chunks concatenated).
     pub payload_hex: String,
+    /// Record ID, uppercase hex, when the IL flag is set.
+    pub id_hex: Option<String>,
     /// Full URI when this is a well-known URI record.
     pub uri: Option<String>,
     /// Text when this is a well-known Text record.
@@ -141,17 +172,41 @@ pub fn uri_payload(uri: &str) -> Vec<u8> {
     p
 }
 
-/// Payload of a Text record: status byte (UTF-8, language length), language, text.
-fn text_payload(text: &str, lang: &str) -> AppResult<Vec<u8>> {
-    if lang.is_empty() || lang.len() > 63 || !lang.is_ascii() {
+/// Payload of a URI record with an explicit prefix code, or the best match.
+fn uri_payload_with(uri: &str, prefix: Option<u8>) -> AppResult<Vec<u8>> {
+    let Some(code) = prefix else {
+        return Ok(uri_payload(uri));
+    };
+    let pre = URI_PREFIXES.get(usize::from(code)).ok_or_else(|| {
+        AppError::input(format!("URI prefix code must be 0-0x23; got {code:#04X}"))
+    })?;
+    let rest = uri.strip_prefix(pre).ok_or_else(|| {
+        AppError::input(format!(
+            "URI does not start with prefix {code:#04X} (\"{pre}\")"
+        ))
+    })?;
+    let mut p = Vec::with_capacity(1 + rest.len());
+    p.push(code);
+    p.extend_from_slice(rest.as_bytes());
+    Ok(p)
+}
+
+/// Payload of a Text record: status byte (encoding bit 7, language length),
+/// language, text (UTF-8, or UTF-16 big endian without BOM).
+fn text_payload(text: &str, lang: &str, utf16: bool) -> AppResult<Vec<u8>> {
+    if lang.len() > 63 || !lang.is_ascii() {
         return Err(AppError::input(
-            "Text record language must be an ASCII language code of 1-63 characters (e.g. \"en\")",
+            "Text record language must be an ASCII language code of 0-63 characters (e.g. \"en\")",
         ));
     }
-    let mut p = Vec::with_capacity(1 + lang.len() + text.len());
-    p.push(lang.len() as u8);
+    let mut p = Vec::with_capacity(1 + lang.len() + text.len() * 2);
+    p.push(lang.len() as u8 | if utf16 { 0x80 } else { 0 });
     p.extend_from_slice(lang.as_bytes());
-    p.extend_from_slice(text.as_bytes());
+    if utf16 {
+        p.extend(text.encode_utf16().flat_map(u16::to_be_bytes));
+    } else {
+        p.extend_from_slice(text.as_bytes());
+    }
     Ok(p)
 }
 
@@ -167,11 +222,19 @@ pub fn record_header_len(type_len: usize, payload_len: usize) -> usize {
     1 + 1 + plen + type_len
 }
 
+/// Record ID and SR choice shared by all record kinds.
+#[derive(Default, Clone, Copy)]
+struct RecordOpts<'a> {
+    id: Option<&'a [u8]>,
+    short: Option<bool>,
+}
+
 fn push_record(
     out: &mut Vec<u8>,
     tnf: u8,
     typ: &[u8],
     payload: &[u8],
+    opts: RecordOpts<'_>,
     first: bool,
     last: bool,
 ) -> AppResult<()> {
@@ -181,9 +244,12 @@ fn push_record(
     if typ.len() > 255 {
         return Err(AppError::input("Record type is longer than 255 bytes"));
     }
-    if tnf == 0 && !(typ.is_empty() && payload.is_empty()) {
+    if opts.id.is_some_and(|id| id.len() > 255) {
+        return Err(AppError::input("Record ID is longer than 255 bytes"));
+    }
+    if tnf == 0 && !(typ.is_empty() && payload.is_empty() && opts.id.is_none_or(<[u8]>::is_empty)) {
         return Err(AppError::input(
-            "An empty record (TNF 0) must have no type and no payload",
+            "An empty record (TNF 0) must have no type, ID or payload",
         ));
     }
     if (tnf == 5 || tnf == 6) && !typ.is_empty() {
@@ -191,7 +257,12 @@ fn push_record(
             "Records with TNF 5 (unknown) or 6 (unchanged) must have no type",
         ));
     }
-    let short = payload.len() <= 255;
+    let short = opts.short.unwrap_or(payload.len() <= 255);
+    if short && payload.len() > 255 {
+        return Err(AppError::input(
+            "A short record (SR) payload must be at most 255 bytes",
+        ));
+    }
     let mut flags = tnf;
     if first {
         flags |= FLAG_MB;
@@ -202,6 +273,9 @@ fn push_record(
     if short {
         flags |= FLAG_SR;
     }
+    if opts.id.is_some() {
+        flags |= FLAG_IL;
+    }
     out.push(flags);
     out.push(typ.len() as u8);
     if short {
@@ -211,7 +285,13 @@ fn push_record(
             .map_err(|_| AppError::input("Record payload is too long"))?;
         out.extend_from_slice(&len.to_be_bytes());
     }
+    if let Some(id) = opts.id {
+        out.push(id.len() as u8);
+    }
     out.extend_from_slice(typ);
+    if let Some(id) = opts.id {
+        out.extend_from_slice(id);
+    }
     out.extend_from_slice(payload);
     Ok(())
 }
@@ -221,39 +301,61 @@ fn push_record(
 pub fn encode_message(records: &[NdefRecordInput]) -> AppResult<Vec<u8>> {
     let mut out = Vec::new();
     if records.is_empty() {
-        push_record(&mut out, 0, &[], &[], true, true)?;
+        push_record(&mut out, 0, &[], &[], RecordOpts::default(), true, true)?;
         return Ok(out);
     }
     let n = records.len();
     for (i, r) in records.iter().enumerate() {
         let (first, last) = (i == 0, i + 1 == n);
-        match r {
-            NdefRecordInput::Uri { uri } => push_record(
-                &mut out,
+        let (tnf, typ, payload, id_hex, short) = match r {
+            NdefRecordInput::Uri {
+                uri,
+                prefix,
+                id_hex,
+                short_record,
+            } => (
                 TNF_WELL_KNOWN,
-                b"U",
-                &uri_payload(uri),
-                first,
-                last,
-            )?,
-            NdefRecordInput::Text { text, lang } => push_record(
-                &mut out,
+                b"U".to_vec(),
+                uri_payload_with(uri, *prefix)?,
+                id_hex,
+                short_record,
+            ),
+            NdefRecordInput::Text {
+                text,
+                lang,
+                utf16,
+                id_hex,
+                short_record,
+            } => (
                 TNF_WELL_KNOWN,
-                b"T",
-                &text_payload(text, lang)?,
-                first,
-                last,
-            )?,
+                b"T".to_vec(),
+                text_payload(text, lang, *utf16)?,
+                id_hex,
+                short_record,
+            ),
             NdefRecordInput::Raw {
                 tnf,
                 type_hex,
                 payload_hex,
-            } => {
-                let typ = parse_hex("Record type", type_hex)?;
-                let payload = parse_hex("Record payload", payload_hex)?;
-                push_record(&mut out, *tnf, &typ, &payload, first, last)?
-            }
-        }
+                id_hex,
+                short_record,
+            } => (
+                *tnf,
+                parse_hex("Record type", type_hex)?,
+                parse_hex("Record payload", payload_hex)?,
+                id_hex,
+                short_record,
+            ),
+        };
+        let id = id_hex
+            .as_deref()
+            .map(|h| parse_hex("Record ID", h))
+            .transpose()?;
+        let opts = RecordOpts {
+            id: id.as_deref(),
+            short: *short,
+        };
+        push_record(&mut out, tnf, &typ, &payload, opts, first, last)?;
     }
     Ok(out)
 }
@@ -308,17 +410,39 @@ fn decode_text(payload: &[u8]) -> Option<String> {
     Some(String::from_utf16_lossy(&units))
 }
 
-/// Decodes an NDEF message. Stops at the record flagged ME; trailing bytes
-/// after it are ignored.
+/// TNF, type and ID of a chunked record's first chunk, and the payload so far.
+type Chunked<'a> = (u8, &'a [u8], Option<&'a [u8]>, Vec<u8>);
+
+fn make_record(tnf: u8, typ: &[u8], id: Option<&[u8]>, payload: &[u8]) -> NdefRecord {
+    let well_known = tnf == TNF_WELL_KNOWN;
+    NdefRecord {
+        tnf,
+        type_hex: hex::encode_upper(typ),
+        payload_hex: hex::encode_upper(payload),
+        id_hex: id.map(hex::encode_upper),
+        uri: if well_known && typ == b"U" {
+            decode_uri(payload)
+        } else {
+            None
+        },
+        text: if well_known && typ == b"T" {
+            decode_text(payload)
+        } else {
+            None
+        },
+    }
+}
+
+/// Decodes an NDEF message. Chunked records are joined into one record
+/// (TNF, type and ID of the first chunk). Stops at the record flagged ME;
+/// trailing bytes after it are ignored.
 pub fn decode_message(msg: &[u8]) -> AppResult<Vec<NdefRecord>> {
     let err = |m: &str| AppError::protocol(format!("Malformed NDEF message: {m}"));
     let mut records = Vec::new();
+    let mut chunked: Option<Chunked<'_>> = None;
     let mut pos = 0usize;
     loop {
         let flags = *msg.get(pos).ok_or_else(|| err("missing record header"))?;
-        if flags & FLAG_CF != 0 {
-            return Err(AppError::protocol("Chunked NDEF records are not supported"));
-        }
         let tnf = flags & 0x07;
         let type_len = usize::from(*msg.get(pos + 1).ok_or_else(|| err("missing type length"))?);
         pos += 2;
@@ -343,7 +467,16 @@ pub fn decode_message(msg: &[u8]) -> AppResult<Vec<NdefRecord>> {
         let typ = msg
             .get(pos..pos + type_len)
             .ok_or_else(|| err("type is truncated"))?;
-        pos += type_len + id_len;
+        pos += type_len;
+        let id = if flags & FLAG_IL != 0 {
+            Some(
+                msg.get(pos..pos + id_len)
+                    .ok_or_else(|| err("ID is truncated"))?,
+            )
+        } else {
+            None
+        };
+        pos += id_len;
         let end = pos
             .checked_add(payload_len)
             .ok_or_else(|| err("payload length overflows"))?;
@@ -352,23 +485,24 @@ pub fn decode_message(msg: &[u8]) -> AppResult<Vec<NdefRecord>> {
             .ok_or_else(|| err("payload is truncated"))?;
         pos = end;
 
-        let well_known = tnf == TNF_WELL_KNOWN;
-        records.push(NdefRecord {
-            tnf,
-            type_hex: hex::encode_upper(typ),
-            payload_hex: hex::encode_upper(payload),
-            uri: if well_known && typ == b"U" {
-                decode_uri(payload)
-            } else {
-                None
-            },
-            text: if well_known && typ == b"T" {
-                decode_text(payload)
-            } else {
-                None
-            },
-        });
+        let more = flags & FLAG_CF != 0;
+        if let Some(c) = &mut chunked {
+            if tnf != 6 || type_len != 0 {
+                return Err(err("a following chunk must have TNF 6 and no type"));
+            }
+            c.3.extend_from_slice(payload);
+            if !more && let Some((t, ty, i, p)) = chunked.take() {
+                records.push(make_record(t, ty, i, &p));
+            }
+        } else if more {
+            chunked = Some((tnf, typ, id, payload.to_vec()));
+        } else {
+            records.push(make_record(tnf, typ, id, payload));
+        }
         if flags & FLAG_ME != 0 {
+            if chunked.is_some() {
+                return Err(err("message ends inside a chunked record"));
+            }
             return Ok(records);
         }
         if pos >= msg.len() {
@@ -410,7 +544,12 @@ mod tests {
     use super::*;
 
     fn uri(u: &str) -> NdefRecordInput {
-        NdefRecordInput::Uri { uri: u.into() }
+        NdefRecordInput::Uri {
+            uri: u.into(),
+            prefix: None,
+            id_hex: None,
+            short_record: None,
+        }
     }
 
     #[test]

@@ -131,6 +131,9 @@ pub struct SunVerifyRequest<'a> {
     pub last_counter: Option<u32>,
     /// Crypto mode of the tag.
     pub mode: CryptoMode,
+    /// The NDEF file as read from the tag: offsets are taken from it instead
+    /// of a file rebuilt from `url`.
+    pub file: Option<&'a [u8]>,
 }
 
 /// Overall verdict of a SUN verification.
@@ -751,8 +754,12 @@ pub fn verify(req: &SunVerifyRequest<'_>) -> SunVerifyResult {
         notes: Vec::new(),
     };
 
-    let file = match build_uri_file(req.url.trim()) {
-        Ok(f) => f.bytes,
+    let rebuilt = match req.file {
+        Some(f) => Ok(f.to_vec()),
+        None => build_uri_file(req.url.trim()).map(|f| f.bytes),
+    };
+    let file = match rebuilt {
+        Ok(f) => f,
         Err(e) => {
             out.fail(format!("Cannot rebuild the NDEF file from the URL: {e}"));
             return finish(res, out);
@@ -1029,6 +1036,7 @@ mod tests {
             file_read_key: Some(key),
             last_counter: last,
             mode: CryptoMode::Aes,
+            file: None,
         })
     }
 
@@ -1142,6 +1150,7 @@ mod tests {
             file_read_key: None,
             last_counter: None,
             mode: CryptoMode::Aes,
+            file: None,
         });
         assert_eq!(r.verdict, SunVerdict::Incomplete);
 

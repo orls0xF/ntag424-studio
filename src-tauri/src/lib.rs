@@ -49,6 +49,9 @@ pub fn run() {
             api::config_set_random_id,
             api::config_enable_lrp,
             api::config_failed_ctr,
+            api::config_set,
+            api::native_in_session,
+            api::file_change_settings_raw,
             api::sun_build_template,
             api::file_settings_encode,
             api::sun_verify,
@@ -64,6 +67,7 @@ pub fn run() {
             api::vault_set_label,
             api::vault_change_password,
             api::vault_backup,
+            api::vault_set_auto_lock,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the NTAG 424 Studio application");
