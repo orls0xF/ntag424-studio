@@ -225,7 +225,7 @@ async function applyRaw(phrase: string | null) {
         <h2 class="card-title"><Settings2 :size="15" /> File settings</h2>
         <div class="flex items-center gap-2">
           <template v-if="settings?.sdmEnabled">
-            <span v-if="counter !== null" class="chip chip-violet">SDMReadCtr {{ counter }}</span>
+            <span v-if="counter !== null" class="chip chip-neutral">SDMReadCtr {{ counter }}</span>
             <button class="btn btn-sm" @click="readCounter">Read SDM counter</button>
           </template>
           <button class="btn btn-sm" :disabled="loading" @click="reload">

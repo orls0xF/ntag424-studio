@@ -137,7 +137,7 @@ const kinds = computed(() => {
           :type="showHex ? 'text' : 'password'"
           class="input mono pr-9"
           :class="{ invalid: !!hexError }"
-          placeholder="32 characters, 0-9 and A-F"
+          placeholder="32 hex"
           autocomplete="off"
           spellcheck="false"
         />

@@ -150,7 +150,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
       <component :is="verdict.icon" :size="16" class="shrink-0" />
       <span class="font-semibold">{{ verdict.title }}</span>
       <span class="min-w-0 flex-1 truncate text-fg/80" :title="outcome.kind === 'genuine' || outcome.kind === 'reused' ? undefined : outcome.reason">
-        <template v-if="outcome.kind === 'genuine' || outcome.kind === 'reused'"><template v-if="outcome.counter !== null">ctr {{ outcome.counter }}</template></template>
+        <template v-if="outcome.kind === 'genuine' || outcome.kind === 'reused'"><template v-if="outcome.counter !== null">read ctr {{ outcome.counter }}</template></template>
         <template v-else>{{ outcome.reason }}</template>
       </span>
       <button v-if="tested" type="button" class="btn btn-sm" @click="checkThisLink(tested)">Details</button>

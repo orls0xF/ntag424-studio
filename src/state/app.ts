@@ -226,8 +226,8 @@ function applyReaderStatus(s: ReaderStatus) {
   app.reader = s;
   const hasCard = !!s.connected && s.cardPresent;
   if (hadCard && !hasCard) {
+    // No toast: the top bar and the chip already say "No tag".
     clearCardState();
-    if (app.booted && !app.swapping) toast('info', 'Tag removed');
   } else if (!hadCard && hasCard) {
     clearCardState();
     app.swapping = false;

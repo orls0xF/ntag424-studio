@@ -33,7 +33,12 @@ watch(
     if (!app.modal) return;
     await nextTick();
     if (def.value?.frame === 'self') selfOpen.value = true;
-    else panel.value?.querySelector<HTMLElement>('input:not([disabled]), textarea:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+    else {
+      // The first field of the task (its view may still be loading), else its main button, else Close.
+      const field = () => panel.value?.querySelector<HTMLElement>('input:not([disabled]):not([type=checkbox]):not([type=radio]), textarea:not([disabled])');
+      for (let i = 0; i < 10 && !field(); i++) await new Promise((r) => requestAnimationFrame(r));
+      (field() ?? panel.value?.querySelector<HTMLElement>('.btn-primary:not([disabled])') ?? panel.value?.querySelector<HTMLElement>('button:not([disabled])'))?.focus({ preventScroll: true });
+    }
   },
 );
 

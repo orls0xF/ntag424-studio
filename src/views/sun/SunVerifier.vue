@@ -15,6 +15,7 @@ import CopyButton from '../../components/CopyButton.vue';
 import AccessChip from '../../components/AccessChip.vue';
 import { lastTemplate } from './shared';
 import { reopenRef } from '../../state/knownKeys';
+import { isKeyNo, keyInk } from '../../chip/keys';
 
 const url = ref('');
 const source = ref<'tag' | 'builder'>('tag');
@@ -127,6 +128,11 @@ const VERDICT = {
   replay: { label: 'Replay', text: 'MAC ok · ctr not newer', cls: 'border-warn/40 bg-warn-soft text-warn', icon: History },
   incomplete: { label: 'Incomplete', text: 'Missing data or keys', cls: 'border-line bg-surface-2 text-muted', icon: CircleHelp },
 } as const;
+
+/** An SDM code's text in the colour of the key that makes it (nothing for Anyone / Never). */
+function inkOf(cond: number): Record<string, string> {
+  return isKeyNo(cond) ? { color: keyInk(cond) } : {};
+}
 </script>
 
 <template>
@@ -157,11 +163,11 @@ const VERDICT = {
           <div v-if="sdm" class="flex flex-wrap gap-1.5 text-xs">
             <span class="inline-flex items-center gap-1">MetaRead <AccessChip :cond="sdm.metaRead" /></span>
             <span class="inline-flex items-center gap-1">FileRead <AccessChip :cond="sdm.fileRead" /></span>
-            <span v-if="sdm.piccDataOffset !== null" class="chip chip-info">PICCData @{{ sdm.piccDataOffset }}</span>
-            <span v-if="sdm.uidOffset !== null" class="chip chip-info">UID @{{ sdm.uidOffset }}</span>
-            <span v-if="sdm.readCtrOffset !== null && sdm.readCtrOffset !== 0xffffff" class="chip chip-violet">Ctr @{{ sdm.readCtrOffset }}</span>
+            <span v-if="sdm.piccDataOffset !== null" class="chip chip-neutral" :style="inkOf(sdm.metaRead)">PICCData @{{ sdm.piccDataOffset }}</span>
+            <span v-if="sdm.uidOffset !== null" class="chip chip-neutral">UID @{{ sdm.uidOffset }}</span>
+            <span v-if="sdm.readCtrOffset !== null && sdm.readCtrOffset !== 0xffffff" class="chip chip-neutral">Ctr @{{ sdm.readCtrOffset }}</span>
             <span v-if="sdm.macInputOffset !== null" class="chip chip-neutral">MAC input @{{ sdm.macInputOffset }}</span>
-            <span v-if="sdm.macOffset !== null" class="chip chip-ok">MAC @{{ sdm.macOffset }}</span>
+            <span v-if="sdm.macOffset !== null" class="chip chip-neutral" :style="inkOf(sdm.fileRead)">MAC @{{ sdm.macOffset }}</span>
           </div>
           <p v-else-if="source === 'tag'" class="help mt-0">
             {{ app.fileSettings[2] ? 'SDM off' : 'File 02 settings not read' }}
@@ -215,7 +221,7 @@ const VERDICT = {
     <section class="card">
       <div class="card-header"><h2 class="card-title">Result</h2></div>
       <div class="card-body">
-        <p v-if="!result" class="text-muted">Offline</p>
+        <p v-if="!result" class="text-muted">–</p>
         <div v-else class="space-y-4">
           <div class="flex items-center gap-3 rounded-xl border px-4 py-3" :class="VERDICT[result.verdict].cls">
             <component :is="VERDICT[result.verdict].icon" :size="26" />

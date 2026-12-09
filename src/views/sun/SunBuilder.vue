@@ -34,7 +34,8 @@ const metaReadKey = ref<AccessCond>(start.picc);
 const fileReadKey = ref<AccessCond>(start.mac);
 const ctrRetKey = ref<AccessCond>(start.ctrRet);
 const limitOn = ref(false);
-const limit = ref(100000);
+// No made-up default: the limit is typed when turned on (or comes from the tag).
+const limit = ref<number | ''>('');
 const limitError = computed(() => {
   if (!limitOn.value) return null;
   const v = limit.value as unknown;
@@ -91,7 +92,7 @@ const request = computed<SunTemplateInput>(() => ({
   metaReadKey: metaReadKey.value,
   fileReadKey: fileReadKey.value,
   ctrRetKey: ctrRetKey.value,
-  readCtrLimit: limitOn.value && !limitError.value ? limit.value : null,
+  readCtrLimit: limitOn.value && !limitError.value && limit.value !== '' ? limit.value : null,
   access: { ...access.value },
   commMode: commMode.value,
 }));
@@ -355,7 +356,7 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
             <label class="label" for="sun-limit">Read ctr limit</label>
             <div class="flex items-center gap-2">
               <input v-model="limitOn" type="checkbox" class="checkbox" aria-label="Enable counter limit" />
-              <input id="sun-limit" v-model.number="limit" type="number" min="0" max="16777215" class="input mono" :class="{ invalid: !!limitError }" :disabled="!limitOn" />
+              <input id="sun-limit" v-model.number="limit" type="number" min="0" max="16777215" class="input mono" :class="{ invalid: !!limitError }" :disabled="!limitOn" placeholder="0–16777215" />
             </div>
             <p v-if="limitError" class="field-error">{{ limitError }}</p>
           </div>
@@ -437,7 +438,7 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
           <span v-if="!current" class="text-xs text-subtle">current not read</span>
         </div>
         <div class="card-body space-y-4">
-          <SettingsDiff :file-no="2" :before="before" :after="template.settings" />
+          <SettingsDiff :file-no="2" :before="before" :after="template.settings" only-changed />
           <div class="flex items-center justify-end gap-3">
             <span v-if="applyBlocked" class="text-xs text-subtle">{{ applyBlocked }}</span>
             <button class="btn" :class="phraseNeeded ? 'btn-danger' : 'btn-primary'" :disabled="!!applyBlocked" @click="openApply">

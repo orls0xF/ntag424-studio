@@ -192,7 +192,7 @@ watch(
             class="input mono pr-9"
             :class="{ invalid: !!firstProblem }"
             :aria-label="useSecond ? 'First key' : 'Key'"
-            placeholder="32 characters"
+            placeholder="32 hex"
             autocomplete="off"
             spellcheck="false"
           />
@@ -214,7 +214,7 @@ watch(
               class="input mono"
               :class="{ invalid: !!secondProblem }"
               aria-label="Signature key"
-              placeholder="32 characters"
+              placeholder="32 hex"
               autocomplete="off"
               spellcheck="false"
             />

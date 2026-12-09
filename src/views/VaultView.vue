@@ -534,7 +534,7 @@ async function copyUid(uid: string) {
         <div class="grid grid-cols-[1fr_120px] gap-3">
           <div>
             <label class="label" for="add-uid">Tag UID</label>
-            <input id="add-uid" v-model="addUid" class="input mono" placeholder="14 hex digits" spellcheck="false" />
+            <input id="add-uid" v-model="addUid" class="input mono" placeholder="14 hex" spellcheck="false" />
           </div>
           <div>
             <label class="label" for="add-no">Key</label>
@@ -546,7 +546,7 @@ async function copyUid(uid: string) {
         <div>
           <label class="label" for="add-hex">Value</label>
           <div class="relative">
-            <input id="add-hex" v-model="addHex" :type="addShow ? 'text' : 'password'" class="input mono pr-9" placeholder="32 hex digits" autocomplete="off" spellcheck="false" />
+            <input id="add-hex" v-model="addHex" :type="addShow ? 'text' : 'password'" class="input mono pr-9" placeholder="32 hex" autocomplete="off" spellcheck="false" />
             <button type="button" class="btn btn-ghost btn-sm btn-icon absolute top-0.5 right-0.5" :aria-label="addShow ? 'Hide key' : 'Show key'" @click="addShow = !addShow">
               <EyeOff v-if="addShow" :size="14" /><Eye v-else :size="14" />
             </button>
