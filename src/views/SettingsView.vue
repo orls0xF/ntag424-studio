@@ -70,7 +70,7 @@ const setTheme = (t: Theme) => (theme.value = t);
     <div class="row">
       <span>Auto-lock after</span>
       <div class="seg">
-        <button v-for="m in AUTOLOCK" :key="m" type="button" :aria-pressed="settings.autoLockMinutes === m" @click="settings.autoLockMinutes = m">{{ m ? `${m} min` : 'Never' }}</button>
+        <button v-for="m in AUTOLOCK" :key="m" type="button" :aria-pressed="settings.autoLockMinutes === m" @click="settings.autoLockMinutes = m">{{ m ? `${m}m` : 'Never' }}</button>
       </div>
     </div>
 
