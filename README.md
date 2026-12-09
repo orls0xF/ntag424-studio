@@ -79,7 +79,7 @@ use it on tags you own or are authorised to manage.
 
 ## Install
 
-Download from the [Releases](https://github.com/orls0xF/ntag424-studio/releases):
+Download from the [Releases](https://github.com/orls0xF/ntag424-studio/releases) (what changed: [CHANGELOG.md](CHANGELOG.md)):
 
 - macOS: `.dmg` (universal, not signed: first launch via System Settings >
   Privacy & Security > Open Anyway)

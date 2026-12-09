@@ -1,0 +1,15 @@
+# Changelog
+
+## v0.1.0 — first release
+
+Alpha: checked against NXP vectors and in the browser demo, not yet end to end on hardware.
+
+- One screen that draws the chip: files 01/02/03 with access rights as pads, the five keys with their state, copper traces from each key to what it grants.
+- Unlock any key (factory, typed, known, Your keys; AES and LRP; first/non-first, PCDcap2) and see its value; replace keys inline or all at once (versions, values, old values editable).
+- Files: content and raw bytes, NDEF editor (URI, text, raw records, ID, UTF-16), access rights and comm mode, raw ChangeFileSettings, lock forever.
+- SUN/SDM: URL with {PICC} {MAC} {UID} {CTR} {ENC:n} anywhere, every SDM setting editable, test and verify links (AES and LRP), read counter and limit.
+- Configuration: Random ID, LRP, failed-auth counter, secure messaging and HW options, any SetConfiguration option.
+- Console: raw APDUs and native commands inside the session (Plain / MAC / Full); command log.
+- Your keys: encrypted key file (Argon2id + AES-256-GCM), save-first key changes, backup, auto-lock.
+- Irreversible operations ask for a typed phrase and are refused by the Rust core without an explicit permission.
+- Settings, light/dark theme, browser demo with simulated tags.

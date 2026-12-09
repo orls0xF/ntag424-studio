@@ -1,10 +1,13 @@
 # The release button: Actions → Release → Run workflow → type the version.
 #
 #   1. bump     sets the version (tauri.conf.json, Cargo.toml/.lock, package.json),
-#               commits "Release vX.Y.Z" on main and tags vX.Y.Z
+#               adds the changes since the previous tag to CHANGELOG.md (commit
+#               subjects; a section already written by hand for this version is
+#               kept as is), commits "Release vX.Y.Z" on main and tags vX.Y.Z
 #   2. build    macOS universal .dmg (not signed), Windows setup .exe,
 #               Linux .AppImage, attached to a draft release
-#   3. publish  makes the release public once every build succeeded
+#   3. publish  puts the CHANGELOG section in the release notes and makes the
+#               release public once every build succeeded
 name: Release
 
 on:
@@ -29,6 +32,20 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Changelog
+        run: |
+          touch CHANGELOG.md
+          if ! grep -q "^## v$VERSION " CHANGELOG.md; then
+            prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            { echo "## v$VERSION — $(date -u +%Y-%m-%d)"; echo
+              git log --no-merges --pretty='- %s' ${prev:+$prev..}HEAD | grep -v '^- Release v' || echo "- Maintenance"
+              echo; } > section.md
+            if head -n 1 CHANGELOG.md | grep -q '^# Changelog'; then body=$(tail -n +3 CHANGELOG.md); else body=$(cat CHANGELOG.md); fi
+            { echo "# Changelog"; echo; cat section.md; printf '%s\n' "$body"; } > CHANGELOG.md
+            rm section.md
+          fi
       - name: Set version
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "Bad version: $VERSION"; exit 1; }
@@ -40,7 +57,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Release v$VERSION" || true
+          git add -A
+          git commit -m "Release v$VERSION" || true
           git tag "v$VERSION"
           git push origin HEAD:main "v$VERSION"
 
@@ -93,6 +111,13 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     steps:
-      - run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v h="## v$VERSION" 'index($0,h)==1{on=1;next} /^## v/{on=0} on' CHANGELOG.md > notes.md
+          printf '\n---\nmacOS `.dmg` (universal, not signed: first launch via System Settings > Privacy & Security > Open Anyway) · Windows setup `.exe` · Linux `.AppImage` (`pcscd` running).\n' >> notes.md
+      - run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

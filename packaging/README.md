@@ -2,7 +2,8 @@
 
 **Release button:** GitHub → Actions → **Release** → *Run workflow* → type the
 version (e.g. `0.2.0`). `.github/workflows/release.yml` then sets the version,
-tags it, builds and publishes:
+tags it, adds the changes since the previous version to `CHANGELOG.md`
+(also used as the release notes), builds and publishes:
 
 | File | Platform |
 |---|---|
