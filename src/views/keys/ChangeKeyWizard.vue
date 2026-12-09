@@ -185,7 +185,7 @@ async function submit() {
   try {
     const req = buildRequest();
     const confirm = vaultUnlocked.value ? null : noBackup.value;
-    result.value = await call(() => api.keyChange(req, confirm));
+    result.value = await call(() => api.keyChange(req, api.ackFor(confirm)));
     emit('done', result.value);
   } catch (e) {
     error.value = toAppError(e);

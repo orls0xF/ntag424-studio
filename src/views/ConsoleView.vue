@@ -78,7 +78,7 @@ async function send(phrase: string | null) {
   sending.value = true;
   const entry: Sent = { id: nextId++, at: new Date().toLocaleTimeString('en-GB'), cmd: hex, name: hint.value?.name ?? null, result: null, error: null };
   try {
-    const r = await call(() => api.apduRaw(hex, phrase));
+    const r = await call(() => api.apduRaw(hex, api.ackFor(phrase)));
     entry.result = r;
     if (r.sessionDropped) toast('warn', 'Key relocked', 'Raw commands end the session.');
   } catch (e) {

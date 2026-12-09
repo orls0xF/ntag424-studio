@@ -167,7 +167,7 @@ async function applySettings(phrase: string | null) {
   applying.value = true;
   try {
     const input = JSON.parse(JSON.stringify(draft.value)) as FileSettingsInput;
-    const fs = await run(() => api.fileChangeSettings(props.fileNo, input, phraseNeeded.value ? phrase : null), {
+    const fs = await run(() => api.fileChangeSettings(props.fileNo, input, phraseNeeded.value ? api.ackFor(phrase) : []), {
       context: 'ChangeFileSettings',
       success: `File ${props.fileNo} settings changed`,
     });

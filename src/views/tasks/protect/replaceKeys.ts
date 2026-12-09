@@ -232,7 +232,7 @@ export function useKeyReplacement() {
     };
     try {
       // No confirmation phrase: with a locked vault the backend refuses (NO BACKUP is never sent).
-      const r = await call(() => api.keyChange(req, null));
+      const r = await call(() => api.keyChange(req));
       row.saved = r.savedToVault;
       row.written = true;
       row.verified = r.verified;

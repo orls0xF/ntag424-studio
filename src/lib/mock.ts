@@ -10,7 +10,6 @@ import type {
   ReaderInfo, ReaderStatus, SessionInfo, SunTemplateInput, SunVerifyInput, TagInfo, VaultEntry, VaultStatus,
   VersionInfo,
 } from './types';
-import { CONFIRM } from './api';
 import { FREE, NEVER, decodeFileSettings, encodeChangeFileSettings, encodeFileSettingsRaw, needsFreeChange, needsLockForever } from './fileSettings';
 import { bytesToAscii, bytesToHex, hexToBytes, isHex, leBytes, normalizeHex } from './hex';
 import { randomBytes } from './mockCrypto';
@@ -525,12 +524,12 @@ const handlers: Record<string, Handler> = {
     const n = num(a, 'fileNo');
     checkFileNo(n);
     const input = a.input as FileSettingsInput;
-    const confirm = (a.confirm as string | null) ?? null;
-    if (needsLockForever(input) && confirm !== CONFIRM.lockForever) {
-      fail('confirmation_required', `Setting Change access to Never is permanent. Type "${CONFIRM.lockForever}" to confirm.`);
+    const allow = (a.allow as string[] | null) ?? [];
+    if (needsLockForever(input) && !allow.includes('lock_forever')) {
+      fail('confirmation_required', 'Setting Change access to Never is permanent. Not confirmed: nothing was sent.');
     }
-    if (needsFreeChange(input) && confirm !== CONFIRM.freeChange) {
-      fail('confirmation_required', `With Change access Free anyone can change or lock these settings. Type "${CONFIRM.freeChange}" to confirm.`);
+    if (needsFreeChange(input) && !allow.includes('free_change')) {
+      fail('confirmation_required', 'With Change access Free anyone can change or lock these settings. Not confirmed: nothing was sent.');
     }
     const enc = encodeChangeFileSettings(input);
     if (enc.errors.length) fail('input', enc.errors.join(' '));
@@ -620,7 +619,7 @@ const handlers: Record<string, Handler> = {
   key_change: (a): ChangeKeyResult => {
     requireCard();
     const req = a.req as ChangeKeyRequest;
-    const confirm = (a.confirm as string | null) ?? null;
+    const allow = (a.allow as string[] | null) ?? [];
     const n = req.keyNo;
     if (!(n >= 0 && n <= 4)) fail('input', 'Key number must be between 0 and 4');
     if (!(req.newKeyVersion >= 0 && req.newKeyVersion <= 255)) fail('input', 'Key version must be between 0 and 255');
@@ -643,8 +642,8 @@ const handlers: Record<string, Handler> = {
     if (saved) {
       const row = putKey(REAL_UID, n, bytesToHex(newKey), req.newKeyVersion, 'pending', req.note);
       pendingId = row.keys[row.keys.length - 1].id;
-    } else if (confirm !== CONFIRM.noBackup) {
-      fail('confirmation_required', `The vault is locked, so the new key cannot be backed up. Unlock the vault or type "${CONFIRM.noBackup}".`);
+    } else if (!allow.includes('no_backup')) {
+      fail('confirmation_required', 'The vault is locked, so the new key cannot be backed up before it is written. Not confirmed: nothing was sent.');
     }
     // Demo failure: the tag leaves the reader after the new key was saved, before or after ChangeKey.
     const lift = liftTag?.keyNo === n ? liftTag.moment : null;
@@ -687,7 +686,7 @@ const handlers: Record<string, Handler> = {
   // configuration
   config_set_random_id: (a) => {
     requireCard();
-    if (a.confirm !== CONFIRM.randomId) fail('confirmation_required', `Type "${CONFIRM.randomId}" to enable Random ID.`);
+    if (!((a.allow as string[] | null) ?? []).includes('random_id')) fail('confirmation_required', 'Random ID cannot be disabled once enabled. Not confirmed: nothing was sent.');
     requireSession(0);
     exchange(wrap(0x5c, '00' + bytesToHex(randomBytes(24))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
     tick();
@@ -695,7 +694,7 @@ const handlers: Record<string, Handler> = {
   },
   config_enable_lrp: (a) => {
     requireCard();
-    if (a.confirm !== CONFIRM.lrp) fail('confirmation_required', `Type "${CONFIRM.lrp}" to enable LRP.`);
+    if (!((a.allow as string[] | null) ?? []).includes('lrp')) fail('confirmation_required', 'LRP mode cannot be disabled. Not confirmed: nothing was sent.');
     requireSession(0);
     exchange(wrap(0x5c, '05' + bytesToHex(randomBytes(24))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
     state.lrp = true;
@@ -707,8 +706,8 @@ const handlers: Record<string, Handler> = {
     const limit = enabled ? num(a, 'limit') : 1000;
     const decrement = enabled ? num(a, 'decrement') : 10;
     if (!(limit >= 1 && limit <= 0xffff) || !(decrement >= 0 && decrement <= 0xffff)) fail('input', 'Limit must be 1..65535 and decrement 0..65535');
-    if (enabled && (limit < 10 || decrement === 0) && a.confirm !== CONFIRM.keyLockout) {
-      fail('confirmation_required', `With this limit or decrement a few failed authentications can block key 0 permanently. Type "${CONFIRM.keyLockout}" to confirm.`);
+    if (enabled && (limit < 10 || decrement === 0) && !((a.allow as string[] | null) ?? []).includes('key_lockout')) {
+      fail('confirmation_required', 'With this limit or decrement a few failed authentications can block key 0 permanently. Not confirmed: nothing was sent.');
     }
     requireSession(0);
     exchange(wrap(0x5c, '0A' + bytesToHex(randomBytes(16))), bytesToHex(randomBytes(8)), 0x9100, 'SetConfiguration');
@@ -736,8 +735,8 @@ const handlers: Record<string, Handler> = {
     const hex = normalizeHex(str(a, 'hex'));
     if (!isHex(hex) || hex.length < 8) fail('input', 'The APDU must be at least 4 bytes of hex');
     const b = hexToBytes(hex);
-    if (b[0] === 0x90 && [0xc4, 0x5f, 0x5c].includes(b[1]) && a.confirm !== CONFIRM.console) {
-      fail('confirmation_required', `This command can permanently change the tag. Type "${CONFIRM.console}" to send it.`);
+    if (b[0] === 0x90 && [0xc4, 0x5f, 0x5c].includes(b[1]) && !((a.allow as string[] | null) ?? []).includes('raw_risk')) {
+      fail('confirmation_required', 'This command can permanently change the tag. Not confirmed: nothing was sent.');
     }
     const dropped = !!state.session;
     state.session = null;

@@ -221,7 +221,7 @@ async function lock() {
     sent.value = true;
     lockedSnap.value = { link: planLink.value, uid: tagUid.value, gen: app.cardGeneration };
     const input = JSON.parse(JSON.stringify(planned.value)) as FileSettingsInput;
-    const result = await call(() => api.fileChangeSettings(LINK_FILE, input, typed.value));
+    const result = await call(() => api.fileChangeSettings(LINK_FILE, input, api.ackFor(typed.value)));
     accepted.value = true;
     step.value = S.verify;
     await judge(result);

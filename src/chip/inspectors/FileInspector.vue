@@ -94,7 +94,7 @@ async function turnOff(phrase: string | null) {
   offError.value = null;
   try {
     const input = { ...settingsToInput(fs), sdmEnabled: false, sdm: null };
-    await holdTag(() => call(() => api.fileChangeSettings(2, input, phrase)));
+    await holdTag(() => call(() => api.fileChangeSettings(2, input, api.ackFor(phrase))));
     offOpen.value = false;
     toast('ok', 'SDM off');
   } catch (e) {

@@ -233,7 +233,7 @@ async function apply() {
   let fs: Awaited<ReturnType<typeof api.fileChangeSettings>> | undefined;
   let err: AppError | null = null;
   try {
-    fs = await call(() => api.fileChangeSettings(2, settings, phraseNeeded.value ? phrase.value : null));
+    fs = await call(() => api.fileChangeSettings(2, settings, phraseNeeded.value ? api.ackFor(phrase.value) : []));
   } catch (e) {
     err = toAppError(e);
     toastError(err, 'Step 2 · ChangeFileSettings');

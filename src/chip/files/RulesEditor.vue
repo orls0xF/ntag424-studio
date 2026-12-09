@@ -85,7 +85,7 @@ async function save(typed: string | null) {
   error.value = null;
   try {
     const input = JSON.parse(JSON.stringify(withRules(s, draft.value)));
-    await holdTag(() => call(() => api.fileChangeSettings(props.fileNo, input, p.phrase ? typed : null)));
+    await holdTag(() => call(() => api.fileChangeSettings(props.fileNo, input, p.phrase ? api.ackFor(typed) : [])));
     toast('ok', p.irreversible ? `${fileName(props.fileNo)} locked forever` : `${fileName(props.fileNo)}: access rights saved`);
     confirmOpen.value = false;
     emit('done');

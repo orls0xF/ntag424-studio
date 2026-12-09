@@ -91,7 +91,7 @@ async function change(fn: () => Promise<void>): Promise<ConfigResult> {
 
 /** Turns Random ID on, for ever. `phrase` must be CONFIRM.randomId (checked again by the backend). */
 export async function setRandomId(phrase: string): Promise<ConfigResult> {
-  const r = await change(() => api.configSetRandomId(phrase));
+  const r = await change(() => api.configSetRandomId(api.ackFor(phrase)));
   if (r.ok) remember({ randomId: true });
   return r;
 }
@@ -99,7 +99,7 @@ export async function setRandomId(phrase: string): Promise<ConfigResult> {
 /** Turns LRP mode on, for ever. `phrase` must be CONFIRM.lrp (checked again by the backend). */
 export async function enableLrp(phrase: string): Promise<ConfigResult> {
   const key = tagKey.value;
-  const r = await change(() => api.configEnableLrp(phrase));
+  const r = await change(() => api.configEnableLrp(api.ackFor(phrase)));
   if (r.ok) learned.set(key, { ...(learned.get(key) ?? {}), lrp: true });
   return r;
 }
@@ -111,7 +111,7 @@ export function failedCtrRisky(c: FailedCtr): boolean {
 
 /** Sets the failed-try counter. `phrase` (CONFIRM.keyLockout) is sent only when the settings are risky. */
 export async function setFailedCtr(c: FailedCtr, phrase: string | null): Promise<ConfigResult> {
-  const r = await change(() => api.configFailedCtr(c.enabled, c.limit, c.decrement, failedCtrRisky(c) ? phrase : null));
+  const r = await change(() => api.configFailedCtr(c.enabled, c.limit, c.decrement, failedCtrRisky(c) ? api.ackFor(phrase) : []));
   if (r.ok) remember({ failedCtr: c.enabled ? { ...c } : { ...FAILED_CTR_FACTORY, enabled: false } });
   return r;
 }

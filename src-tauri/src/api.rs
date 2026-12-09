@@ -32,8 +32,10 @@
 //!
 //! # Irreversible operations
 //!
-//! The confirmation phrases of architecture rule 3 are checked here, before any
-//! APDU is sent; see [`CONFIRM_LOCK_FOREVER`] and the other `CONFIRM_*` constants.
+//! Architecture rule 3: a command with an irreversible or risky effect is
+//! refused before any APDU is sent unless the caller explicitly allows that
+//! effect ([`Ack`]). How a person confirms it (a typed phrase, a checkbox) is
+//! the UI's job; this check only makes sure no call path does it by default.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -71,31 +73,34 @@ pub const EVENT_VAULT_STATUS: &str = "vault-status";
 /// How often the background task applies the vault idle auto-lock.
 const AUTO_LOCK_CHECK: Duration = Duration::from_secs(30);
 
-/// Phrase required by `file_change_settings` when Change access becomes `F`.
-pub const CONFIRM_LOCK_FOREVER: &str = "LOCK FOREVER";
-/// Phrase required by `config_set_random_id`.
-pub const CONFIRM_RANDOM_ID: &str = "RANDOM UID FOREVER";
-/// Phrase required by `config_enable_lrp`.
-pub const CONFIRM_LRP: &str = "LRP FOREVER";
-/// Phrase required by `key_change` when the new key cannot be saved to the vault.
-pub const CONFIRM_NO_BACKUP: &str = "NO BACKUP";
-/// Phrase required by `file_change_settings` when Change access becomes `E`
-/// (anyone could then change or lock the file settings without a key).
-pub const CONFIRM_FREE_CHANGE: &str = "FREE CHANGE";
-/// Phrase required by `config_failed_ctr` for a configuration that can block
-/// key 0 for good (see [`failed_ctr_is_risky`]).
-pub const CONFIRM_KEY_LOCKOUT: &str = "KEY LOCKOUT RISK";
-/// A failed-auth limit below this, with the counter enabled, needs [`CONFIRM_KEY_LOCKOUT`].
+/// An irreversible or risky effect a command may only have when the caller
+/// lists it in `allow` (architecture rule 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ack {
+    /// `file_change_settings`: Change access becomes Never (F), settings frozen.
+    LockForever,
+    /// `file_change_settings`: Change access becomes Free (E).
+    FreeChange,
+    /// `config_failed_ctr`: a configuration that can block key 0 for good
+    /// (see [`failed_ctr_is_risky`]).
+    KeyLockout,
+    /// `config_set_random_id`: irreversible.
+    RandomId,
+    /// `config_enable_lrp`: irreversible.
+    Lrp,
+    /// `key_change` while the vault is locked: the new key is not backed up.
+    NoBackup,
+    /// `apdu_raw` with native ChangeKey, ChangeFileSettings or SetConfiguration.
+    RawRisk,
+}
+/// A failed-auth limit below this, with the counter enabled, needs [`Ack::KeyLockout`].
 const FAILED_CTR_SAFE_LIMIT: u16 = 10;
 /// Factory TotFailCtrLimit, sent when the counter is disabled (the tag ignores it).
 const FAILED_CTR_DEFAULT_LIMIT: u16 = 1000;
 /// Factory TotFailCtrDecr, sent when the counter is disabled (the tag ignores it).
 const FAILED_CTR_DEFAULT_DECREMENT: u16 = 10;
-/// Phrase required by `apdu_raw` for native `ChangeKey`, `ChangeFileSettings`
-/// and `SetConfiguration`.
-pub const CONFIRM_RAW_RISK: &str = "RAW RISK";
-
-/// Native commands that `apdu_raw` only sends with [`CONFIRM_RAW_RISK`].
+/// Native commands that `apdu_raw` only sends with [`Ack::RawRisk`].
 const RAW_RISKY_COMMANDS: [u8; 3] = [
     cmd::CHANGE_KEY,
     cmd::CHANGE_FILE_SETTINGS,
@@ -654,30 +659,30 @@ fn random_key() -> Zeroizing<Key16> {
     key
 }
 
-/// Fails with [`AppError::ConfirmationRequired`] unless `confirm` is exactly `phrase`.
-fn require_phrase(confirm: Option<&str>, phrase: &str, what: &str) -> AppResult<()> {
-    if confirm == Some(phrase) {
+/// Fails with [`AppError::ConfirmationRequired`] unless `allow` lists `ack`.
+fn require_ack(allow: &[Ack], ack: Ack, what: &str) -> AppResult<()> {
+    if allow.contains(&ack) {
         Ok(())
     } else {
         Err(AppError::ConfirmationRequired(format!(
-            "{what} Type \"{phrase}\" to confirm."
+            "{what} Not confirmed: nothing was sent."
         )))
     }
 }
 
-/// The confirmation phrases of `file_change_settings` (architecture rule 3).
-fn check_settings_phrases(input: &FileSettingsInput, confirm: Option<&str>) -> AppResult<()> {
+/// The effects `file_change_settings` needs allowed (architecture rule 3).
+fn check_settings_acks(input: &FileSettingsInput, allow: &[Ack]) -> AppResult<()> {
     if model::is_irreversible(input) {
-        require_phrase(
-            confirm,
-            CONFIRM_LOCK_FOREVER,
+        require_ack(
+            allow,
+            Ack::LockForever,
             "Setting the Change access condition to Never (F) makes these file settings permanent.",
         )?;
     }
     if model::opens_change_access(input) {
-        require_phrase(
-            confirm,
-            CONFIRM_FREE_CHANGE,
+        require_ack(
+            allow,
+            Ack::FreeChange,
             "With Change access Free (E) anyone with a phone can change these file settings without a key, including locking them forever.",
         )?;
     }
@@ -710,9 +715,9 @@ fn file_access_mode(file_mode: CommMode, session_key: Option<u8>, conds: &[u8]) 
     }
 }
 
-/// Checks the raw APDU rules: size, and the `RAW RISK` phrase for native
+/// Checks the raw APDU rules: size, and [`Ack::RawRisk`] for native
 /// commands that can permanently change the tag.
-fn check_raw_apdu(apdu: &[u8], confirm: Option<&str>) -> AppResult<()> {
+fn check_raw_apdu(apdu: &[u8], allow: &[Ack]) -> AppResult<()> {
     if apdu.len() < 4 {
         return Err(AppError::input(
             "An APDU needs at least 4 bytes (CLA INS P1 P2)",
@@ -725,9 +730,9 @@ fn check_raw_apdu(apdu: &[u8], confirm: Option<&str>) -> AppResult<()> {
         )));
     }
     if apdu[0] == 0x90 && RAW_RISKY_COMMANDS.contains(&apdu[1]) {
-        require_phrase(
-            confirm,
-            CONFIRM_RAW_RISK,
+        require_ack(
+            allow,
+            Ack::RawRisk,
             "This native command can change keys, file settings or the configuration permanently.",
         )?;
     }
@@ -895,9 +900,9 @@ fn op_file_change_settings(
     card: &mut Card<'_>,
     file_no: u8,
     input: &FileSettingsInput,
-    confirm: Option<&str>,
+    allow: &[Ack],
 ) -> AppResult<FileSettings> {
-    check_settings_phrases(input, confirm)?;
+    check_settings_acks(input, allow)?;
     model::validate_file_settings_input(file_no, input, None)?;
     let current = card.get_file_settings(file_no)?;
     model::validate_file_settings_input(file_no, input, Some(current.size))?;
@@ -1033,7 +1038,7 @@ struct KeyChangePlan {
 fn plan_key_change(
     state: &AppState,
     req: &ChangeKeyRequest,
-    confirm: Option<&str>,
+    allow: &[Ack],
 ) -> AppResult<KeyChangePlan> {
     let key_no = key_no_arg(req.key_no)?;
     let version = byte_arg(req.new_key_version, "Key version")?;
@@ -1043,7 +1048,7 @@ fn plan_key_change(
         )));
     }
     let save_to_vault = lock(&state.vault).is_unlocked();
-    check_backup_rule(save_to_vault, &req.new_key, confirm)?;
+    check_backup_rule(save_to_vault, &req.new_key, allow)?;
     let new_key = match &req.new_key {
         NewKeySource::Random => random_key(),
         NewKeySource::Hex { hex } => parse_key_hex(hex)?,
@@ -1059,19 +1064,15 @@ fn plan_key_change(
     })
 }
 
-/// Rule 4 and the `NO BACKUP` phrase: without an unlocked vault the user must
-/// confirm, and a random key is refused because nobody would ever see it.
-fn check_backup_rule(
-    vault_unlocked: bool,
-    new_key: &NewKeySource,
-    confirm: Option<&str>,
-) -> AppResult<()> {
+/// Rule 4 and [`Ack::NoBackup`]: without an unlocked vault the caller must
+/// allow it, and a random key is refused because nobody would ever see it.
+fn check_backup_rule(vault_unlocked: bool, new_key: &NewKeySource, allow: &[Ack]) -> AppResult<()> {
     if vault_unlocked {
         return Ok(());
     }
-    require_phrase(
-        confirm,
-        CONFIRM_NO_BACKUP,
+    require_ack(
+        allow,
+        Ack::NoBackup,
         "The vault is locked, so the new key cannot be backed up before it is written.",
     )?;
     if matches!(new_key, NewKeySource::Random) {
@@ -1210,12 +1211,8 @@ fn op_key_change(card: &mut Card<'_>, plan: &KeyChangePlan) -> AppResult<ChangeK
     })
 }
 
-fn op_apdu_raw(
-    card: &mut Card<'_>,
-    apdu: &[u8],
-    confirm: Option<&str>,
-) -> AppResult<RawApduResult> {
-    check_raw_apdu(apdu, confirm)?;
+fn op_apdu_raw(card: &mut Card<'_>, apdu: &[u8], allow: &[Ack]) -> AppResult<RawApduResult> {
+    check_raw_apdu(apdu, allow)?;
     let session_dropped = card.session.take().is_some();
     card.label("Raw APDU");
     let r = card.t.transmit(apdu)?;
@@ -1370,21 +1367,22 @@ pub async fn file_write(
     .await
 }
 
-/// `ChangeFileSettings`; `confirm` must be `LOCK FOREVER` when Change becomes
-/// `F` and `FREE CHANGE` when it becomes `E`.
+/// `ChangeFileSettings`; `allow` must list [`Ack::LockForever`] when Change
+/// becomes `F` and [`Ack::FreeChange`] when it becomes `E`.
 /// Returns the settings read back from the tag.
 #[tauri::command]
 pub async fn file_change_settings(
     app: AppHandle,
     file_no: u32,
     input: FileSettingsInput,
-    confirm: Option<String>,
+    allow: Option<Vec<Ack>>,
 ) -> AppResult<FileSettings> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
         let file_no = file_no_arg(file_no)?;
-        // Checked here too, so a missing phrase never even touches the reader.
-        check_settings_phrases(&input, confirm.as_deref())?;
-        st.with_card(|card| op_file_change_settings(card, file_no, &input, confirm.as_deref()))
+        // Checked here too, so a missing permission never even touches the reader.
+        check_settings_acks(&input, &allow)?;
+        st.with_card(|card| op_file_change_settings(card, file_no, &input, &allow))
     })
     .await
 }
@@ -1441,10 +1439,11 @@ pub async fn key_generate() -> AppResult<String> {
 pub async fn key_change(
     app: AppHandle,
     req: ChangeKeyRequest,
-    confirm: Option<String>,
+    allow: Option<Vec<Ack>>,
 ) -> AppResult<ChangeKeyResult> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
-        let plan = plan_key_change(st, &req, confirm.as_deref())?;
+        let plan = plan_key_change(st, &req, &allow)?;
         st.with_card(|card| op_key_change(card, &plan))
     })
     .await
@@ -1454,13 +1453,14 @@ pub async fn key_change(
 // Commands: configuration
 // ---------------------------------------------------------------------------
 
-/// Enables Random ID (irreversible; needs `RANDOM UID FOREVER` and key 0).
+/// Enables Random ID (irreversible; needs [`Ack::RandomId`] and key 0).
 #[tauri::command]
-pub async fn config_set_random_id(app: AppHandle, confirm: Option<String>) -> AppResult<()> {
+pub async fn config_set_random_id(app: AppHandle, allow: Option<Vec<Ack>>) -> AppResult<()> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
-        require_phrase(
-            confirm.as_deref(),
-            CONFIRM_RANDOM_ID,
+        require_ack(
+            &allow,
+            Ack::RandomId,
             "Random ID cannot be disabled once enabled.",
         )?;
         st.with_card(|card| {
@@ -1472,14 +1472,15 @@ pub async fn config_set_random_id(app: AppHandle, confirm: Option<String>) -> Ap
     .await
 }
 
-/// Switches the tag to LRP mode (irreversible; needs `LRP FOREVER` and key 0).
+/// Switches the tag to LRP mode (irreversible; needs [`Ack::Lrp`] and key 0).
 /// The AES session is dropped afterwards.
 #[tauri::command]
-pub async fn config_enable_lrp(app: AppHandle, confirm: Option<String>) -> AppResult<()> {
+pub async fn config_enable_lrp(app: AppHandle, allow: Option<Vec<Ack>>) -> AppResult<()> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
-        require_phrase(
-            confirm.as_deref(),
-            CONFIRM_LRP,
+        require_ack(
+            &allow,
+            Ack::Lrp,
             "LRP mode cannot be disabled, and this tool only speaks AES mode.",
         )?;
         st.with_card(|card| {
@@ -1495,21 +1496,22 @@ pub async fn config_enable_lrp(app: AppHandle, confirm: Option<String>) -> AppRe
 }
 
 /// Configures the failed authentication counter (needs key 0). A limit below
-/// 10 or a decrement of 0 can block key 0 for good and needs `KEY LOCKOUT RISK`.
+/// 10 or a decrement of 0 can block key 0 for good and needs [`Ack::KeyLockout`].
 #[tauri::command]
 pub async fn config_failed_ctr(
     app: AppHandle,
     enabled: bool,
     limit: u32,
     decrement: u32,
-    confirm: Option<String>,
+    allow: Option<Vec<Ack>>,
 ) -> AppResult<()> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
         let data = failed_ctr_data(enabled, limit, decrement)?;
         if failed_ctr_is_risky(&data) {
-            require_phrase(
-                confirm.as_deref(),
-                CONFIRM_KEY_LOCKOUT,
+            require_ack(
+                &allow,
+                Ack::KeyLockout,
                 "With this limit or decrement a few failed authentications can block key 0 permanently, and a blocked key 0 can never be recovered.",
             )?;
         }
@@ -1597,17 +1599,18 @@ pub async fn sun_verify(app: AppHandle, input: SunVerifyInput) -> AppResult<SunV
 // Commands: console
 // ---------------------------------------------------------------------------
 
-/// Sends one raw APDU. Always drops the session; risky native commands need `RAW RISK`.
+/// Sends one raw APDU. Always drops the session; risky native commands need [`Ack::RawRisk`].
 #[tauri::command]
 pub async fn apdu_raw(
     app: AppHandle,
     hex: String,
-    confirm: Option<String>,
+    allow: Option<Vec<Ack>>,
 ) -> AppResult<RawApduResult> {
+    let allow = allow.unwrap_or_default();
     blocking(app, move |st| {
         let apdu = parse_hex(&hex, "APDU")?;
-        check_raw_apdu(&apdu, confirm.as_deref())?;
-        st.with_card(|card| op_apdu_raw(card, &apdu, confirm.as_deref()))
+        check_raw_apdu(&apdu, &allow)?;
+        st.with_card(|card| op_apdu_raw(card, &apdu, &allow))
     })
     .await
 }
@@ -1845,16 +1848,16 @@ mod tests {
     }
 
     #[test]
-    fn raw_apdu_risky_commands_need_phrase() {
+    fn raw_apdu_risky_commands_need_their_ack() {
         for ins in RAW_RISKY_COMMANDS {
             let apdu = [0x90, ins, 0x00, 0x00, 0x00];
-            let e = check_raw_apdu(&apdu, None).unwrap_err();
+            let e = check_raw_apdu(&apdu, &[]).unwrap_err();
             assert!(matches!(e, AppError::ConfirmationRequired(_)));
-            assert!(check_raw_apdu(&apdu, Some("raw risk")).is_err());
-            assert!(check_raw_apdu(&apdu, Some(CONFIRM_RAW_RISK)).is_ok());
+            assert!(check_raw_apdu(&apdu, &[Ack::LockForever]).is_err());
+            assert!(check_raw_apdu(&apdu, &[Ack::RawRisk]).is_ok());
         }
-        assert!(check_raw_apdu(&[0x90, 0x60, 0x00, 0x00, 0x00], None).is_ok());
-        assert!(check_raw_apdu(&[0x00, 0xA4, 0x04], None).is_err());
+        assert!(check_raw_apdu(&[0x90, 0x60, 0x00, 0x00, 0x00], &[]).is_ok());
+        assert!(check_raw_apdu(&[0x00, 0xA4, 0x04], &[]).is_err());
     }
 
     fn sdm_lock_input(change: u8) -> FileSettingsInput {
@@ -1875,39 +1878,29 @@ mod tests {
     fn lock_forever_is_enforced_before_any_apdu() {
         // An empty script: any transmit would panic.
         let (r, s, _) = run_mock(&[], Some(fake_session(0)), |c| {
-            op_file_change_settings(c, 2, &sdm_lock_input(0xF), None)
+            op_file_change_settings(c, 2, &sdm_lock_input(0xF), &[])
         });
         assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
         assert!(s.is_some(), "a refused confirmation keeps the session");
         let (r, _, _) = run_mock(&[], None, |c| {
-            op_file_change_settings(c, 2, &sdm_lock_input(0xF), Some("lock forever"))
+            op_file_change_settings(c, 2, &sdm_lock_input(0xF), &[Ack::FreeChange])
         });
         assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
     }
 
     #[test]
-    fn free_change_access_needs_its_phrase_before_any_apdu() {
+    fn free_change_access_needs_its_ack_before_any_apdu() {
         let (r, s, _) = run_mock(&[], Some(fake_session(0)), |c| {
-            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), None)
-        });
-        match r {
-            Err(AppError::ConfirmationRequired(m)) => assert!(m.contains(CONFIRM_FREE_CHANGE)),
-            other => panic!("unexpected {other:?}"),
-        }
-        assert!(s.is_some());
-        let (r, _, _) = run_mock(&[], None, |c| {
-            op_file_change_settings(
-                c,
-                2,
-                &sdm_lock_input(ACCESS_FREE),
-                Some(CONFIRM_LOCK_FOREVER),
-            )
+            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), &[])
         });
         assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
-        assert!(
-            check_settings_phrases(&sdm_lock_input(ACCESS_FREE), Some(CONFIRM_FREE_CHANGE)).is_ok()
-        );
-        assert!(check_settings_phrases(&sdm_lock_input(0), None).is_ok());
+        assert!(s.is_some());
+        let (r, _, _) = run_mock(&[], None, |c| {
+            op_file_change_settings(c, 2, &sdm_lock_input(ACCESS_FREE), &[Ack::LockForever])
+        });
+        assert!(matches!(r, Err(AppError::ConfirmationRequired(_))));
+        assert!(check_settings_acks(&sdm_lock_input(ACCESS_FREE), &[Ack::FreeChange]).is_ok());
+        assert!(check_settings_acks(&sdm_lock_input(0), &[]).is_ok());
     }
 
     /// Review finding: ChangeKey reached the tag but the response was lost.

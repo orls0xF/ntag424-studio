@@ -27,8 +27,9 @@ Some NTAG 424 DNA operations **cannot be undone**:
 - enabling **Random ID** or **LRP mode**;
 - losing a key: if key 0 is lost, no key can ever be changed again.
 
-The app protects these operations in its Rust core, not only in the UI: each one
-is refused unless you type an exact confirmation phrase.
+Each one asks you to type an exact confirmation phrase. The Rust core also
+refuses it unless the call explicitly allows that effect, so no button or bug can
+trigger it by default.
 
 | Operation | Phrase |
 |---|---|
@@ -37,7 +38,7 @@ is refused unless you type an exact confirmation phrase.
 | Failed-authentication counter with a very low limit or no decrement | `KEY LOCKOUT RISK` |
 | Enable Random ID | `RANDOM UID FOREVER` |
 | Enable LRP mode | `LRP FOREVER` |
-| Change a key without saving it to an unlocked vault | `NO BACKUP` |
+| Change a key without saving it to an unlocked vault | `NO BACKUP` (Key 0 only) |
 | Send ChangeKey / ChangeFileSettings / SetConfiguration from the raw console | `RAW RISK` |
 
 Key changes are **save-first**: the new key is written to the vault as

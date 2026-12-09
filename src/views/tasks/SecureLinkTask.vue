@@ -191,7 +191,7 @@ async function apply(): Promise<boolean> {
   progress.value.settings = 'running';
   try {
     const settings = JSON.parse(JSON.stringify(t.settings)) as typeof t.settings;
-    applied.value = await call(() => api.fileChangeSettings(2, settings, null));
+    applied.value = await call(() => api.fileChangeSettings(2, settings));
     app.fileSettings = { ...app.fileSettings, 2: applied.value };
   } catch (e) {
     return fail('settings', settingsFailure(e, before.sdmEnabled));

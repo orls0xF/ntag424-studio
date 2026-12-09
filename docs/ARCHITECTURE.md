@@ -15,19 +15,21 @@ UI. If you need to change it, change it here first and keep every side aligned.
 2. **Key material never goes to logs**, panic messages or error strings. Keys
    reach the UI only through explicit calls (`vault_reveal_key`, results of
    `key_generate`) that the user triggers.
-3. **Irreversible operations are enforced in Rust**, not only in the UI: the
-   command fails with `AppError::ConfirmationRequired` unless the request carries
-   the exact phrase below.
+3. **Irreversible operations need an explicit permission**: the command fails
+   with `AppError::ConfirmationRequired`, before any APDU, unless its `allow`
+   list carries the matching `Ack`. So no call path does them by default. How a
+   person confirms is the UI's job: it asks for the phrase below (Key 1–4
+   without a backup need no phrase) and then sends the `Ack`.
 
-   | Operation | Phrase |
+   | Operation | `Ack` · UI phrase |
    |---|---|
-   | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `LOCK FOREVER` |
-   | `file_change_settings` that sets Change to `E` (anyone could then change or lock the settings without a key) | `FREE CHANGE` |
-   | `config_failed_ctr` that enables the counter with a limit below 10 or a decrement of 0 (key 0 can be blocked for good) | `KEY LOCKOUT RISK` |
-   | `config_set_random_id` | `RANDOM UID FOREVER` |
-   | `config_enable_lrp` | `LRP FOREVER` |
-   | `key_change` when the new key cannot be saved to an unlocked vault | `NO BACKUP` |
-   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `RAW RISK` |
+   | `file_change_settings` that sets any access condition to `F` on Change, or that disables SDM on a file whose Change will be `F` | `lock_forever` · `LOCK FOREVER` |
+   | `file_change_settings` that sets Change to `E` (anyone could then change or lock the settings without a key) | `free_change` · `FREE CHANGE` |
+   | `config_failed_ctr` that enables the counter with a limit below 10 or a decrement of 0 (key 0 can be blocked for good) | `key_lockout` · `KEY LOCKOUT RISK` |
+   | `config_set_random_id` | `random_id` · `RANDOM UID FOREVER` |
+   | `config_enable_lrp` | `lrp` · `LRP FOREVER` |
+   | `key_change` when the new key cannot be saved to an unlocked vault | `no_backup` · `NO BACKUP` (Key 0 only) |
+   | `apdu_raw` with native command `C4`, `5F` or `5C` (wrapped `90 xx`) | `raw_risk` · `RAW RISK` |
 
 4. **Key change is save-first**: before sending `ChangeKey`, the new key is
    written to the vault with status `pending`; after the tag accepts it, the app

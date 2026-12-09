@@ -8,6 +8,14 @@ import type {
   SunTemplateInput, SunVerifyInput, SunVerifyResult, TagInfo, VaultEntry, VaultStatus,
 } from './types';
 
+/**
+ * An irreversible or risky effect a command may only have when the call lists
+ * it in `allow` (Rust `Ack`, architecture rule 3). Rust refuses the command
+ * before any APDU without it; how a person confirms it is the UI's job.
+ */
+export type Ack = 'lock_forever' | 'free_change' | 'key_lockout' | 'random_id' | 'lrp' | 'no_backup' | 'raw_risk';
+
+/** Phrases a person types in the UI to confirm an effect (UI only: Rust checks the Ack). */
 export const CONFIRM = {
   lockForever: 'LOCK FOREVER',
   freeChange: 'FREE CHANGE',
@@ -17,6 +25,22 @@ export const CONFIRM = {
   noBackup: 'NO BACKUP',
   console: 'RAW RISK',
 } as const;
+
+const PHRASE_ACK: Record<string, Ack> = {
+  [CONFIRM.lockForever]: 'lock_forever',
+  [CONFIRM.freeChange]: 'free_change',
+  [CONFIRM.keyLockout]: 'key_lockout',
+  [CONFIRM.randomId]: 'random_id',
+  [CONFIRM.lrp]: 'lrp',
+  [CONFIRM.noBackup]: 'no_backup',
+  [CONFIRM.console]: 'raw_risk',
+};
+
+/** The effect a typed phrase confirms: none unless it is exactly one of the phrases. */
+export function ackFor(typed: string | null | undefined): Ack[] {
+  const a = typed ? PHRASE_ACK[typed] : undefined;
+  return a ? [a] : [];
+}
 
 /**
  * What a command may have changed on the tag: 'content' (link, files, settings,
@@ -106,8 +130,8 @@ export const fileRead = (fileNo: number, offset: number, length: number, commMod
   invoke<FileData>('file_read', { fileNo, offset, length, commMode });
 export const fileWrite = (fileNo: number, offset: number, dataHex: Hex, commMode: CommMode | null = null) =>
   changing('content', invoke<void>('file_write', { fileNo, offset, dataHex, commMode }));
-export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, confirm: string | null = null) =>
-  changing('content', invoke<FileSettings>('file_change_settings', { fileNo, input, confirm }));
+export const fileChangeSettings = (fileNo: number, input: FileSettingsInput, allow: Ack[] = []) =>
+  changing('content', invoke<FileSettings>('file_change_settings', { fileNo, input, allow }));
 export const fileGetCounters = (fileNo: number) => invoke<number>('file_get_counters', { fileNo });
 export const ndefRead = () => invoke<NdefReadInfo>('ndef_read');
 export const ndefWrite = (records: NdefRecordInput[]) => changing('content', invoke<NdefInfo>('ndef_write', { records }));
@@ -115,18 +139,18 @@ export const ndefWrite = (records: NdefRecordInput[]) => changing('content', inv
 // keys
 export const keyGetVersion = (keyNo: number) => invoke<number>('key_get_version', { keyNo });
 export const keyGenerate = () => invoke<Hex>('key_generate');
-export const keyChange = (req: ChangeKeyRequest, confirm: string | null = null) =>
-  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, confirm }), { keyNo: req.keyNo }).then((r) => {
+export const keyChange = (req: ChangeKeyRequest, allow: Ack[] = []) =>
+  changing(req.keyNo === 0 ? 'keys' : 'content', invoke<ChangeKeyResult>('key_change', { req, allow }), { keyNo: req.keyNo }).then((r) => {
     // The change ends by authenticating with the new key: when it worked, the slot holds that key.
     if (r.verified) tellAuth({ keyNo: r.keyNo, ok: true, factory: req.newKey.kind === 'hex' ? ZERO_KEY.test(req.newKey.hex.replace(/\s+/g, '')) : false, sw: null });
     return r;
   });
 
 // configuration
-export const configSetRandomId = (confirm: string) => changing('content', invoke<void>('config_set_random_id', { confirm }));
-export const configEnableLrp = (confirm: string) => changing('keys', invoke<void>('config_enable_lrp', { confirm }));
-export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, confirm: string | null = null) =>
-  changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, confirm }));
+export const configSetRandomId = (allow: Ack[]) => changing('content', invoke<void>('config_set_random_id', { allow }));
+export const configEnableLrp = (allow: Ack[]) => changing('keys', invoke<void>('config_enable_lrp', { allow }));
+export const configFailedCtr = (enabled: boolean, limit: number, decrement: number, allow: Ack[] = []) =>
+  changing('content', invoke<void>('config_failed_ctr', { enabled, limit, decrement, allow }));
 
 // SUN
 export const sunBuildTemplate = (input: SunTemplateInput) => invoke<SunTemplate>('sun_build_template', { input });
@@ -135,7 +159,7 @@ export const fileSettingsEncode = (input: FileSettingsInput) => invoke<string>('
 export const sunVerify = (input: SunVerifyInput) => invoke<SunVerifyResult>('sun_verify', { input });
 
 // console
-export const apduRaw = (hex: Hex, confirm: string | null = null) => changing('keys', invoke<RawApduResult>('apdu_raw', { hex, confirm }));
+export const apduRaw = (hex: Hex, allow: Ack[] = []) => changing('keys', invoke<RawApduResult>('apdu_raw', { hex, allow }));
 
 // vault
 export const vaultStatus = () => invoke<VaultStatus>('vault_status');
