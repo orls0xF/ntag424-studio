@@ -108,8 +108,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Tests never talk to a real reader or tag: the protocol code runs against
-scripted APDUs. Security issues: see [SECURITY.md](SECURITY.md).
+A small set of Rust tests replays the AN12196 vectors and the safety guards
+against scripted APDUs, never a real reader or tag. Security issues: see
+[SECURITY.md](SECURITY.md).
 
 ## How it works
 

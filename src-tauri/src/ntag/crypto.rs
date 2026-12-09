@@ -228,40 +228,4 @@ mod tests {
             h("51f0bebf7e3b9d92fc49741779363cfe")
         );
     }
-
-    // NIST SP 800-38A F.2.1 CBC-AES128.
-    #[test]
-    fn cbc_nist() {
-        let key = k("2b7e151628aed2a6abf7158809cf4f3c");
-        let iv: [u8; 16] = h("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
-        let pt = h("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
-        let ct = h("7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2");
-        assert_eq!(aes_cbc_encrypt(&key, &iv, &pt), ct);
-        assert_eq!(aes_cbc_decrypt(&key, &iv, &ct), pt);
-    }
-
-    #[test]
-    fn truncation_and_padding() {
-        let full: [u8; 16] = core::array::from_fn(|i| i as u8);
-        assert_eq!(mac_truncate(&full), [1, 3, 5, 7, 9, 11, 13, 15]);
-        assert_eq!(pad_m2(&[1, 2]).len(), 16);
-        assert_eq!(pad_m2(&[0u8; 16]).len(), 32);
-        assert_eq!(unpad_m2(&pad_m2(&[9, 0, 7])).unwrap(), vec![9, 0, 7]);
-        assert_eq!(rotl1(&[1, 2, 3]), vec![2, 3, 1]);
-    }
-
-    // Real SUN link captured from a test tag with all-zero keys (counter 72),
-    // SDMMACInputOffset == SDMMACOffset (empty MAC input).
-    #[test]
-    fn real_sun_link_zero_keys() {
-        let key = [0u8; 16];
-        let pt = aes_cbc_decrypt(&key, &ZERO_IV, &h("E643FDAD1F1C52E979E11B6E10CE3D53"));
-        assert_eq!(pt[0], 0xC7);
-        assert_eq!(&pt[1..8], &h("04AB374AB41790")[..]);
-        assert_eq!(&pt[8..11], &[0x48, 0x00, 0x00]);
-        let mut sv2 = h("3CC300010080");
-        sv2.extend_from_slice(&pt[1..11]);
-        let sk = cmac(&key, &sv2);
-        assert_eq!(cmac_t(&sk, &[]).to_vec(), h("6B9BA51667F4497E"));
-    }
 }

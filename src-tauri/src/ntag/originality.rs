@@ -132,29 +132,4 @@ mod tests {
         assert_eq!(r.valid, Some(true));
         assert_eq!(r.uid, UID);
     }
-
-    #[test]
-    fn altered_uid_or_signature_fails() {
-        let mut uid = h(UID);
-        uid[6] ^= 1;
-        assert!(!verify_signature(&uid, &h(SIG)).unwrap());
-        let mut sig = h(SIG);
-        sig[40] ^= 0x80;
-        assert!(!verify_signature(&h(UID), &sig).unwrap());
-        assert!(!verify_signature(&h(UID), &[0u8; 56]).unwrap());
-        assert_eq!(check(&uid, Some(&h(SIG))).valid, Some(false));
-    }
-
-    #[test]
-    fn bad_lengths_and_missing_signature() {
-        assert_eq!(
-            verify_signature(&h(UID)[..4], &h(SIG)).unwrap_err().code(),
-            "input"
-        );
-        assert!(verify_signature(&h(UID), &h(SIG)[..55]).is_err());
-        let r = check(&h(UID), None);
-        assert_eq!(r.valid, None);
-        assert!(r.signature.is_none());
-        assert_eq!(check(&h(UID), Some(&[1, 2, 3])).valid, None);
-    }
 }

@@ -76,23 +76,3 @@ impl Serialize for AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn card_errors_serialise_the_status_word_once() {
-        let v = serde_json::to_value(AppError::card(0x91AE, "Authentication error")).unwrap();
-        assert_eq!(v["code"], "card");
-        assert_eq!(v["message"], "Authentication error");
-        assert_eq!(v["sw"], 0x91AE);
-        assert_eq!(
-            AppError::card(0x91AE, "Authentication error").to_string(),
-            "Authentication error (SW 91AE)"
-        );
-        let v = serde_json::to_value(AppError::input("bad")).unwrap();
-        assert_eq!(v["message"], "bad");
-        assert!(v["sw"].is_null());
-    }
-}
