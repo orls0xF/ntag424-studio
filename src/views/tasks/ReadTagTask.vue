@@ -43,6 +43,8 @@ const keysBadge = computed(() => ({ unknown: '', checking: '', factory: '', cust
 /** Badge colours of an access condition (key colour, Anyone green, Never red). */
 const condStyle = (c: number) => ({ '--bc': accessColor(c), '--bi': accessInk(c) });
 const keysText = computed(() => ({ unknown: 'unknown', checking: 'checking…', factory: 'factory', custom: 'own' } as const)[summary.keys]);
+/** With Random ID the signature covers the real UID: it can be checked only with a key unlocked. */
+const sigNeedsKey = computed(() => summary.uidRandom && !app.session);
 const genuineBadge = computed(() => ({ unknown: '', yes: 'vbadge-ok', no: 'vbadge-danger' } as const)[summary.genuine]);
 const genuineText = computed(() => (summary.checkingGenuine ? 'checking…' : ({ unknown: 'not checked', yes: 'valid · NXP', no: 'invalid' } as const)[summary.genuine]));
 
@@ -212,7 +214,7 @@ const versionText = (major: number, minor: number) => `${byteHex(major)}h.${byte
           <LoaderCircle v-if="summary.loading" :size="14" class="spin" /><RefreshCw v-else :size="14" /> Read again
         </button>
         <button v-if="summary.keys === 'unknown' || summary.keys === 'checking'" class="btn" :disabled="summary.keys === 'checking'" title="One factory try for Key 0" @click="checkKeys"><KeyMark :key-no="0" :length="28" /> Check Key 0</button>
-        <button class="btn" :disabled="summary.checkingGenuine" @click="checkGenuine"><BadgeCheck :size="14" /> Check signature</button>
+        <button class="btn" :disabled="summary.checkingGenuine || sigNeedsKey" :title="sigNeedsKey ? 'Random ID: needs an unlocked key' : undefined" @click="checkGenuine"><BadgeCheck :size="14" /> Check signature</button>
         <button v-if="summary.link.dynamic && summary.link.url" class="btn" @click="checkThisLink(summary.link.url)"><SearchCheck :size="14" /> Check link</button>
         <button v-if="summary.link.status === 'empty'" class="btn" @click="openTask('write-link')"><Link :size="14" /> Write URI</button>
         <div class="flex-1" />

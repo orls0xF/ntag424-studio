@@ -10,7 +10,7 @@ import { app, closeDrawer, openDrawer } from '../state/app';
 import ApduLogPanel from '../components/ApduLogPanel.vue';
 import VaultView from '../views/VaultView.vue';
 import SettingsView from '../views/SettingsView.vue';
-import { resetSettings } from '../state/settings';
+import { resetSettings, settingsAreDefault } from '../state/settings';
 import ConsoleView from '../views/ConsoleView.vue';
 import { EMBED } from './embed';
 
@@ -47,7 +47,7 @@ const isLog = computed(() => app.drawer === 'log' || app.drawer === 'console');
           <template v-else-if="app.drawer === 'settings'">
             <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Settings</h2>
             <div class="flex-1" />
-            <button type="button" class="btn btn-ghost btn-sm" title="Restore defaults" @click="resetSettings"><RotateCcw :size="13" /> Reset</button>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="settingsAreDefault" :title="settingsAreDefault ? 'All defaults' : 'Restore defaults'" @click="resetSettings"><RotateCcw :size="13" /> Reset</button>
           </template>
           <template v-else>
             <h2 class="min-w-0 text-[15px] font-semibold tracking-tight">Your keys</h2>

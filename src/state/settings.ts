@@ -81,6 +81,9 @@ function load(): Settings {
 export const settings = reactive<Settings>(load());
 watch(settings, (s) => savePref(KEY, JSON.stringify(s)), { deep: true });
 
+/** True when every setting has its default value (nothing to reset). */
+export const settingsAreDefault = computed(() => JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS));
+
 /** Restores every default. */
 export function resetSettings(): void {
   Object.assign(settings, structuredClone(DEFAULT_SETTINGS));
