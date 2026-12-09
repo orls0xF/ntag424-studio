@@ -12,6 +12,7 @@ import { CircleCheck, CircleHelp, CircleX, History, LoaderCircle, SearchCheck, X
 import { FREE } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
 import { app, tagUid } from '../../state/app';
+import { FACTORY_KEY_HEX, knownKey } from '../../state/knownKeys';
 import VaultUnlock from '../../components/VaultUnlock.vue';
 import { checkLink, type CheckOutcome } from '../../views/tasks/read-write-check/checkLink';
 import { checkThisLink } from '../../views/tasks/read-write-check/handoff';
@@ -40,19 +41,34 @@ const error = ref<string | null>(null);
 const outcome = ref<CheckOutcome | null>(null);
 const tested = ref<string | null>(null);
 
-type Source = 'factory' | 'vault';
+/** The value of key `k` this window has (typed, replaced, factory accepted), or null. */
+function knownHex(k: KeyNo): string | null {
+  return knownKey(k)?.hex ?? (keyStates.value[k] === 'factory' ? FACTORY_KEY_HEX : null);
+}
+/** Both SDM keys are known in this window, and one is not the factory key: no vault needed. */
+const knownPair = computed(() => {
+  if (sigKey.value === null) return null;
+  const sig = knownHex(sigKey.value);
+  const meta = metaKey.value === null ? sig : knownHex(metaKey.value);
+  if (!sig || !meta || (sig === FACTORY_KEY_HEX && meta === FACTORY_KEY_HEX)) return null;
+  return { meta, sig };
+});
+
+type Source = 'factory' | 'vault' | 'known';
 function defaultSource(): Source {
+  if (knownPair.value) return 'known';
   if (app.vault?.unlocked && savedHere.value) return 'vault';
   const ks = [sigKey.value, metaKey.value].filter((k): k is KeyNo => k !== null);
   return ks.some((k) => keyStates.value[k] === 'custom') ? 'vault' : 'factory';
 }
 const source = ref<Source>(defaultSource());
-watch([savedHere, () => app.vault?.unlocked], () => {
+watch([savedHere, () => app.vault?.unlocked, knownPair], () => {
   if (!busy.value && !outcome.value) source.value = defaultSource();
 });
 
 const choice = computed<KeyChoice | null>(() => {
   if (source.value === 'factory') return { source: 'factory' };
+  if (source.value === 'known') return knownPair.value ? { source: 'paste', first: knownPair.value.meta, second: knownPair.value.sig } : null;
   if (!app.vault?.unlocked) return null;
   return { source: 'vault', uid: entry.value?.uid ?? null };
 });
@@ -116,6 +132,7 @@ const verdict = computed(() => (outcome.value ? VERDICT[outcome.value.kind] : nu
     <div class="flex items-center gap-2">
       <p class="act-title m-0! flex-1">Test SDM</p>
       <div class="seg seg-xs" role="group" aria-label="Keys">
+        <button v-if="knownPair" type="button" :aria-pressed="source === 'known'" title="Values known in this window" @click="source = 'known'">Known</button>
         <button type="button" :aria-pressed="source === 'factory'" @click="source = 'factory'">Factory</button>
         <button type="button" :aria-pressed="source === 'vault'" @click="source = 'vault'">Your keys</button>
       </div>

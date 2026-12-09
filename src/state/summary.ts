@@ -34,6 +34,7 @@ import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
 import { app, call, cardReady, loadTag, tagUid } from './app';
 import { settings } from './settings';
+import { FACTORY_KEY_HEX, rememberKey } from './knownKeys';
 
 /** What is known about one key slot. Only learned from authentication attempts (or a task's `noteKeys`). */
 export type KeysState = 'unknown' | 'factory' | 'custom' | 'checking';
@@ -415,6 +416,7 @@ async function checkKey(keyNo: number): Promise<KeysState> {
   try {
     await call(() => api.auth(keyNo, { kind: 'default' }));
     result = 'factory';
+    if (gen === app.cardGeneration) rememberKey(keyNo, FACTORY_KEY_HEX, 'factory');
     try {
       await call(() => api.authLogout());
     } catch {

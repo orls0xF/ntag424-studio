@@ -8,8 +8,12 @@ import * as api from '../../lib/api';
 import type { AccessCond, AccessRights, AppError, CommMode, SunOffsetName, SunTemplate, SunTemplateInput } from '../../lib/types';
 import { FREE, NEVER, needsFreeChange, needsLockForever, settingsPhrase, settingsToInput, type HexRange } from '../../lib/fileSettings';
 import { toAppError } from '../../lib/errors';
+import { tagSettingsHex, useEncodedSettings } from '../../lib/encodedSettings';
 import { app, call, cardReady, loadFileSettings, run, tagUid } from '../../state/app';
 import { toastError } from '../../state/toasts';
+import { sdmDefaults } from '../../state/settings';
+import { useTagSummary } from '../../state/summary';
+import { defaultRecipe, tagTemplate } from '../tasks/secure-link/secureLink';
 import AccessSelect from '../../components/AccessSelect.vue';
 import HexViewer from '../../components/HexViewer.vue';
 import SettingsDiff from '../../components/SettingsDiff.vue';
@@ -21,11 +25,14 @@ import { builderSeed, lastTemplate } from './shared';
 import { useEmbed } from '../../chip/embed';
 
 const KEYS: AccessCond[] = [0, 1, 2, 3, 4];
+const { summary } = useTagSummary();
 
-const urlTemplate = ref('https://verify.example.com/t?p={PICC}&m={MAC}');
-const metaReadKey = ref<AccessCond>(1);
-const fileReadKey = ref<AccessCond>(2);
-const ctrRetKey = ref<AccessCond>(1);
+// Starts from Settings → Set up SDM defaults; then from the tag's own SDM settings once read (see seedFromTag).
+const start = defaultRecipe();
+const urlTemplate = ref(sdmDefaults.value.url);
+const metaReadKey = ref<AccessCond>(start.picc);
+const fileReadKey = ref<AccessCond>(start.mac);
+const ctrRetKey = ref<AccessCond>(start.ctrRet);
 const limitOn = ref(false);
 const limit = ref(100000);
 const limitError = computed(() => {
@@ -33,8 +40,10 @@ const limitError = computed(() => {
   const v = limit.value as unknown;
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 0xffffff ? null : 'The counter limit must be a whole number from 0 to 16777215.';
 });
-const access = ref<AccessRights>({ read: FREE, write: 0, readWrite: 0, change: 0 });
-const commMode = ref<CommMode>('plain');
+const access = ref<AccessRights>({ ...start.access });
+const commMode = ref<CommMode>(start.commMode);
+/** The form was filled from a seed (another view) or the tag, or edited: the tag's settings no longer replace it. */
+let seeded = false;
 
 const TOKENS = [
   { t: '{PICC}', help: 'PICCData · 32 hex · MetaRead key' },
@@ -64,6 +73,7 @@ watch(
   (seed) => {
     if (!seed) return;
     builderSeed.value = null;
+    seeded = true;
     urlTemplate.value = seed.urlTemplate;
     metaReadKey.value = seed.metaReadKey;
     fileReadKey.value = seed.fileReadKey;
@@ -171,7 +181,7 @@ const current = computed(() => app.fileSettings[2] ?? null);
 const before = computed(() => (current.value ? settingsToInput(current.value) : null));
 const lockForever = computed(() => !!template.value && needsLockForever(template.value.settings));
 const freeChange = computed(() => !!template.value && needsFreeChange(template.value.settings));
-const phraseNeeded = computed(() => (template.value ? settingsPhrase(template.value.settings) : null));
+const phraseNeeded = computed(() => (template.value && !settingsSame.value ? settingsPhrase(template.value.settings) : null));
 const notWritable = computed(() => !!current.value && current.value.access.write === NEVER && current.value.access.readWrite === NEVER);
 /** Keys that may write File 02 now (W, RW); [] when anyone may. */
 const writeKeys = computed<number[]>(() => {
@@ -179,6 +189,25 @@ const writeKeys = computed<number[]>(() => {
   if (!a || notWritable.value || a.write === FREE || a.readWrite === FREE) return [];
   return [...new Set([a.write, a.readWrite].filter((c) => c >= 0 && c <= 4))];
 });
+// The tag already has SDM: start from its settings and link (incl. {MACSTART}), so only what you change changes.
+function seedFromTag() {
+  const fs = current.value;
+  if (seeded || !fs?.sdmEnabled || !fs.sdm) return;
+  const url = tagTemplate(summary.link.dynamic ? summary.link.url : null, fs);
+  if (!url) return;
+  seeded = true;
+  const r = defaultRecipe(fs);
+  urlTemplate.value = url;
+  metaReadKey.value = r.picc;
+  fileReadKey.value = r.mac;
+  ctrRetKey.value = r.ctrRet;
+  limitOn.value = r.readCtrLimit !== null;
+  if (r.readCtrLimit !== null) limit.value = r.readCtrLimit;
+  access.value = { ...r.access };
+  commMode.value = r.commMode;
+}
+watch([current, () => summary.link.url], seedFromTag, { immediate: true });
+
 const writeKeyNo = ref(0);
 const writeChoice = ref<KeyChoice | null>(null);
 const changeChoice = ref<KeyChoice | null>(null);
@@ -188,8 +217,11 @@ const changeKey = computed<number | null>(() => {
   const c = current.value?.access.change;
   return c === undefined || c === FREE ? null : c;
 });
+/** The tag already has exactly these file settings (e.g. only the URL text changed): no ChangeFileSettings, no C key. */
+const planned = useEncodedSettings(() => template.value?.settings ?? null);
+const settingsSame = computed(() => !!current.value && !!planned.value.hex && tagSettingsHex(current.value) === planned.value.hex);
 /** C needs its own authentication (another key than W, or W is free). */
-const needChangeAuth = computed(() => changeKey.value !== null && changeKey.value !== writeKey.value);
+const needChangeAuth = computed(() => !settingsSame.value && changeKey.value !== null && changeKey.value !== writeKey.value);
 const keysChosen = computed(() => (writeKey.value === null || !!writeChoice.value) && (!needChangeAuth.value || !!changeChoice.value));
 const applyBlocked = computed(() => {
   if (!template.value || buildError.value) return 'Template error';
@@ -238,6 +270,11 @@ async function apply() {
   if (!wrote) {
     steps.value.write = 'failed';
     stepError.value = 'WriteData failed · nothing changed';
+    return;
+  }
+  if (settingsSame.value) {
+    // Same settings as on the tag: they stay as they are.
+    steps.value = { write: 'done', settings: 'done' };
     return;
   }
   steps.value = { write: 'done', settings: 'running' };
@@ -409,20 +446,20 @@ const canRun = computed(() => !running.value && !finished.value && keysChosen.va
           <li class="rounded-lg border border-line p-3">
             <div class="flex items-center gap-2 font-medium">
               <span class="flex size-6 items-center justify-center rounded-full bg-surface-3 text-xs">2</span>
-              ChangeFileSettings · File 02
+              ChangeFileSettings · File 02<span v-if="settingsSame" class="text-muted"> · unchanged, not sent</span>
               <span class="flex-1" />
               <LoaderCircle v-if="steps.settings === 'running'" :size="15" class="spin text-accent" />
               <Check v-else-if="steps.settings === 'done'" :size="15" class="text-ok" />
               <CircleX v-else-if="steps.settings === 'failed'" :size="15" class="text-danger" />
             </div>
-            <div class="mt-2 ml-8"><SettingsDiff :file-no="2" :before="before" :after="template.settings" only-changed /></div>
+            <div v-if="!settingsSame" class="mt-2 ml-8"><SettingsDiff :file-no="2" :before="before" :after="template.settings" only-changed /></div>
           </li>
         </ol>
         <div class="space-y-2">
           <KeyNeed v-if="writeKeys.length" v-model="writeChoice" v-model:key-no="writeKeyNo" name="sun-w" :role="changeKey === writeKey ? 'W · C' : 'W'" :keys="writeKeys" :tag-uid="tagUid" />
           <KeyNeed v-if="needChangeAuth && changeKey !== null" v-model="changeChoice" v-model:key-no="changeKeyNo" name="sun-c" role="C" :keys="[changeKey]" :tag-uid="tagUid" />
         </div>
-        <p class="text-muted">read ctr → 0</p>
+        <p class="text-muted">read ctr {{ settingsSame ? 'unchanged' : '→ 0' }}</p>
         <div v-if="phraseNeeded" class="space-y-3">
           <p class="flex items-center gap-2 font-semibold text-danger">
             <TriangleAlert :size="16" class="shrink-0" />

@@ -16,6 +16,8 @@ import { watch } from 'vue';
 import KeyMark from '../../../chip/KeyMark.vue';
 import { keyShort } from '../../../chip/keys';
 import { app } from '../../../state/app';
+import { knownKey } from '../../../state/knownKeys';
+import { keyStates } from '../../../chip/chipState';
 import KeySource from './KeySource.vue';
 import type { KeyChoice } from './keyChoice';
 
@@ -23,13 +25,18 @@ const props = withDefaults(defineProps<{ name: string; role: string; keys: numbe
 const keyNo = defineModel<number>('keyNo', { required: true });
 const model = defineModel<KeyChoice | null>({ default: null });
 
-// Keep the chosen key among the ones that would do; prefer the unlocked one.
+// Keep the chosen key among the ones that would do; prefer one that needs nothing
+// more from the user: the unlocked one, then one whose value is known.
 watch(
   () => props.keys.join(','),
   () => {
-    if (props.keys.includes(keyNo.value)) return;
     const s = app.session?.keyNo;
-    keyNo.value = s !== undefined && props.keys.includes(s) ? s : (props.keys[0] ?? 0);
+    if (s !== undefined && props.keys.includes(s)) keyNo.value = s;
+    else {
+      const k = props.keys.find((n) => knownKey(n) || keyStates.value[n] === 'factory');
+      if (k !== undefined) keyNo.value = k;
+      else if (!props.keys.includes(keyNo.value)) keyNo.value = props.keys[0] ?? 0;
+    }
   },
   { immediate: true },
 );

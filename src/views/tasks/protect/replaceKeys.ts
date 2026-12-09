@@ -272,7 +272,7 @@ export function useKeyReplacement() {
       // Without Your keys: Key 1–4 go through, Key 0 only with the typed NO BACKUP.
       const allow = vaultOpen ? [] : row.keyNo === 0 ? api.ackFor(state.phrase) : (['no_backup'] as api.Ack[]);
       const r = await call(() => api.keyChange(req, allow, verifyKeyChange.value));
-      if (r.verified) rememberKey(row.keyNo, hex, 'replaced');
+      rememberKey(row.keyNo, hex, 'replaced'); // ChangeKey answered OK: the tag holds it (verified or not)
       row.saved = r.savedToVault;
       row.written = true;
       row.verified = r.verified;

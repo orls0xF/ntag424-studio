@@ -13,7 +13,7 @@ import { verifyKeyChange } from '../../state/settings';
 // Events
 //   done     the tag accepted the new key
 //   cancel
-import { computed, ref, useId } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { Dices, LoaderCircle, TriangleAlert, X } from '@lucide/vue';
 import * as api from '../../lib/api';
 import type { ChangeKeyRequest, KeyRef } from '../../lib/types';
@@ -69,7 +69,12 @@ const oldRef = computed<KeyRef | null>(() => {
   }
 });
 const curVersion = computed(() => keyVersions[props.keyNo]?.value ?? null);
-const version = ref<number>(Math.min(255, (curVersion.value ?? 0) + 1));
+const nextVersion = (v: number | null) => Math.min(255, (v ?? 0) + 1);
+const version = ref<number>(nextVersion(curVersion.value));
+// The tag's version arrived after the editor opened: follow it unless the user typed one.
+watch(curVersion, (v, old) => {
+  if (version.value === nextVersion(old)) version.value = nextVersion(v);
+});
 const versionOk = computed(() => Number.isInteger(version.value) && version.value >= 0 && version.value <= 255);
 const needsPhrase = computed(() => props.keyNo === 0 && !vaultOpen.value);
 

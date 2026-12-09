@@ -17,6 +17,7 @@ import { toAppError } from '../../lib/errors';
 import { plainError } from '../../lib/plainErrors';
 import { app, call, cardReady, refreshVault, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
+import { rememberUnlock } from '../../state/knownKeys';
 import Explain from '../../components/Explain.vue';
 import RiskNotice from '../../components/RiskNotice.vue';
 import TaskPage from '../../components/TaskPage.vue';
@@ -120,6 +121,7 @@ async function runCheck() {
     if (summary.keys !== 'custom') {
       try {
         await call(() => api.auth(0, { kind: 'default' }));
+        rememberUnlock(0, { kind: 'default' });
         // The serial number is needed to file the keys; a tag that hides it gives it once the key is accepted.
         const uid = tagUid.value ?? (await call(() => api.tagGetCardUid()));
         // Remembered for this tag, so the "different tag" checks work even when it hides its serial number.
@@ -156,6 +158,7 @@ async function useSavedKeys() {
     const master: KeyRef = { kind: 'vault', uid, keyNo: 0, id: rec.id };
     try {
       await call(() => api.auth(0, master));
+      rememberUnlock(0, master);
     } catch (e) {
       if (toAppError(e).sw !== 0x91ae) {
         error.value = plainError(e);

@@ -27,6 +27,7 @@ import { hexToBytes } from '../lib/hex';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
 import { app, call, syncSession } from '../state/app';
+import { rememberUnlock } from '../state/knownKeys';
 import { FILE_NAMES } from './panel/names';
 import { FILE_NUMBERS, useTagSummary, type FileNo, type FileSnapshot, type KeysState } from '../state/summary';
 import { KEY_NUMBERS, RIGHT_LABELS, RIGHTS, isKeyNo, keyLabel, keysOf, whoLabel, type KeyNo, type Right } from './keys';
@@ -242,6 +243,7 @@ export type UnlockResult = { ok: true } | { ok: false; wrongKey: boolean; messag
 export async function unlock(keyNo: KeyNo, key: KeyRef, opts: api.AuthOptions = {}): Promise<UnlockResult> {
   try {
     await call(() => api.auth(keyNo, key, null, opts));
+    rememberUnlock(keyNo, key);
     await syncSession();
     return { ok: true };
   } catch (e) {

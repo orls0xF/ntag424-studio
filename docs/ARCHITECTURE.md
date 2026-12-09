@@ -342,7 +342,10 @@ while it talks to the tag), else the selection; `L` command log; `V` Your keys.
     `ActionButton.vue` is a bordered, filled button with a hover state. If it
     uses a key it shows that key at the right (`KeyMark.vue`, the KEYS panel
     drawing), faded while the button is disabled; Never shows the red seal; the
-    reason it is disabled is in the tooltip. With `edit` it looks like an
+    reason it is disabled is in the tooltip. When the key it needs is locked
+    but known in this window (`knownKeys.ts` `reopenRef`: factory accepted,
+    typed, replaced, or how it was unlocked before) it stays enabled and
+    unlocks that key on press. With `edit` it looks like an
     editable value (input look, pencil). An inline editor (content, access
     rights, failed-auth counter, SDM test) opens in place of the buttons.
   - Files (`files/`): access rights as R / W / RW / C badges (`FileRules.vue`,
@@ -411,8 +414,9 @@ each keeps its helpers in a folder next to it:
 Keys in the guided tasks: each needed key is a `read-write-check/KeyNeed.vue`
 (which key, when W and RW name different ones, + `KeySource.vue`: Unlocked
 session, Known value from `state/knownKeys.ts`, Your keys, factory, paste);
-`keyChoice.ts` `openWith()` authenticates (or keeps the unlocked session) and
-remembers an accepted typed / factory key.
+`keyChoice.ts` `openWith()` authenticates (or keeps the unlocked session; if
+it was closed meanwhile, e.g. by reading a secure link, reopens it the way it
+was opened) and remembers every accepted key (`rememberUnlock`).
 
 - **Write URI** (`WriteLinkTask.vue`, `read-write-check/`): writes one
   URI record and reads it back; never changes settings or keys. Any URI

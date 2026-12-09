@@ -85,11 +85,16 @@ const readRanges = computed<HexRange[]>(() => {
   if (!data.value || !s?.sdmEnabled) return [];
   return sdmRanges(s.sdm);
 });
+/** The key a right needs, among `conds` (Read or RW, Write or RW): the unlocked one when it is among them. */
+function neededKey(...conds: number[]): number | null {
+  if (conds.includes(FREE)) return null;
+  const keys = conds.filter((c) => c !== NEVER);
+  const s = app.session?.keyNo;
+  return s !== undefined && keys.includes(s) ? s : (keys[0] ?? null);
+}
 const readNeedsKey = computed(() => {
   const a = settings.value?.access;
-  if (!a) return null;
-  if (a.read === FREE || a.readWrite === FREE) return null;
-  return a.read !== NEVER ? a.read : a.readWrite !== NEVER ? a.readWrite : null;
+  return a ? neededKey(a.read, a.readWrite) : null;
 });
 
 // ---- Write
@@ -114,9 +119,7 @@ const writeError = computed(() => {
 });
 const writeNeedsKey = computed(() => {
   const a = settings.value?.access;
-  if (!a) return null;
-  if (a.write === FREE || a.readWrite === FREE) return null;
-  return a.write !== NEVER ? a.write : a.readWrite !== NEVER ? a.readWrite : null;
+  return a ? neededKey(a.write, a.readWrite) : null;
 });
 const writeImpossible = computed(() => settings.value && settings.value.access.write === NEVER && settings.value.access.readWrite === NEVER);
 async function confirmWrite() {
@@ -143,8 +146,9 @@ const draft = ref<FileSettingsInput | null>(null);
 function resetDraft() {
   draft.value = settings.value ? settingsToInput(settings.value) : null;
 }
+// New settings from the tag: follow them unless the draft has edits of its own.
 watch(settings, (s, old) => {
-  if (s && (!draft.value || !old)) resetDraft();
+  if (s && (!draft.value || !old || JSON.stringify(draft.value) === JSON.stringify(settingsToInput(old)))) resetDraft();
 }, { immediate: true });
 const before = computed(() => (settings.value ? settingsToInput(settings.value) : null));
 const encoded = useEncodedSettings(() => draft.value);

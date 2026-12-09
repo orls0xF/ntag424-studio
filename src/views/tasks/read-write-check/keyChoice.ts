@@ -5,7 +5,7 @@
 import * as api from '../../../lib/api';
 import type { KeyRef, VaultEntry } from '../../../lib/types';
 import { app, call } from '../../../state/app';
-import { FACTORY_KEY_HEX, rememberKey } from '../../../state/knownKeys';
+import { reopenRef, rememberUnlock } from '../../../state/knownKeys';
 
 /** The user's choice of keys. */
 export type KeyChoice =
@@ -56,11 +56,11 @@ export function choiceKeyRef(choice: KeyChoice | null, keyNo: number, uid: strin
  */
 export async function openWith(keyNo: number, choice: KeyChoice, uid: string | null): Promise<void> {
   if (choice.source === 'session' && app.session?.keyNo === keyNo) return;
-  const ref = choiceKeyRef(choice, keyNo, uid);
+  // The unlocked key was closed since (e.g. by reading a secure link): open it again the way it was opened.
+  const ref = choice.source === 'session' ? reopenRef(keyNo) : choiceKeyRef(choice, keyNo, uid);
   if (!ref) throw { code: 'input', message: choice.source === 'session' ? `Key ${keyNo} not unlocked` : `Key ${keyNo}: no key chosen`, sw: null };
   await call(() => api.auth(keyNo, ref));
-  if (choice.source === 'paste') rememberKey(keyNo, choice.first, 'typed');
-  else if (choice.source === 'factory') rememberKey(keyNo, FACTORY_KEY_HEX, 'factory');
+  rememberUnlock(keyNo, ref);
 }
 
 /** A key reference to a saved key. */

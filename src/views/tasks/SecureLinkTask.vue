@@ -15,8 +15,6 @@ import * as api from '../../lib/api';
 import type { AccessCond, CommMode, FileSettings, SunTemplate } from '../../lib/types';
 import { FREE, NEVER } from '../../lib/fileSettings';
 import { plainError } from '../../lib/plainErrors';
-import { linkTemplate } from '../../lib/secureLink';
-import { splitUri, uriFile } from '../../lib/ndef';
 import { tagSettingsHex, useEncodedSettings } from '../../lib/encodedSettings';
 import { app, call, tagUid } from '../../state/app';
 import { useTagSummary } from '../../state/summary';
@@ -36,7 +34,7 @@ import LinkText from './secure-link/LinkText.vue';
 import { rememberTest } from './secure-link/lastTest';
 import TestStep from './secure-link/TestStep.vue';
 import {
-  DEFAULT_FILE_SIZE, TEMPLATE_EXAMPLE, addressProblem, authFailure, changeKeyOf, defaultRecipe, exampleLink, fileBlocker, settingsFailure,
+  DEFAULT_FILE_SIZE, TEMPLATE_EXAMPLE, addressProblem, authFailure, changeKeyOf, defaultRecipe, exampleLink, tagTemplate, fileBlocker, settingsFailure,
   templateInput, writeFailure, writeKeys,
 } from './secure-link/secureLink';
 
@@ -92,16 +90,7 @@ const keysReady = computed(() => (!needW.value || !!wChoice.value) && (!needC.va
 
 /** Template of the current secure link, if the tag has one (to start from it). */
 function currentTemplate(): string {
-  const url = summary.link.dynamic ? summary.link.url : null;
-  if (!url) return sdmDefaults.value.url;
-  // Keep where the tag starts the MAC input: {MACSTART} unless it is the builder's default (right after the URI prefix).
-  const sdm = summary.fileSettings?.sdm;
-  const { textStart } = uriFile(url);
-  if (sdm?.macInputOffset != null && sdm.macOffset != null && sdm.macInputOffset !== textStart) {
-    const at = url.length - splitUri(url).text.length + (sdm.macInputOffset - textStart);
-    if (at >= 0 && at <= url.length) return linkTemplate(url.slice(0, at) + '{MACSTART}' + url.slice(at), true);
-  }
-  return linkTemplate(url, true);
+  return tagTemplate(summary.link.dynamic ? summary.link.url : null, summary.fileSettings) ?? sdmDefaults.value.url;
 }
 /** The SDMMAC also signs the URL text (MAC input from right after the URI prefix); off = empty MAC input ({MACSTART} right before {MAC}). */
 const macSignsUrl = ref(true);
