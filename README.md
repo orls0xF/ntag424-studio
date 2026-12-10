@@ -79,6 +79,7 @@ or bug can trigger it by default.
 | Replace Key 0 without saving it to Your keys | `NO BACKUP` |
 | ChangeKey / ChangeFileSettings / SetConfiguration from the console | `RAW RISK` |
 | Turn off chained WriteData in MAC/Full mode (SetConfiguration 04h) | `NO CHAINED WRITE` |
+| Turn on Tag Tamper detection (TagTamper tags) | `TAMPER FOREVER` |
 
 A replaced key is verified by unlocking with it (optional in Settings). With
 Your keys unlocked it is saved there first, as *pending*, before the tag is
@@ -124,7 +125,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (commands, protocol notes,
 key file format) · [docs/DESIGN.md](docs/DESIGN.md) (visual language) ·
 [SECURITY.md](SECURITY.md).
 
-References: NXP NT4H2421Gx data sheet (NTAG 424 DNA), AN12196, AN12304, AN12321.
+References: NXP NT4H2421Gx (NTAG 424 DNA) and NT4H2421Tx (TagTamper) data sheets, AN12196, AN12304, AN12321.
 
 ## License
 
