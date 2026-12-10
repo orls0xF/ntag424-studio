@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.2 — 2026-12-10
+
+- README: TAMPER FOREVER in the safety table, TagTamper data sheet reference
+- TagTamper (NT4H2421Tx): GetTTStatus, Tag Tamper configuration and TTStatus mirroring in SDM/SUN
+
 ## v0.1.1 — 2026-12-09
 
 - Branding: logo (antenna + chip + five key contacts), app icons for all platforms, favicon and top bar mark, README banner/social preview; README rewritten (download table, status, features, safety, build)
