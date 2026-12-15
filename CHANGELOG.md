@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.3 — 2026-12-15
 
 - Fix: Read_Sig failed on real tags. A real NTAG 424 DNA answers it with status `91 90` (plain and in a session, MAC over return code `90`); it is now accepted, the browser demo answers the same way, and a hardware check runs with `cargo run --example hw_read_sig`.
 - Docs: [How to set up SUN / SDM on an NTAG 424 DNA](docs/SUN-SDM-GUIDE.md).
