@@ -1,6 +1,6 @@
 [package]
 name = "ntag424-studio"
-version = "0.1.2"
+version = "0.1.3"
 description = "NTAG 424 DNA developer studio"
 authors = ["orls0xF"]
 repository = "https://github.com/orls0xF/ntag424-studio"
