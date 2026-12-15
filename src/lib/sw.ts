@@ -5,6 +5,7 @@ import { swHex } from './hex';
 const NATIVE: Record<number, string> = {
   0x00: 'Successful operation',
   0x0c: 'No change',
+  0x90: 'Successful operation (Read_Sig)',
   0x0e: 'Out of EEPROM / memory',
   0x1c: 'Illegal command code',
   0x1e: 'Integrity error (CRC or MAC)',
@@ -46,9 +47,9 @@ export function describeSw(sw: number): string | null {
   return null;
 }
 
-/** True for 9000 and 9100. */
+/** True for 9000 and 9100, and 9190 (how a real chip answers Read_Sig). */
 export function isSuccessSw(sw: number | null): boolean {
-  return sw === 0x9000 || sw === 0x9100;
+  return sw === 0x9000 || sw === 0x9100 || sw === 0x9190;
 }
 
 /** True for 91AF (more frames). */

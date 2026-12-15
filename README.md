@@ -9,8 +9,9 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-555"></a>
 </p>
 
-A desktop tool to inspect and configure **NXP NTAG 424 DNA** NFC tags through a
-PC/SC reader. It draws the chip on one screen (files, access rights, the five
+A free, open-source desktop app to inspect and configure **NXP NTAG 424 DNA**
+and **NTAG 424 DNA TagTamper** NFC tags with a PC/SC reader (macOS, Windows,
+Linux). It draws the chip on one screen (files, access rights, the five
 keys and what each one opens) and lets you do everything the chip allows:
 keys, files, SUN/SDM links, AES and LRP, configuration and raw APDUs.
 
@@ -36,7 +37,11 @@ You need a PC/SC NFC reader (developed with an ACS ACR1252) and NTAG 424 DNA tag
 
 **Alpha.** The protocol code is checked against NXP's published vectors (AN12196
 for AES, AN12304/AN12321 for LRP) with scripted APDUs and in the browser demo,
-but **not yet end to end on real hardware**. Use spare tags.
+but **not yet end to end on real hardware** (authentication and Read_Sig are
+checked on a real NTAG 424 DNA with an ACR1252). Use spare tags.
+
+New to SUN/SDM? Read the guide:
+**[How to set up SUN / SDM on an NTAG 424 DNA](docs/SUN-SDM-GUIDE.md)**.
 
 ## What it does
 
@@ -121,7 +126,8 @@ commands (`ntag/commands.rs`), settings and NDEF encoding (`ntag/model.rs`,
 (`reader.rs`) and the key file (`vault.rs`). The Vue 3 UI (`src`) calls it
 through Tauri commands.
 
-More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (commands, protocol notes,
+More: [docs/SUN-SDM-GUIDE.md](docs/SUN-SDM-GUIDE.md) (set up and verify SUN links) ·
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (commands, protocol notes,
 key file format) · [docs/DESIGN.md](docs/DESIGN.md) (visual language) ·
 [SECURITY.md](SECURITY.md).
 

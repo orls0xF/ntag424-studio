@@ -210,6 +210,7 @@ impl fmt::Debug for Session {
 pub fn status_message(sw: u16) -> &'static str {
     match sw {
         0x9000 | 0x9100 => "Success",
+        0x9190 => "Success (Read_Sig)",
         0x91AF => "Additional frame expected",
         0x910B => "Command not allowed (authentication required)",
         0x910C => "Command format error",
@@ -277,7 +278,22 @@ pub fn send_native(t: &mut dyn Transport, cmd: u8, body: &[u8]) -> AppResult<Vec
 }
 
 /// Native exchange with an explicit maximum frame size (tests use small frames).
+/// Read_Sig command code: a real NTAG 424 DNA answers it with `9190` (AN12196
+/// table 30), plain and inside a session, and MACs return code `90`.
+const CMD_READ_SIG: u8 = 0x3C;
+const SW_READ_SIG_OK: u16 = 0x9190;
+
 fn transceive(t: &mut dyn Transport, cmd: u8, body: &[u8], max_frame: usize) -> AppResult<Vec<u8>> {
+    transceive_rc(t, cmd, body, max_frame).map(|(data, _)| data)
+}
+
+/// [`transceive`] that also returns the return code (SW2) for the response MAC.
+fn transceive_rc(
+    t: &mut dyn Transport,
+    cmd: u8,
+    body: &[u8],
+    max_frame: usize,
+) -> AppResult<(Vec<u8>, u8)> {
     let max_frame = max_frame.clamp(1, MAX_APDU_DATA);
     let frames: Vec<&[u8]> = if body.is_empty() {
         vec![&[][..]]
@@ -316,8 +332,10 @@ fn transceive(t: &mut dyn Transport, cmd: u8, body: &[u8], max_frame: usize) -> 
         data.extend_from_slice(&r.data);
         frames_read += 1;
     }
-    check_status(&r)?;
-    Ok(data)
+    if !(cmd == CMD_READ_SIG && r.sw() == SW_READ_SIG_OK) {
+        check_status(&r)?;
+    }
+    Ok((data, (r.sw() & 0xFF) as u8))
 }
 
 // ---------------------------------------------------------------------------
@@ -812,7 +830,7 @@ fn secure_command_framed(
     body.extend_from_slice(&payload);
     body.extend_from_slice(&mac);
 
-    let resp = transceive(t, cmd, &body, max_frame)?;
+    let (resp, rc) = transceive_rc(t, cmd, &body, max_frame)?;
     // The PICC has validated the command and incremented its counter.
     s.cmd_ctr = next;
 
@@ -820,12 +838,13 @@ fn secure_command_framed(
         return Ok(Vec::new());
     }
 
-    // Response: [RespData] || MACt(RC || CmdCtr+1 || TI || RespData). RC is 00 on success.
+    // Response: [RespData] || MACt(RC || CmdCtr+1 || TI || RespData). RC is 00 on
+    // success (90 for Read_Sig).
     if resp.len() < MAC_LEN {
         return Err(AppError::protocol("Response MAC missing"));
     }
     let (resp_data, resp_mac) = resp.split_at(resp.len() - MAC_LEN);
-    let expected = s.mac(0x00, next, &[resp_data]);
+    let expected = s.mac(rc, next, &[resp_data]);
     if !ct_eq(resp_mac, &expected) {
         return Err(AppError::protocol(
             "Response MAC verification failed: session dropped",
@@ -995,5 +1014,48 @@ mod tests {
         done(&m);
         assert!(resp.is_empty());
         assert_eq!(s.cmd_ctr(), 1);
+    }
+
+    // A real NTAG 424 DNA answers Read_Sig with 9190 (AN12196 table 30), plain
+    // and in a session, where the response MAC covers return code 90.
+    #[test]
+    fn read_sig_status_9190_plain_and_in_session() {
+        let sig = [0xAB; 56];
+        let mut m =
+            MockTransport::new(&[("903C0000010000", &format!("{}9190", hex::encode_upper(sig)))]);
+        assert_eq!(
+            command(&mut m, None, CommMode::Plain, 0x3C, &[0x00], &[]).unwrap(),
+            sig
+        );
+        done(&m);
+
+        let parts = || {
+            Session::from_parts(
+                k("1309C877509E5A215007FF0ED19CA564"),
+                k("4C6626F5E72EA694202139295C7A7FC7"),
+                [0x9D, 0x00, 0xC4, 0xDF],
+                0,
+                0,
+            )
+        };
+        let mut card = parts();
+        let cmd_mac = card.mac(0x3C, 0, &[&[0x00]]);
+        let enc = card.crypt([0x5A, 0xA5], 1, &pad_m2(&sig), true);
+        let resp_mac = card.mac(0x90, 1, &[&enc]);
+        let mut m = MockTransport::new(&[(
+            &format!("903C000009{}{}00", "00", hex::encode_upper(cmd_mac)),
+            &format!(
+                "{}{}9190",
+                hex::encode_upper(&enc),
+                hex::encode_upper(resp_mac)
+            ),
+        )]);
+        let mut s = parts();
+        assert_eq!(
+            command(&mut m, Some(&mut s), CommMode::Full, 0x3C, &[0x00], &[]).unwrap(),
+            sig
+        );
+        assert_eq!(s.cmd_ctr(), 1);
+        done(&m);
     }
 }

@@ -502,11 +502,11 @@ const handlers: Record<string, Handler> = {
     requireCard();
     if (state.randomId && !state.session) {
       const sig = bytesToHex(randomBytes(56));
-      exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
+      exchange(wrap(0x3c, '00'), sig, 0x9190, 'Read_Sig');
       return { uid: '08' + bytesToHex(randomBytes(3)), signature: sig, valid: null, message: 'Random ID is enabled: signature read but not verified (it signs the real UID). Authenticate first to verify it.' };
     }
     const sig = bytesToHex(randomBytes(56));
-    exchange(wrap(0x3c, '00'), sig, 0x9100, 'Read_Sig');
+    exchange(wrap(0x3c, '00'), sig, 0x9190, 'Read_Sig');
     if (state.session) tick();
     return { uid: REAL_UID, signature: sig, valid: true, message: 'Signature valid for the NXP originality key (simulated).' };
   },
