@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.5 — 2026-12-15
+
+- When a tag is placed, the factory key is tried on every key, not only key 0: the chip shows at once which keys are still factory and which are its own, and key 0 stays unlocked when it is the factory key. One attempt per key and per tag, never repeated (Settings › Keys to turn it off).
+
 ## v0.1.4 — 2026-12-15
 
 - Key 0 unlocks by itself with the factory key when a tag is placed: one attempt per tag, never repeated after a refusal (Settings › Keys to turn it off).

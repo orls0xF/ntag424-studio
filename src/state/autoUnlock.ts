@@ -1,11 +1,13 @@
-// Opens key 0 with the factory key as soon as a tag is placed, so a new tag
-// shows what it holds without pressing Unlock. One attempt per placed tag,
-// never repeated: a refused key counts as one wrong try on the tag, and a tag
-// with its own key 0 is left alone. Off in Settings (autoUnlockFactory).
+// As soon as a tag is placed, tries the factory key on every key, so the chip
+// shows at once which keys are still factory and which are its own, and leaves
+// key 0 unlocked when it is the factory key (what it opens is read at once).
+// One attempt per key and per placed tag, never repeated: a refused key counts
+// as one wrong try on the tag. Off in Settings (autoUnlockFactory).
 
 import { effectScope, watch } from 'vue';
 import { unlock, summary } from '../chip/chipState';
-import { app } from './app';
+import { useTagSummary } from './summary';
+import { app, syncSession } from './app';
 import { settings } from './settings';
 
 let installed = false;
@@ -33,8 +35,19 @@ export function installAutoUnlock(): void {
         if (!summary.identified || summary.loading || app.session) return;
         // A dialog or task owns the tag meanwhile; a known own key is never tried.
         if (app.modal || app.authOpen || summary.keys === 'custom') return;
-        triedFor = app.cardGeneration;
-        await unlock(0, { kind: 'default' });
+        const generation = app.cardGeneration;
+        triedFor = generation;
+        // Keys 1-4: check and lock again (one session at a time), skipping the ones already known.
+        const { checkKey } = useTagSummary();
+        for (const keyNo of [1, 2, 3, 4]) {
+          if (app.cardGeneration !== generation || !settings.autoUnlockFactory) return;
+          if (summary.keyStates[keyNo] === 'unknown') await checkKey(keyNo);
+        }
+        // Then key 0, left unlocked: what it opens is read at once. The checks
+        // above locked their keys again: read the session state afresh first.
+        await syncSession();
+        if (app.cardGeneration !== generation || app.session || app.modal || app.authOpen) return;
+        if (summary.keyStates[0] !== 'custom') await unlock(0, { kind: 'default' });
       },
       { immediate: true },
     );

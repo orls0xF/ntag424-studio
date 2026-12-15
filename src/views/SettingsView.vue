@@ -26,7 +26,7 @@ const setTheme = (t: Theme) => (theme.value = t);
 <template>
   <div class="settings">
     <h3 class="info-title">Keys</h3>
-    <label class="row"><span>Unlock key 0 with the factory key when a tag is placed</span><input v-model="settings.autoUnlockFactory" type="checkbox" class="checkbox" /></label>
+    <label class="row"><span>Try the factory key on every key when a tag is placed (key 0 stays unlocked)</span><input v-model="settings.autoUnlockFactory" type="checkbox" class="checkbox" /></label>
     <label class="row"><span>Show key values</span><input v-model="settings.showKeyValues" type="checkbox" class="checkbox" /></label>
     <div class="row">
       <span>Hide revealed saved keys after</span>
