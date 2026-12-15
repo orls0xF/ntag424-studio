@@ -178,8 +178,9 @@ function fileView(n: FileNo): FileView {
   if (!summary.present) contentState = 'absent';
   else if (!fs) contentState = snap.settingsNote ? 'error' : 'loading';
   else if (allow === 'never') contentState = 'never';
-  else if (allow === 'locked') contentState = 'locked';
+  // Read with a key Studio knows (summary keeps it once that key is locked again): shown.
   else if (snap.data !== null) contentState = 'open';
+  else if (allow === 'locked') contentState = 'locked';
   else if (snap.dataNote) contentState = 'error';
   else contentState = 'loading';
   const content = snap.data !== null && contentState === 'open' ? describeContent(n, hexToBytes(snap.data), fs, snap.template) : null;

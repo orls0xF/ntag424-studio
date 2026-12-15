@@ -33,9 +33,9 @@ import { hexToBytes } from '../lib/hex';
 import { ndefInfoFromFile } from '../lib/ndef';
 import { toAppError } from '../lib/errors';
 import { plainError } from '../lib/plainErrors';
-import { app, call, cardReady, loadTag, tagUid } from './app';
+import { app, call, cardReady, loadTag, syncSession, tagUid } from './app';
 import { settings } from './settings';
-import { FACTORY_KEY_HEX, rememberKey } from './knownKeys';
+import { FACTORY_KEY_HEX, rememberKey, reopenRef } from './knownKeys';
 
 /** What is known about one key slot. Only learned from authentication attempts (or a task's `noteKeys`). */
 export type KeysState = 'unknown' | 'factory' | 'custom' | 'checking';
@@ -395,6 +395,8 @@ async function readContents(): Promise<void> {
       // Anyone can read it and it was read: keep it (unless it is the link read inside a session, with placeholders, and no key is unlocked now).
       if (access === 'free' && f.readWith === 'free' && f.data !== null && !(f.template && keyNo === null)) continue;
       if (access === null) {
+        // Read with another key Studio can open again with nothing asked: keep it.
+        if (keptWithKnownKey(n)) continue;
         setFile(n, { data: null, readWith: null, template: false, dataNote: null });
         if (n === 2) state.ndef = null;
         continue;
@@ -562,6 +564,56 @@ async function holdTag<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The file's content was read with a key Studio can open again with nothing asked (its value is known). */
+function keptWithKnownKey(n: FileNo): boolean {
+  const f = state.files[n];
+  return typeof f.readWith === 'number' && f.data !== null && reopenRef(f.readWith) !== null;
+}
+
+/**
+ * Reads the files that only another key can read, when Studio knows that key
+ * (the factory key, or one already unlocked or typed): opens it for a moment,
+ * reads, and opens the key that was unlocked before again. Nothing is asked.
+ */
+async function readWithKnownKeys(): Promise<void> {
+  if (!cardReady.value || !app.tag) return;
+  const gen = app.cardGeneration;
+  const before = app.session?.keyNo ?? null;
+  const current = () => gen === app.cardGeneration;
+  await holdTag(async () => {
+    let switched = false;
+    try {
+      for (const n of [1, 2, 3] as FileNo[]) {
+        const f = state.files[n];
+        if (!f.settings || f.data !== null || readAccess(f.settings, app.session?.keyNo ?? null) !== null) continue;
+        const keyNo = [f.settings.access.read, f.settings.access.readWrite].find(
+          (k): k is number => typeof k === 'number' && k <= 4 && reopenRef(k) !== null,
+        );
+        if (keyNo === undefined) continue;
+        const ref = reopenRef(keyNo);
+        if (!ref || !current()) return;
+        await call(() => api.auth(keyNo, ref));
+        switched = true;
+        await syncSession();
+        await readContent(n, current);
+      }
+    } catch {
+      /* a key the tag refused or a read that failed: what was read stays */
+    } finally {
+      // Back to the key that was unlocked before.
+      if (switched && current() && before !== null && app.session?.keyNo !== before) {
+        const ref = reopenRef(before);
+        try {
+          if (ref) await call(() => api.auth(before, ref));
+        } catch {
+          /* it stays locked: the chip shows it */
+        }
+        await syncSession();
+      }
+    }
+  });
+}
+
 /** True when the chip screen is in front and nobody else is talking to the tag. */
 function idle(): boolean {
   return !app.modal && app.drawer !== 'console' && state.holds === 0 && !app.authOpen;
@@ -665,9 +717,9 @@ function install(): void {
       (k, old) => {
         if (k === old || !app.tag) return;
         if (k === null) {
-          // Locked again: forget what only the key could read (no command needed).
+          // Locked again: forget what only an unknown key could read (no command needed).
           for (const n of FILE_NUMBERS) {
-            if (typeof state.files[n].readWith === 'number') {
+            if (typeof state.files[n].readWith === 'number' && !keptWithKnownKey(n)) {
               setFile(n, { data: null, readWith: null, template: false });
               if (n === 2) state.ndef = null;
             }
@@ -696,5 +748,5 @@ function install(): void {
 /** The shared tag summary and its actions. Safe to call from any component. */
 export function useTagSummary() {
   install();
-  return { summary, refresh, refreshFull, checkKeys, checkKey, checkGenuine, noteKeys, readContents, readCounterNow, readTtNow, holdTag };
+  return { summary, refresh, refreshFull, checkKeys, checkKey, checkGenuine, noteKeys, readContents, readWithKnownKeys, readCounterNow, readTtNow, holdTag };
 }

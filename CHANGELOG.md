@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.6 — 2026-12-15
+
+- Files that only another known key can read are read by themselves: for example file 03 (Read: key 2) of a new tag shows its content at once. Studio opens that key for a moment, reads, and unlocks key 0 again. Content read with a known key stays shown when that key is locked again.
+
 ## v0.1.5 — 2026-12-15
 
 - When a tag is placed, the factory key is tried on every key, not only key 0: the chip shows at once which keys are still factory and which are its own, and key 0 stays unlocked when it is the factory key. One attempt per key and per tag, never repeated (Settings › Keys to turn it off).
