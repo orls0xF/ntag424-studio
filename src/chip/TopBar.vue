@@ -184,7 +184,8 @@ async function phoneTap() {
       <Sun v-if="theme === 'dark'" :size="15" />
       <Moon v-else :size="15" />
     </button>
-    <button class="btn btn-ghost btn-sm btn-icon shrink-0" :class="{ 'text-accent': app.drawer === 'settings' }" title="Settings (,)" aria-label="Settings" @click="toggleDrawer('settings')"><Settings :size="15" /></button>
+    <!-- the desktop app: Settings… in the app menu (Cmd+, / Ctrl+,); the browser demo has no menu bar -->
+    <button v-if="isDemo" class="btn btn-ghost btn-sm btn-icon shrink-0" :class="{ 'text-accent': app.drawer === 'settings' }" title="Settings (,)" aria-label="Settings" @click="toggleDrawer('settings')"><Settings :size="15" /></button>
   </header>
 </template>
 

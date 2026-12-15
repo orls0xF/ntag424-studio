@@ -3,6 +3,11 @@
 
 const PREFIX = 'ntag424studio.';
 
+/** The localStorage key of a preference (to match `storage` events from another window). */
+export function prefKey(key: string): string {
+  return PREFIX + key;
+}
+
 /** Reads a stored string, or `null` when missing or unavailable. */
 export function loadPref(key: string): string | null {
   try {

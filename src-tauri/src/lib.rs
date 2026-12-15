@@ -9,7 +9,83 @@ pub mod ntag;
 pub mod reader;
 pub mod vault;
 
-use tauri::Manager;
+use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+/// Label of the Settings window, opened from the app menu (Cmd+, / Ctrl+,).
+const SETTINGS_WINDOW: &str = "settings";
+
+/// Opens the Settings window, or brings it to the front when it is open.
+fn open_settings(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
+        window.unminimize()?;
+        return window.set_focus();
+    }
+    WebviewWindowBuilder::new(
+        app,
+        SETTINGS_WINDOW,
+        WebviewUrl::App("index.html?window=settings".into()),
+    )
+    .title("Settings")
+    .inner_size(560.0, 680.0)
+    .min_inner_size(480.0, 420.0)
+    .resizable(true)
+    .minimizable(false)
+    .maximizable(false)
+    .center()
+    .build()?;
+    Ok(())
+}
+
+/// The native menu bar, following each platform's pattern: on macOS the app
+/// menu holds Settings… (Cmd+,); elsewhere the File menu does (Ctrl+,).
+fn build_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let settings = MenuItemBuilder::with_id(SETTINGS_WINDOW, "Settings…")
+        .accelerator("CmdOrCtrl+,")
+        .build(app)?;
+    let edit = SubmenuBuilder::new(app, "Edit")
+        .undo()
+        .redo()
+        .separator()
+        .cut()
+        .copy()
+        .paste()
+        .select_all()
+        .build()?;
+    let window = SubmenuBuilder::new(app, "Window")
+        .minimize()
+        .maximize()
+        .separator()
+        .close_window()
+        .build()?;
+
+    #[cfg(target_os = "macos")]
+    let first = SubmenuBuilder::new(app, "NTAG 424 Studio")
+        .about(Some(AboutMetadata::default()))
+        .separator()
+        .item(&settings)
+        .separator()
+        .services()
+        .separator()
+        .hide()
+        .hide_others()
+        .show_all()
+        .separator()
+        .quit()
+        .build()?;
+    #[cfg(not(target_os = "macos"))]
+    let first = SubmenuBuilder::new(app, "File")
+        .item(&settings)
+        .separator()
+        .about(Some(AboutMetadata::default()))
+        .separator()
+        .quit()
+        .build()?;
+
+    MenuBuilder::new(app)
+        .items(&[&first, &edit, &window])
+        .build()
+}
 
 /// Builds and runs the Tauri application.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,6 +93,13 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let menu = build_menu(app)?;
+            app.set_menu(menu)?;
+            app.on_menu_event(|app, event| {
+                if event.id() == SETTINGS_WINDOW {
+                    let _ = open_settings(app);
+                }
+            });
             let config_dir = app.path().app_config_dir().ok();
             app.manage(api::AppState::new(config_dir));
             let handle = app.handle().clone();

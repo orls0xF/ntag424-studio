@@ -106,6 +106,10 @@
     font-feature-settings: "cv11", "ss01";
     min-width: 1024px;
   }
+  /* the Settings window is narrow: no minimum width there */
+  html.settings-window body {
+    min-width: 0;
+  }
   :focus-visible {
     outline: 2px solid var(--c-ring);
     outline-offset: 2px;

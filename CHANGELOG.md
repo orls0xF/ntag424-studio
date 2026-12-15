@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.4 — 2026-12-15
+
+- Key 0 unlocks by itself with the factory key when a tag is placed: one attempt per tag, never repeated after a refusal (Settings › Keys to turn it off).
+- Settings follow the platform: a separate window opened from the app menu (macOS: NTAG 424 Studio › Settings…, Cmd+,; Windows and Linux: File › Settings…, Ctrl+,). The settings button left the top bar (it stays in the browser demo, which has no menu bar).
+- Native menu bar with Edit (cut, copy, paste, undo) and Window menus.
+
 ## v0.1.3 — 2026-12-15
 
 - Fix: Read_Sig failed on real tags. A real NTAG 424 DNA answers it with status `91 90` (plain and in a session, MAC over return code `90`); it is now accepted, the browser demo answers the same way, and a hardware check runs with `cargo run --example hw_read_sig`.

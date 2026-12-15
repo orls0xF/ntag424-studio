@@ -1,7 +1,7 @@
 // Light/dark theme. Dark is the default; the choice is persisted.
 
 import { ref, watch } from 'vue';
-import { loadPref, savePref } from './storage';
+import { loadPref, prefKey, savePref } from './storage';
 
 /** Available colour themes. */
 export type Theme = 'dark' | 'light';
@@ -19,6 +19,10 @@ export function initTheme(): void {
   watch(theme, (t) => {
     apply(t);
     savePref('theme', t);
+  });
+  // Changed in the Settings window: follow it here.
+  window.addEventListener('storage', (e) => {
+    if (e.key === prefKey('theme')) theme.value = e.newValue === 'light' ? 'light' : 'dark';
   });
 }
 

@@ -3,7 +3,7 @@
 
 import { computed, reactive, watch } from 'vue';
 import type { AccessCond, CommMode } from '../lib/types';
-import { loadPref, savePref } from './storage';
+import { loadPref, prefKey, savePref } from './storage';
 
 /** Defaults the "Set up SDM" task starts from. */
 export interface SdmDefaults {
@@ -31,6 +31,8 @@ export interface Settings {
   readInSession: boolean;
   /** "Your keys" idle auto-lock, minutes; 0 = never. */
   autoLockMinutes: number;
+  /** When a tag is placed, try key 0 with the factory key once (see state/autoUnlock.ts). */
+  autoUnlockFactory: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   readInSession: false,
   autoLockMinutes: 15,
+  autoUnlockFactory: true,
 };
 
 const KEY = 'settings';
@@ -80,6 +83,13 @@ function load(): Settings {
 /** Current settings (reactive, persisted on change). */
 export const settings = reactive<Settings>(load());
 watch(settings, (s) => savePref(KEY, JSON.stringify(s)), { deep: true });
+
+// Settings live in their own window: follow the changes it saves.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === prefKey(KEY)) Object.assign(settings, load());
+  });
+}
 
 /** True when every setting has its default value (nothing to reset). */
 export const settingsAreDefault = computed(() => JSON.stringify(settings) === JSON.stringify(DEFAULT_SETTINGS));

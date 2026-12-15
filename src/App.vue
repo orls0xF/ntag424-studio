@@ -4,7 +4,8 @@
 //   Escape   closes the drawer, else the dialog over the chip (unless it is busy), else the selection
 //   L        opens / closes the command log
 //   V        opens / closes "Your keys"
-//   ,        opens / closes Settings
+//   ,        opens / closes Settings (browser demo only: the desktop app opens
+//            its Settings window from the app menu, Cmd+, / Ctrl+,)
 // (letters only when not typing in a field, and without Ctrl/Cmd/Alt). While a
 // dialog is busy talking to the tag, none of them does anything: the drawers'
 // raw console must not send commands in the middle of a task.
@@ -14,12 +15,16 @@ import ToastHost from './components/ToastHost.vue';
 import ChipScreen from './chip/ChipScreen.vue';
 import { app, boot, closeDrawer, toggleDrawer } from './state/app';
 import { useTagSummary } from './state/summary';
+import { installAutoUnlock } from './state/autoUnlock';
 import { goHome } from './views/tasks/tasks';
 import { MODALS } from './chip/modals';
 import { chip, select } from './chip/chipState';
+import { isDemo } from './lib/bridge';
 
 // Installs the automatic tag reading (on tag arrival, after every change, reset on removal).
 useTagSummary();
+// Opens key 0 with the factory key when a tag is placed (Settings: autoUnlockFactory).
+installAutoUnlock();
 
 function typing(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -59,7 +64,7 @@ function onKey(e: KeyboardEvent) {
   } else if (k === 'v' && !app.modal) {
     toggleDrawer('vault');
     e.preventDefault();
-  } else if (k === ',') {
+  } else if (k === ',' && isDemo) {
     toggleDrawer('settings');
     e.preventDefault();
   }

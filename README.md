@@ -66,7 +66,8 @@ New to SUN/SDM? Read the guide:
   Full); a live log of everything sent to the tag.
 - **Your keys**: an optional encrypted key file (Argon2id + AES-256-GCM), key
   history, save-first key changes, backup, auto-lock.
-- **Settings**, light / dark theme, and a browser demo with simulated tags.
+- **Settings** in their own window, from the app menu (**Cmd+,** on macOS, **Ctrl+,** on Windows and Linux); light / dark theme; a browser demo with simulated tags.
+- **Factory key unlocked by itself**: when a tag is placed, key 0 is tried once with the factory key, so a new tag shows its contents at once (one attempt per tag, never repeated; off in Settings).
 
 ## ⚠️ Before touching a real tag
 
